@@ -98,7 +98,8 @@ export class GnomeForest {
 
             const attachment = this.forest.stack_of(win.entity)?.[1].inner ?? branch.left.is_window(win.entity);
             win.handle.was_attached_to = [branch, attachment];
-            this.detach_window(win.entity);
+            // Keep the stack alive so that the window can return to it when restored
+            this.detach_window(win.entity, true, false);
             return;
         }
 
@@ -324,9 +325,10 @@ export class GnomeForest {
     /**
      * Detaches a window from its tree, if it's tiled. `untiling` is false when it only moves to another
      * place in the trees, so that it keeps the position it returns to once it's untiled.
+     * `dissolve_stack` is false when it's expected to return to its stack.
      */
-    detach_window(win: WindowId, untiling: boolean = true) {
-        const stack = this.forest.stack_of(win)?.[1].inner;
+    detach_window(win: WindowId, untiling: boolean = true, dissolve_stack: boolean = true) {
+        const stack = dissolve_stack ? this.forest.stack_of(win)?.[1].inner : null;
 
         const prev_branch = this.forest.branch_of(win);
         if (prev_branch) {
