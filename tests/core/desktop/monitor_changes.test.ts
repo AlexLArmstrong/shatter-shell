@@ -72,11 +72,11 @@ describe('plan_migrations', () => {
         assert.equal(tree.monitor, 0);
     });
 
-    test('a tree on a monitor that maps to itself counts as moved too', () => {
+    test('a tree on a monitor that maps to itself stays', () => {
         const tree = { monitor: 0 };
         const migrations = plan_migrations([tree], new Map([[0, 0]]), new Map([[0, info(0)]]));
 
-        assert.equal(migrations[0]?.moved, true);
+        assert.deepEqual(migrations, [{ tree, monitor: 0, work_area: rect(0), moved: false }]);
     });
 
     test('a tree on a monitor without changes stays, if its monitor is known', () => {

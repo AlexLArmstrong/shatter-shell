@@ -60,10 +60,11 @@ export function unchanged_monitors<Monitor>(changes: Map<Monitor, Monitor>): Set
 }
 
 /**
- * Where each tree goes. A tree on a monitor in `changes` counts as moved to the monitor it maps to,
- * if that one is known, even when it maps to itself. Each tree follows the change of the monitor it
- * was on, and no further, since the changes say where its windows are now. Any other tree stays where
- * it is, if its monitor is still known. A tree whose monitor is gone, with nowhere to go, isn't migrated.
+ * Where each tree goes. A tree on a monitor that changed to another one goes there, if that one is
+ * known, and is put on it right away. Each tree follows the change of the monitor it was on, and no
+ * further, since the changes say where its windows are now. Any other tree, including one on a monitor
+ * that is unchanged, keeps its workspace, if its monitor is still known. A tree whose monitor is gone,
+ * with nowhere to go, isn't migrated.
  */
 export function plan_migrations<Monitor, T extends Tree<Monitor>, R extends Rect>(
     trees: Iterable<T>,
@@ -78,7 +79,8 @@ export function plan_migrations<Monitor, T extends Tree<Monitor>, R extends Rect
         const target = now === undefined ? undefined : monitors.get(now);
         let migration: Migration<T, Monitor, R> | null = null;
 
-        if (now !== undefined && target) {
+        // A tree whose monitor is unchanged keeps its workspace
+        if (now !== undefined && target && now !== before) {
             tree.monitor = now;
             migration = { tree, monitor: now, work_area: target.ws, moved: true };
         } else {
