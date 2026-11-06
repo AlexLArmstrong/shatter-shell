@@ -66,7 +66,7 @@ export function largest(forest: Forest, branch: Branch, size_of: (window: Window
  * The workspace on `monitor` for a tree that moves there: the lowest one without a tree that
  * stays. When that's the last workspace or none yet, it's a new one after the last.
  *
- * @param moving The trees being migrated that haven't moved yet, which don't occupy their workspaces
+ * @param moving The trees that are moving, which leave their workspaces
  */
 export function unused_workspace(forest: Forest, monitor: MonitorID, moving: ReadonlySet<Branch>): WorkspaceID {
     const occupied = [];

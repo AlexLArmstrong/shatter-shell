@@ -7,13 +7,12 @@ import { type Migration, unchanged_monitors, workspace_on } from './monitor_chan
 
 /**
  * Moving the trees where a plan says, one at a time, after monitors were added or removed. The trees
- * of the plan don't count as occupying their workspaces until they're moved, so that each one that
- * moves to another monitor can take the lowest workspace that's free where it goes. They stay on
- * their workspaces until their turn, so that their windows still agree with them while the trees
- * before them move.
+ * that move to another monitor don't count as occupying their workspaces, so that each one can take
+ * the lowest workspace that's free where it goes. They stay on their workspaces until their turn, so
+ * that their windows still agree with them while the trees before them move.
  */
 export class Migrations {
-    /** The trees of the plan that haven't been moved yet, which don't occupy their workspaces */
+    /** The trees that move to another monitor, and haven't been moved yet */
     private readonly moving = new Set<Branch>();
 
     /** The monitors that already have a tree on their first workspace */
@@ -26,7 +25,10 @@ export class Migrations {
     ) {
         this.claimed = unchanged_monitors(changes);
 
-        for (const step of plan) this.moving.add(step.tree);
+        // Only moving trees give up their workspace. The others still occupy theirs.
+        for (const step of plan) {
+            if (step.moved) this.moving.add(step.tree);
+        }
     }
 
     /**
