@@ -649,7 +649,7 @@ export class GnomeForest {
 
         if (toggled && fork.left.is_window(win.entity)) {
             // Assign left window as stack.
-            const idx = this.forest.stacks.insert(new Stack(this.ext, win.entity, fork.workspace, fork.monitor));
+            const idx = this.forest.stacks.insert(new Stack(this.ext, win.entity));
             fork.left = node.Node.stacked(win, idx);
             fork.measure(this.forest, this.ext, fork.area, this.forest.on_record());
         } else if (fork.left.is_in_stack(win.entity)) {
@@ -663,7 +663,7 @@ export class GnomeForest {
             }
         } else if (toggled && fork.right && fork.right.is_window(win.entity)) {
             // Assign right window as stack
-            const idx = this.forest.stacks.insert(new Stack(this.ext, win.entity, fork.workspace, fork.monitor));
+            const idx = this.forest.stacks.insert(new Stack(this.ext, win.entity));
             fork.right = node.Node.stacked(win, idx);
             fork.measure(this.forest, this.ext, fork.area, this.forest.on_record());
         } else if (fork.right && fork.right.is_in_stack(win.entity)) {
@@ -675,13 +675,13 @@ export class GnomeForest {
     }
 
     stack_left(fork: Fork, window: GShatterWindow) {
-        const idx = this.forest.stacks.insert(new Stack(this.ext, window.entity, fork.workspace, fork.monitor));
+        const idx = this.forest.stacks.insert(new Stack(this.ext, window.entity));
         fork.left = node.Node.stacked(window, idx);
         fork.measure(this.forest, this.ext, fork.area, this.forest.on_record());
     }
 
     stack_right(fork: Fork, window: GShatterWindow) {
-        const idx = this.forest.stacks.insert(new Stack(this.ext, window.entity, fork.workspace, fork.monitor));
+        const idx = this.forest.stacks.insert(new Stack(this.ext, window.entity));
         fork.right = node.Node.stacked(window, idx);
         fork.measure(this.forest, this.ext, fork.area, this.forest.on_record());
     }
