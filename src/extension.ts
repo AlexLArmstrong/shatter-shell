@@ -973,23 +973,21 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
 
         if (this.auto_tiler) {
-            for (const [entity, monitor] of this.auto_tiler.forest.toplevel.values()) {
-                if (condition(monitor[1])) {
-                    const value = modify(monitor[1]);
-                    monitor[1] = value;
-                    let fork = this.auto_tiler.forest.forks.get(entity);
-                    if (fork) {
-                        fork.workspace = value;
-                        for (const child of this.auto_tiler.forest.iter(entity)) {
-                            if (child.inner.kind === node.NodeKind.FORK) {
-                                child.inner.fork.workspace = value;
-                            } else if (child.is_leaf()) {
-                                for (const entity of child.inner.entities) {
-                                    window_move(this, entity, value);
-                                }
+            // A snapshot, as moving windows may change the forest
+            const toplevels = Array.from(this.auto_tiler.forest.toplevels());
+            for (const [entity, fork] of toplevels) {
+                if (condition(fork.workspace)) {
+                    // This moves the whole tree, as all of its forks share the root
+                    const value = modify(fork.workspace);
+                    fork.workspace = value;
 
-                                this.auto_tiler.forest.view_of(child.inner)?.restack();
+                    for (const child of this.auto_tiler.forest.iter(entity)) {
+                        if (child.is_leaf()) {
+                            for (const entity of child.inner.entities) {
+                                window_move(this, entity, value);
                             }
+
+                            this.auto_tiler.forest.view_of(child.inner)?.restack();
                         }
                     }
                 }
