@@ -70,13 +70,17 @@ describe('Forest', () => {
         assert.equal(forest.attach_window(9, 2, AUTO, false), null);
     });
 
-    test('detaching a window of two leaves the other, and says so', () => {
+    test('detaching a window of two leaves the other, and says so when untiling', () => {
         const { forest, top, detached } = forest_with_one();
         forest.attach_window(1, 2, AUTO, false);
 
-        assert.equal(forest.detach(top, 2), top);
+        assert.equal(forest.detach(top, 2, true), top);
         assert.equal(top.right, null);
         assert.equal(forest.branch_of(2), null);
+        assert.deepEqual(detached, [2]);
+
+        forest.attach_window(1, 3, AUTO, false);
+        forest.detach(top, 3, false);
         assert.deepEqual(detached, [2]);
     });
 
@@ -86,7 +90,7 @@ describe('Forest', () => {
         forest.attach_window(1, 3, AUTO, false);
         const inner = forest.branch_of(3)!;
 
-        assert.equal(forest.detach(inner, 3), top);
+        assert.equal(forest.detach(inner, 3, true), top);
         assert.equal(top.left.lone_window(), 1);
         assert.equal(inner.detached, true);
         assert.equal(forest.branches.has(inner), false);
@@ -112,7 +116,7 @@ describe('Forest', () => {
             const { forest, top, right } = one_beside_two();
             assert.equal(right.orientation, Orientation.VERTICAL);
 
-            assert.equal(forest.detach(top, 1), top);
+            assert.equal(forest.detach(top, 1, true), top);
 
             assert.equal(top.orientation, Orientation.VERTICAL);
             assert.equal(top.left.lone_window(), 2);
@@ -125,7 +129,7 @@ describe('Forest', () => {
             const { forest, top } = one_beside_two();
             top.swap_sides();
 
-            forest.detach(top, 1);
+            forest.detach(top, 1, true);
 
             assert.equal(top.orientation, Orientation.VERTICAL);
             assert.equal(top.left.lone_window(), 2);
@@ -139,7 +143,7 @@ describe('Forest', () => {
             forest.attach_window(2, 3, AUTO, false);
             top.set_orientation(Orientation.VERTICAL);
 
-            assert.equal(forest.detach(forest.branch_of(2)!, 2), top);
+            assert.equal(forest.detach(forest.branch_of(2)!, 2, true), top);
 
             assert.equal(top.orientation, Orientation.VERTICAL);
             assert.equal(top.right?.lone_window(), 3);
@@ -150,7 +154,7 @@ describe('Forest', () => {
                 const { forest, top } = one_beside_two();
                 if (!on_left) top.swap_sides();
 
-                forest.detach(top, 1);
+                forest.detach(top, 1, true);
                 forest.attach_branch(top, 1, on_left);
 
                 assert.equal(top.orientation, Orientation.HORIZONTAL);
@@ -172,14 +176,14 @@ describe('Forest', () => {
             forest.attach_window(1, 2, AUTO, false);
             top.set_orientation(Orientation.VERTICAL);
 
-            forest.detach(top, 2);
+            forest.detach(top, 2, true);
             assert.equal(top.orientation, Orientation.HORIZONTAL);
         });
     });
 
     test('the last window leaving a tree removes it', () => {
         const { forest, top } = forest_with_one();
-        assert.equal(forest.detach(top, 1), null);
+        assert.equal(forest.detach(top, 1, true), null);
         assert.equal(top.detached, true);
         assert.deepEqual([...forest.toplevels()], []);
     });
@@ -219,7 +223,7 @@ describe('Forest', () => {
         test('a window leaves a stack of several, which keeps its place', () => {
             const { forest, top, leaf } = stacked();
             forest.attach_window(1, 2, AUTO, true);
-            assert.equal(forest.detach(top, 2), top);
+            assert.equal(forest.detach(top, 2, true), top);
             assert.deepEqual(leaf.entities, [1]);
             assert.equal(top.left.inner, leaf);
         });
@@ -227,7 +231,7 @@ describe('Forest', () => {
         test('the last window leaving a stack takes its tab bar with it', () => {
             const { forest, top, bar } = stacked();
             forest.attach_branch(top, 2, false);
-            forest.detach(top, 1);
+            forest.detach(top, 1, true);
             assert.equal(top.left.lone_window(), 2);
             assert.equal(bar.destroyed, true);
         });
@@ -309,7 +313,7 @@ describe('Forest', () => {
                             break;
                         }
                         case 2:
-                            if (branch && w !== undefined) forest.detach(branch, w);
+                            if (branch && w !== undefined) forest.detach(branch, w, true);
                             break;
                         case 3:
                             if (w !== undefined) {
@@ -349,7 +353,7 @@ describe('Forest', () => {
                             const side = branch && w !== undefined ? branch.find_side(w) : null;
                             if (!side?.is_leaf() || !side.inner.tabbed || w === undefined) break;
                             stack_remove(side.inner, w);
-                            forest.detach(branch!, w);
+                            forest.detach(branch!, w, true);
                             break;
                         }
                         case 8: {
@@ -404,7 +408,7 @@ describe('Forest', () => {
 
         test('a branch that leaves the tree no longer holds its windows', () => {
             const { forest, top } = forest_with_one();
-            forest.detach(top, 1);
+            forest.detach(top, 1, true);
             assert.equal(forest.branch_of(1), null);
             assert.equal(forest.leaves.size, 0);
             assert.equal(top.left.is_leaf() && top.left.inner.parent, null);
@@ -452,7 +456,7 @@ describe('Forest', () => {
             assert.equal(forest.bar_of(1), bar);
             assert.equal(forest.bar_of(2), null);
 
-            forest.detach(forest.branch_of(1)!, 1);
+            forest.detach(forest.branch_of(1)!, 1, true);
             assert.equal(forest.stack_of(1), null);
             assert.equal(forest.bar_of(1), null);
         });

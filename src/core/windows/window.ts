@@ -20,9 +20,6 @@ export class Window<H extends WindowHandle = WindowHandle> {
     /** Where the window was before it was first tiled, to put it back there when it's untiled */
     prev_rect: Rect | null = null;
 
-    /** Set while the window only moves within the tree, so that detaching it doesn't put it back */
-    ignore_detach: boolean = false;
-
     constructor(readonly handle: H) {}
 
     get entity(): number {

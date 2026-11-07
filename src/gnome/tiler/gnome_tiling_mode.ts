@@ -290,18 +290,15 @@ export class GnomeTilingMode {
 
         switch (move.kind) {
             case 'monitor':
-                focused.ignore_detach = true;
-                gnome_forest.detach_window(focused.entity);
+                gnome_forest.detach_window(focused.entity, false);
                 gnome_forest.attach_to_workspace(focused, [monitor!, this.desktop.active_workspace()]);
                 break;
             case 'into_stack': {
                 const [stack_branch, side] = stack!;
-                focused.ignore_detach = true;
-                gnome_forest.detach_window(focused.entity);
+                gnome_forest.detach_window(focused.entity, false);
                 side.inner.bar?.update();
                 gnome_forest.tile(stack_branch, stack_branch.area);
-                focused.ignore_detach = true;
-                gnome_forest.detach_window(focused.entity);
+                gnome_forest.detach_window(focused.entity, false);
                 gnome_forest.attach_to_window(target!, focused, { auto: 0 }, stack_from_left);
                 break;
             }
@@ -311,13 +308,11 @@ export class GnomeTilingMode {
                 break;
             case 'leave_left_stack':
                 if (sibling!.left.is_leaf()) stack_remove(sibling!.left.inner, focused.entity);
-                focused.ignore_detach = true;
-                gnome_forest.detach_window(focused.entity);
+                gnome_forest.detach_window(focused.entity, false);
                 gnome_forest.attach_to_window(target!, focused, { src: focused.handle.meta.get_frame_rect() }, false);
                 break;
             case 'beside':
-                focused.ignore_detach = true;
-                gnome_forest.detach_window(focused.entity);
+                gnome_forest.detach_window(focused.entity, false);
                 gnome_forest.attach_to_window(target!, focused, { src: focused.handle.meta.get_frame_rect() }, false);
                 break;
         }

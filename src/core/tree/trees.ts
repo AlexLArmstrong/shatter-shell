@@ -253,8 +253,8 @@ export function attach_branch(forest: Forest, branch: Branch, window: WindowId, 
  * Detaches a window, as Forest.detach does, and with smart gaps gives a tree that's left with one
  * window all of its work area
  */
-export function detach(forest: Forest, branch: Branch, window: WindowId): Branch | null {
-    const reflow = forest.detach(branch, window);
+export function detach(forest: Forest, branch: Branch, window: WindowId, untiling: boolean): Branch | null {
+    const reflow = forest.detach(branch, window, untiling);
     if (reflow) fill_lone(forest, reflow);
     return reflow;
 }

@@ -77,8 +77,7 @@ export class GnomeForest {
 
             const [monitor, workspace] = placement(this.forest.branch_of(win.entity), win.handle);
             if (monitor !== win.handle.monitor_id() || workspace !== win.handle.workspace_id()) {
-                win.ignore_detach = true;
-                this.detach_window(win.entity);
+                this.detach_window(win.entity, false);
             }
         } else {
             // Retile on unmaximize after waiting for other events to complete, such as animations
@@ -315,26 +314,25 @@ export class GnomeForest {
     /** Takes a window out of its tree, and tiles it on the workspace where mutter has it now */
     private retile_on_its_workspace(window: Window<MutterWindow>) {
         if (window.is_tilable(this.rules)) {
-            window.ignore_detach = true;
-            this.detach_window(window.entity);
+            this.detach_window(window.entity, false);
             this.attach_to_workspace(window, place_of(window.handle));
         } else {
             this.detach_window(window.entity);
         }
     }
 
-    /** Detaches a window from its tree, if it's tiled */
-    detach_window(win: WindowId) {
+    /**
+     * Detaches a window from its tree, if it's tiled. `untiling` is false when it only moves to another
+     * place in the trees, so that it keeps the position it returns to once it's untiled.
+     */
+    detach_window(win: WindowId, untiling: boolean = true) {
         const stack = this.forest.stack_of(win)?.[1].inner;
 
         const prev_branch = this.forest.branch_of(win);
         if (prev_branch) {
-            const reflow_branch = Trees.detach(this.forest, prev_branch, win);
+            const reflow_branch = Trees.detach(this.forest, prev_branch, win, untiling);
 
             if (reflow_branch) this.tile(reflow_branch, reflow_branch.area);
-
-            const window = this.windows.get(win);
-            if (window) window.ignore_detach = false;
         }
 
         if (stack) this.dissolve_single_stack(stack);
@@ -430,10 +428,7 @@ export class GnomeForest {
     /** Moves the focused window from where it's tiled to beside the stack of `target`, on the side of `direction` */
     move_alongside_stack(target: WindowId, focused: Window<MutterWindow>, direction: Direction) {
         const old_stack = this.forest.stack_of(focused.entity)?.[1].inner ?? null;
-        // Moving it within the trees doesn't untile it
-        focused.ignore_detach = true;
         const { left, beside } = Tabs.move_beside_stack(this.forest, focused.entity, target, direction);
-        focused.ignore_detach = false;
 
         if (left) this.tile(left, left.area);
         if (old_stack) this.dissolve_single_stack(old_stack);

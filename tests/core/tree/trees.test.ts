@@ -88,7 +88,7 @@ describe('Trees', () => {
             assert.equal(top.smart_gapped, false);
             assert.deepEqual(top.area, outer);
 
-            Trees.detach(forest, top, 2);
+            Trees.detach(forest, top, 2, true);
             assert.equal(top.smart_gapped, true);
             assert.deepEqual(top.area, screen.work_area);
         });

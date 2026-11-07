@@ -143,7 +143,7 @@ export function move_beside_stack(
     direction: Direction,
 ): MovedBesideStack {
     const from = forest.branch_of(window);
-    const reflow = from ? Trees.detach(forest, from, window) : null;
+    const reflow = from ? Trees.detach(forest, from, window, false) : null;
     const left = reflow && !reflow.detached ? reflow : null;
 
     const found = window === target ? null : forest.stack_of(target);

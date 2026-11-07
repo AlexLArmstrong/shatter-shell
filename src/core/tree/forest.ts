@@ -297,7 +297,7 @@ export class Forest {
     }
 
     /** Detaches a window from its branch, and reshapes the tree, returning the branch to lay out again */
-    detach(branch: Branch.Branch, window: WindowId): Branch.Branch | null {
+    detach(branch: Branch.Branch, window: WindowId, untiling: boolean): Branch.Branch | null {
         if (branch.detached) return null;
 
         // The branch which has been modified, and requires rebalancing
@@ -352,7 +352,7 @@ export class Forest {
             }
         }
 
-        this.on_detach(window);
+        if (untiling) this.on_detach(window);
 
         // A branch left with one side turns to fit its area, for the window that joins it next. One
         // that still has two keeps them lined up as they were.

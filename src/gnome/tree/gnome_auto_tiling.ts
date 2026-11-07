@@ -91,7 +91,7 @@ export class GnomeAutoTiling implements StackLookup {
     private on_tile_detach(win: WindowId) {
         if (!this.settings.get_untile_reset_windows()) return;
         const window = this.windows.get(win);
-        if (window?.prev_rect && !window.ignore_detach) {
+        if (window?.prev_rect) {
             this.gnome_windows.move_later(window, window.prev_rect);
             window.prev_rect = null;
         }
