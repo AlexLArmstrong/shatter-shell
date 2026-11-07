@@ -282,7 +282,7 @@ export class GnomeGrab {
 
         if (valid) {
             forest.resize(ext, fork_entity, fork, win.entity, movement, crect);
-            forest.arrange(ext, fork.workspace);
+            forest.arrange(ext);
         } else {
             forest.tile(ext, fork, fork.area);
         }

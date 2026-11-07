@@ -50,7 +50,6 @@ export class MutterWindow implements WindowHandle<Entity> {
     entity: Entity;
     meta: Meta.Window;
     ext: Ext;
-    known_workspace: WorkspaceID;
     grab: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
@@ -90,8 +89,6 @@ export class MutterWindow implements WindowHandle<Entity> {
         this.entity = entity;
         this.meta = window;
         this.ext = ext;
-
-        this.known_workspace = this.workspace_id();
 
         this.bind_window_events();
         this.bind_hint_events();
