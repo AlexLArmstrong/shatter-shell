@@ -428,8 +428,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         // The workspaces of the tiled windows on the monitor that stay where they are
         const occupied = [];
         for (const [entity] of this.auto_tiler.attached.iter()) {
-            if (!this.auto_tiler.attached.contains(entity)) continue;
-
             const win = this.windows.get(entity);
 
             if (win && !win.reassignment && win.monitor_id() === monitor) occupied.push(win.workspace_id());
@@ -726,18 +724,13 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
-    on_tile_attach(entity: Entity, window: Entity) {
-        if (this.auto_tiler) {
-            if (!this.auto_tiler.attached.contains(window)) {
-                this.windows.with(window, w => {
-                    if (w.prev_rect === null) {
-                        w.prev_rect = w.meta.get_frame_rect();
-                    }
-                });
+    /** Remembers where a window was before it was first tiled, to put it back there when it's untiled */
+    on_tile_attach(window: Entity) {
+        this.windows.with(window, w => {
+            if (w.prev_rect === null) {
+                w.prev_rect = w.meta.get_frame_rect();
             }
-
-            this.auto_tiler.attached.insert(window, entity);
-        }
+        });
     }
 
     on_tile_detach(win: Entity) {
@@ -879,7 +872,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                                     win.stack = attachment;
                                     node.entities.push(win.entity);
                                     tiler.update_stack(this, node);
-                                    tiler.forest.on_attach(fork.entity, win.entity);
+                                    tiler.forest.on_attach(win.entity);
                                     stack.activate(win.entity);
                                     tiler.tile(this, fork, fork.area);
                                     return;
