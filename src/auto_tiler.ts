@@ -70,9 +70,6 @@ export class AutoTiler {
 
         if (!a_fork || !b_fork) return;
 
-        const a_stack = a_win.stack,
-            b_stack = b_win.stack;
-
         if (ext.auto_tiler) {
             if (a_win.stack !== null) {
                 const stack = ext.auto_tiler.forest.stacks.get(a_win.stack);
@@ -102,9 +99,6 @@ export class AutoTiler {
 
         if (a_fn) a_fn();
         if (b_fn) b_fn();
-
-        a_win.stack = b_stack;
-        b_win.stack = a_stack;
 
         a_win.show_now();
         b_win.show_now();
@@ -246,10 +240,6 @@ export class AutoTiler {
         }
 
         for (const stack of this.forest.stacks.values()) stack.destroy();
-
-        for (const window of ext.windows.values()) {
-            window.stack = null;
-        }
 
         this.forest.stacks.truncate(0);
         ext.show_border_on_focused();
@@ -583,7 +573,6 @@ export class AutoTiler {
             // If the stack contains 1 item, unstack it
             const stack = branch.inner;
             if (stack.entities.length === 1) {
-                win.stack = null;
                 this.forest.stacks.remove(stack.idx)?.destroy();
                 fork.measure(this.forest, ext, fork.area, this.forest.on_record());
                 return node.Node.window(win.entity);
@@ -594,8 +583,8 @@ export class AutoTiler {
 
         if (toggled && fork.left.is_window(win.entity)) {
             // Assign left window as stack.
-            win.stack = this.forest.stacks.insert(new Stack(ext, win.entity, fork.workspace));
-            fork.left = node.Node.stacked(win.entity, win.stack);
+            const idx = this.forest.stacks.insert(new Stack(ext, win.entity, fork.workspace));
+            fork.left = node.Node.stacked(win.entity, idx);
             fork.measure(this.forest, ext, fork.area, this.forest.on_record());
         } else if (fork.left.is_in_stack(win.entity)) {
             const node = stack_toggle(fork, fork.left);
@@ -608,8 +597,8 @@ export class AutoTiler {
             }
         } else if (toggled && fork.right && fork.right.is_window(win.entity)) {
             // Assign right window as stack
-            win.stack = this.forest.stacks.insert(new Stack(ext, win.entity, fork.workspace));
-            fork.right = node.Node.stacked(win.entity, win.stack);
+            const idx = this.forest.stacks.insert(new Stack(ext, win.entity, fork.workspace));
+            fork.right = node.Node.stacked(win.entity, idx);
             fork.measure(this.forest, ext, fork.area, this.forest.on_record());
         } else if (fork.right && fork.right.is_in_stack(win.entity)) {
             const node = stack_toggle(fork, fork.right);
@@ -620,14 +609,14 @@ export class AutoTiler {
     }
 
     stack_left(ext: Ext, fork: Fork, window: MutterWindow) {
-        window.stack = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace));
-        fork.left = node.Node.stacked(window.entity, window.stack);
+        const idx = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace));
+        fork.left = node.Node.stacked(window.entity, idx);
         fork.measure(this.forest, ext, fork.area, this.forest.on_record());
     }
 
     stack_right(ext: Ext, fork: Fork, window: MutterWindow) {
-        window.stack = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace));
-        fork.right = node.Node.stacked(window.entity, window.stack);
+        const idx = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace));
+        fork.right = node.Node.stacked(window.entity, idx);
         fork.measure(this.forest, ext, fork.area, this.forest.on_record());
     }
 
@@ -655,10 +644,7 @@ export class AutoTiler {
                 // Collect names of each entity in the stack
                 for (const entity of stack.entities) {
                     const window = ext.windows.get(entity);
-                    if (window) {
-                        window.stack = stack.idx;
-                        container.add(window);
-                    }
+                    if (window) container.add(window);
                 }
 
                 container.update_positions(stack.rect);

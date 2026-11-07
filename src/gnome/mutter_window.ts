@@ -49,7 +49,6 @@ export class MutterWindow implements WindowHandle<Entity> {
     entity: Entity;
     meta: Meta.Window;
     ext: Ext;
-    stack: number | null = null;
     known_workspace: WorkspaceID;
     grab: boolean = false;
     activate_after_move: boolean = false;
@@ -72,6 +71,14 @@ export class MutterWindow implements WindowHandle<Entity> {
     window_app: Shell.App;
 
     private border_size = 0;
+
+    /**
+     * The stack that the window is in, if any. It's looked up in the tree, which is the only record
+     * of which windows a stack holds, so that it can't disagree with it.
+     */
+    get stack(): number | null {
+        return this.ext.auto_tiler?.find_stack(this.entity)?.[1].inner.idx ?? null;
+    }
 
     constructor(entity: Entity, window: Meta.Window, window_app: Shell.App, ext: Ext) {
         this.window_app = window_app;
