@@ -199,8 +199,8 @@ export class GnomeForest {
 
     /** Destroy all widgets owned by this object. Call before dropping. */
     destroy() {
-        for (const [, [fent]] of this.forest.trees) {
-            for (const node of this.forest.iter(fent)) {
+        for (const fork of this.forest.trees) {
+            for (const node of this.forest.iter(fork.entity)) {
                 if (node.is_leaf()) {
                     for (const window of node.inner.windows) {
                         this.ext.restore_place(window.entity);
@@ -538,9 +538,8 @@ export class GnomeForest {
         };
 
         const trees: SavedTree[] = [];
-        for (const [entity, [monitor, workspace]] of this.forest.trees.values()) {
-            const fork = this.forest.forks.get(entity);
-            if (fork) trees.push({ monitor, workspace, root: save_fork(fork) });
+        for (const root of this.forest.trees) {
+            trees.push({ monitor: root.monitor, workspace: root.workspace, root: save_fork(root) });
         }
 
         const places: SavedPlace[] = [];
