@@ -60,7 +60,7 @@ Tasks for a tester to verify when approving a patch. Use complex window layouts 
 - [ ] After inserting a workspace, the tab bar shows on the workspace that the stack moved to and not on the new one, and moving or closing tabs there still works.
 - [ ] Using the move-to-workspace shortcut on a tab on the first workspace moves only that tab to the new workspace.
 - [ ] Quickly switching tabs and then closing or moving one never leaves a window that only appears in the overview and workspace animations.
-- [ ] Moving the last window off a workspace never leaves another workspace's window drawn on the current one, where it can be seen but not used. Check by entering an empty workspace afterwards.
+- [ ] Moving the last window off a workspace, or removing a workspace, never leaves another workspace's window drawn on the current one, where it can be seen but not used. Check by entering an empty workspace afterwards.
 - [ ] A hidden tab that is moved to another workspace, or whose stack is destroyed while on another workspace, shows when that workspace is entered.
 - [ ] After removing or inserting a workspace before a stack, switching to the stack's workspace shows only its active tab, and the tab bar only shows there.
 - [ ] Switching back and forth between workspaces with stacks never shows a stack's inactive tabs, and the tab bars are in place once the switch has finished.
