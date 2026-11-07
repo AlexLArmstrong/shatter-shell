@@ -539,7 +539,7 @@ export class GnomeForest {
 
         const trees: SavedTree[] = [];
         for (const tree of this.forest.trees) {
-            trees.push({ monitor: tree.monitor, workspace: tree.workspace, root: save_fork(tree.root) });
+            trees.push({ monitor: tree.monitor, workspace: tree.root.workspace, root: save_fork(tree.root) });
         }
 
         const places: SavedPlace[] = [];
