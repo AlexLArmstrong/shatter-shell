@@ -202,30 +202,19 @@ export class GnomeGrab {
         ext.size_signals_unblock(win);
 
         const pointer = lib.cursor_rect();
-        const kind = op === undefined ? GrabKind.Overview : lib.is_resize_op(op) ? GrabKind.Resize : GrabKind.Move;
-
-        // The monitor and workspace that the window was last seen on
-        const seen = ext.monitors.get(win.entity);
-        if (kind === GrabKind.Overview && at && !seen) return;
-        const monitor = seen ? seen[0] : win.monitor_id();
+        const monitor = ext.placement(win)[0];
 
         const outcome = this.grab.end(win, {
-            kind,
+            kind: op === undefined ? GrabKind.Overview : lib.is_resize_op(op) ? GrabKind.Resize : GrabKind.Move,
             minimized: win.meta.minimized,
             maximized: win.is_maximized(),
             tiling: at !== null,
             tiled: at?.attached.contains(win.entity) ?? false,
-            other_monitor: seen ? seen[0] !== win.monitor_id() : false,
+            other_monitor: monitor !== win.monitor_id(),
             pointer_in_work_area: win.meta.get_work_area_for_monitor(monitor).contains_rect(pointer),
             pointer: [pointer.x, pointer.y],
             snap_to_grid: ext.settings.get_snap_to_grid(),
         });
-
-        // A tiled window that was moved is now seen where it was dropped
-        const moved = outcome.kind === 'none' || outcome.kind === 'reflow' || outcome.kind === 'drop';
-        if (at && kind === GrabKind.Move && moved && !win.meta.minimized && !win.is_maximized()) {
-            ext.monitors.insert(win.entity, [win.monitor_id(), win.workspace_id()]);
-        }
 
         switch (outcome.kind) {
             case 'none':
