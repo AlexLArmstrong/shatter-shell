@@ -111,6 +111,14 @@ export class GnomeWindows {
             }),
         );
 
+        // Mutter reorders the window actors whenever it restacks, which can leave the border of the
+        // focused window anywhere among them
+        this.signals.connect(display, () =>
+            display.connect('restacked', () => {
+                this.get_focused_window()?.handle.border.restack();
+            }),
+        );
+
         this.signals.connect(wim, () =>
             wim.connect('switch-workspace', () => {
                 this.hide_all_borders();

@@ -21,7 +21,7 @@ import type { GnomeOverlay } from '../tiler/gnome_overlay.js';
 import type { GnomeWindows } from './gnome_windows.js';
 
 import { Log } from '../common/log.js';
-import { GnomeBorder, RESTACK_STATE } from './gnome_border.js';
+import { GnomeBorder } from './gnome_border.js';
 import { GnomeVisibility } from './gnome_visibility.js';
 import { place_pointer_on, pointer_already_on_window, pointer_in_work_area } from './pointer.js';
 
@@ -101,7 +101,7 @@ export class MutterWindow implements WindowHandle {
         this.meta = window;
 
         this.bind_window_events();
-        this.border = new GnomeBorder(this, windows, settings, overlay, gnome_windows, stacks);
+        this.border = new GnomeBorder(this, settings, overlay, gnome_windows, stacks);
         this.visibility = new GnomeVisibility(window, entity, stacks);
     }
 
@@ -315,11 +315,11 @@ export class MutterWindow implements WindowHandle {
     }
 
     private window_raised() {
-        this.border.restack(RESTACK_STATE.RAISED);
+        this.border.restack();
         this.gnome_windows.show_border_on_focused();
     }
 
     private workspace_changed() {
-        this.border.restack(RESTACK_STATE.WORKSPACE_CHANGED);
+        this.border.restack();
     }
 }
