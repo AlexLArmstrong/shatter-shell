@@ -5,7 +5,6 @@ import type { Ext } from '../extension.js';
 import * as Ecs from '../ecs.js';
 import * as focus from '../focus.js';
 import * as lib from '../lib.js';
-import { Tags } from '../tags.js';
 import * as utils from '../utils.js';
 const { monitorID, workspaceID } = lib;
 
@@ -61,6 +60,15 @@ export class MutterWindow implements WindowHandle<Entity> {
 
     // True if this window is currently smart-gapped
     smart_gapped: boolean = false;
+
+    /** Set when the user made this window float, though it would be tiled */
+    floating: boolean = false;
+
+    /** Set when the user made this window tile, though it would float */
+    force_tile: boolean = false;
+
+    /** Set while changes to this window's size are ignored, such as while it's being moved */
+    blocked: boolean = false;
 
     border: St.Bin | null = new St.Bin({
         style_class: 'shatter-shell-active-hint shatter-shell-border-normal',
@@ -375,8 +383,8 @@ export class MutterWindow implements WindowHandle<Entity> {
      * not included here.
      */
     is_tilable(): boolean {
-        if (this.ext.contains_tag(this.entity, Tags.ForceTile)) return true;
-        if (this.ext.contains_tag(this.entity, Tags.Floating)) return false;
+        if (this.force_tile) return true;
+        if (this.floating) return false;
 
         // Quake-style terminals such as Tilix's quake mode.
         if (this.meta.get_role() === 'quake') return false;

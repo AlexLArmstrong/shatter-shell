@@ -22,7 +22,6 @@ const { NodeKind } = node;
 type TreeState = WorkspaceEvents.TreeState<Fork, MutterWindow, Meta.Workspace>;
 type WindowState = WorkspaceEvents.WindowState<MutterWindow, Meta.Workspace>;
 import { Log } from './log.js';
-import { Tags } from './tags.js';
 
 /**
  * Which fork holds each tiled window. It's read from the tree rather than stored, so that it can never
@@ -602,15 +601,15 @@ export class AutoTiler {
         if (!focused) return;
 
         if (focused.was_tilable) {
-            ext.delete_tag(focused.entity, Tags.ForceTile);
+            focused.force_tile = false;
             const fork_entity = this.attached.get(focused.entity);
             if (fork_entity) {
                 this.detach_window(ext, focused.entity);
             }
-            ext.add_tag(focused.entity, Tags.Floating);
+            focused.floating = true;
         } else {
-            ext.delete_tag(focused.entity, Tags.Floating);
-            ext.add_tag(focused.entity, Tags.ForceTile);
+            focused.floating = false;
+            focused.force_tile = true;
             this.auto_tile(ext, focused, false);
         }
         focused.reconsider_tiling();
@@ -630,8 +629,8 @@ export class AutoTiler {
         if (!focused) return;
 
         // Disable floating if floating is enabled
-        if (ext.contains_tag(focused.entity, Tags.Floating)) {
-            ext.delete_tag(focused.entity, Tags.Floating);
+        if (focused.floating) {
+            focused.floating = false;
             this.auto_tile(ext, focused, false);
         }
 

@@ -17,7 +17,6 @@ import * as window from './gnome/mutter_window.js';
 import * as Lib from './lib.js';
 import { Log } from './log.js';
 import * as Node from './node.js';
-import { Tags } from './tags.js';
 const { monitorID } = Lib;
 const { MutterWindow } = window;
 
@@ -656,7 +655,7 @@ export class Tiler {
         if (!this.window) return;
         this.resizing_window = true;
 
-        if (ext.auto_tiler && !ext.contains_tag(this.window, Tags.Floating)) {
+        if (ext.auto_tiler && !ext.windows.get(this.window)?.floating) {
             this.resize_auto(ext, direction);
         } else {
             let array: [number, number, number, number];
@@ -747,7 +746,7 @@ export class Tiler {
             ext.set_overlay(win.rect());
             ext.overlay.visible = true;
 
-            if (!ext.auto_tiler || ext.contains_tag(win.entity, Tags.Floating)) {
+            if (!ext.auto_tiler || win.floating) {
                 // Make sure overlay is valid
                 this.rect_by_active_area(ext, (_monitor, rect) => {
                     this.change(ext.overlay, rect, 0, 0, 0, 0);
