@@ -9,15 +9,18 @@ import type { Fork } from './fork.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 
 import * as geom from './core/geom.js';
+import * as WorkspaceEvents from './core/workspace_events.js';
 import * as ecs from './ecs.js';
 import * as lib from './lib.js';
 import * as node from './node.js';
 import { Result, Ok, Err } from './result.js';
 import { Stack } from './stack.js';
 import * as tiling from './tiling.js';
-import * as WorkspaceEvents from './workspace_events.js';
 
 const { NodeKind } = node;
+
+type TreeState = WorkspaceEvents.TreeState<Fork, MutterWindow, Meta.Workspace>;
+type WindowState = WorkspaceEvents.WindowState<MutterWindow, Meta.Workspace>;
 import { Log } from './log.js';
 import { Tags } from './tags.js';
 
@@ -287,7 +290,7 @@ export class AutoTiler {
      * Where every tree is, and where mutter has each of its windows. Windows on all workspaces are
      * left out, as mutter says they're on whichever is active.
      */
-    private workspace_snapshot(ext: Ext): Array<WorkspaceEvents.TreeState> {
+    private workspace_snapshot(ext: Ext): Array<TreeState> {
         const manager = global.workspace_manager;
         const indices = new Map<Meta.Workspace, number>();
         for (let idx = 0; idx < manager.get_n_workspaces(); idx += 1) {
@@ -295,9 +298,9 @@ export class AutoTiler {
             if (workspace) indices.set(workspace, idx);
         }
 
-        const trees: Array<WorkspaceEvents.TreeState> = [];
+        const trees: Array<TreeState> = [];
         for (const [, fork] of this.forest.toplevels()) {
-            const windows: Array<WorkspaceEvents.WindowState> = [];
+            const windows: Array<WindowState> = [];
             for (const branch of this.forest.iter(fork.entity)) {
                 if (!branch.is_leaf()) continue;
 
