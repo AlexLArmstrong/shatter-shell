@@ -108,3 +108,13 @@ export function workspace_on<Monitor, Workspace>(
     claimed.add(monitor);
     return 0;
 }
+
+/** The lowest workspace number that isn't in `occupied` */
+export function lowest_unused_workspace(occupied: Iterable<number>): number {
+    const used = new Set(occupied);
+
+    let workspace = 0;
+    while (used.has(workspace)) workspace += 1;
+
+    return workspace;
+}
