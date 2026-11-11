@@ -1,6 +1,6 @@
 import type { Rect } from '../core/geom.js';
 import type { LayoutSizes } from '../core/layout_sizes.js';
-import type { NodeStack } from '../core/node.js';
+import type { Leaf } from '../core/node.js';
 import type { Window } from '../core/window.js';
 import type * as Settings from '../settings.js';
 import type { MutterWindow } from './mutter_window.js';
@@ -50,13 +50,13 @@ function stack_widgets_new(): StackWidgets {
     return { tabs };
 }
 
-export class Stack implements TabBar {
+export class GnomeTabBar implements TabBar {
     /**
      * The leaf of the tree that this draws, which holds everything there is to know about the stack:
-     * its windows, their order, and which of them is active. A leaf and its Stack are created and
+     * its windows, their order, and which of them is active. A leaf and its GnomeTabBar are created and
      * destroyed together, and only the functions in node.ts change the leaf.
      */
-    readonly node: NodeStack;
+    readonly node: Leaf;
 
     widgets: StackWidgets | null = null;
 
@@ -88,7 +88,7 @@ export class Stack implements TabBar {
     private tabs_destroy: SignalID;
 
     constructor(
-        node: NodeStack,
+        node: Leaf,
         private readonly settings: Settings.ExtensionSettings,
         private readonly sizes: LayoutSizes,
         private readonly windows: Windows<MutterWindow>,

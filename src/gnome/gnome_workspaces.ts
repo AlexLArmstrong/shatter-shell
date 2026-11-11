@@ -14,7 +14,7 @@ import type { MutterWindow } from './mutter_window.js';
 import type { ShellSignals } from './shell_signals.js';
 
 import { place_of } from '../core/desktop.js';
-import { Stack } from './stack.js';
+import { GnomeTabBar } from './gnome_tab_bar.js';
 
 /**
  * The GNOME side of the workspaces: it connects to mutter's signals about them, and carries out what
@@ -164,7 +164,7 @@ export class GnomeWorkspaces {
             this.main_loop.timeouts.delete(source);
             if (this.gnome_auto_tiling.gnome_forest) {
                 for (const bar of this.gnome_auto_tiling.gnome_forest.forest.bars()) {
-                    if (bar instanceof Stack) bar.restack();
+                    if (bar instanceof GnomeTabBar) bar.restack();
                 }
             }
             return GLib.SOURCE_REMOVE;

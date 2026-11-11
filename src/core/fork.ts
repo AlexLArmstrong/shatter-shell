@@ -1,5 +1,5 @@
 import type { LayoutSizes } from './layout_sizes.js';
-import type { Layout, Node, NodeStack } from './node.js';
+import type { Layout, Node, Leaf } from './node.js';
 import type { Root } from './root.js';
 
 import { copy_rect, type Rect } from './geom.js';
@@ -34,7 +34,7 @@ export class Fork {
      * of each leaf it takes and forgets those of each leaf it drops, and the stack functions of
      * `node` record the windows that join or leave a leaf.
      */
-    readonly leaves: Map<WindowId, NodeStack>;
+    readonly leaves: Map<WindowId, Leaf>;
     area: Rect;
     /** A number that tells forks apart in logs */
     readonly id: number = next_fork_id++;
@@ -64,7 +64,7 @@ export class Fork {
         right: Node | null,
         area: Rect,
         root: Root,
-        leaves: Map<WindowId, NodeStack>,
+        leaves: Map<WindowId, Leaf>,
         orientation = Orientation.HORIZONTAL,
     ) {
         this.area = area;
@@ -102,7 +102,7 @@ export class Fork {
     }
 
     /** Whether one of the branches is this fork or leaf */
-    private holds(inner: Fork | NodeStack): boolean {
+    private holds(inner: Fork | Leaf): boolean {
         return [this.left_, this.right_].some(
             branch => branch && (branch.inner.kind === node.NodeKind.FORK ? branch.inner.fork : branch.inner) === inner,
         );

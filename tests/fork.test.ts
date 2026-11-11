@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import type { Rect } from '../src/core/geom.js';
-import type { Layout, NodeStack } from '../src/core/node.js';
+import type { Layout, Leaf } from '../src/core/node.js';
 
 import { Fork } from '../src/core/fork.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
@@ -33,7 +33,7 @@ class FakeLayout implements Layout {
     readonly gap_inner_half = 4;
     moving = false;
     placed = new Map<number, Rect>();
-    restacked: Array<NodeStack> = [];
+    restacked: Array<Leaf> = [];
     tab_height() {
         return 20;
     }
@@ -43,7 +43,7 @@ class FakeLayout implements Layout {
     place(window: number, _parent: Fork, rect: Rect) {
         this.placed.set(window, { ...rect });
     }
-    restack(leaf: NodeStack) {
+    restack(leaf: Leaf) {
         this.restacked.push(leaf);
     }
 }

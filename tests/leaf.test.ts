@@ -10,11 +10,11 @@ import {
     stack_replace,
     tab_beside,
 } from '../src/core/leaf.js';
-import { Node, type NodeStack } from '../src/core/node.js';
+import { Node, type Leaf } from '../src/core/node.js';
 import { FakeTabBar } from './fake_tree.js';
 
 /** A tabbed leaf of these windows, with the first one active, drawn by a fake tab bar */
-function stack_of(...windows: Array<number>): NodeStack {
+function stack_of(...windows: Array<number>): Leaf {
     const leaf = Node.window(windows[0]!).inner;
     leaf.tabbed = true;
     leaf.entities = [...windows];
@@ -23,7 +23,7 @@ function stack_of(...windows: Array<number>): NodeStack {
 }
 
 /** How often a leaf was drawn again */
-const updates = (leaf: NodeStack) => (leaf.bar instanceof FakeTabBar ? leaf.bar.updates : 0);
+const updates = (leaf: Leaf) => (leaf.bar instanceof FakeTabBar ? leaf.bar.updates : 0);
 
 describe('the stack functions', () => {
     test('insert adds at either end, and draws the stack again', () => {

@@ -27,6 +27,7 @@ import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
 import { GnomeOverlay } from './gnome/gnome_overlay.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
+import { GnomeTabBar } from './gnome/gnome_tab_bar.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
@@ -35,7 +36,6 @@ import { MainLoop } from './gnome/main_loop.js';
 import { MutterDesktop } from './gnome/mutter_desktop.js';
 import { MutterWindow } from './gnome/mutter_window.js';
 import { MutterWorkspaces } from './gnome/mutter_workspaces.js';
-import { Stack } from './gnome/stack.js';
 import { Keybindings } from './keybindings.js';
 import { Log } from './log.js';
 import { ExtensionSettings } from './settings.js';
@@ -144,7 +144,7 @@ export function build_parts(conf: Config): Parts {
                 startup,
                 gnome_windows,
                 gnome_layout,
-                leaf => new Stack(leaf, settings, sizes, windows, main_loop, grab, gnome_windows),
+                leaf => new GnomeTabBar(leaf, settings, sizes, windows, main_loop, grab, gnome_windows),
                 forest,
             ),
     );

@@ -80,7 +80,7 @@ export class Forest {
     requested: Map<WindowId, Request> = new Map();
 
     /** Stores stacks which must have their containers redrawn */
-    stack_updates: Array<[Node.NodeStack, Fork.Fork]> = [];
+    stack_updates: Array<[Node.Leaf, Fork.Fork]> = [];
 
     /** Every fork of every tree */
     forks: Set<Fork.Fork> = new Set();
@@ -93,7 +93,7 @@ export class Forest {
      * do the stack functions of `node` as windows join and leave leaves, so it can't disagree with the
      * tree.
      */
-    readonly leaves: Map<WindowId, Node.NodeStack> = new Map();
+    readonly leaves: Map<WindowId, Node.Leaf> = new Map();
 
     /** The fork that holds this fork, if any */
     parent_of(child: Fork.Fork): Fork.Fork | null {
@@ -132,7 +132,7 @@ export class Forest {
     }
 
     /** The fork, the tabbed leaf that holds a window, and whether it's the fork's left branch */
-    stack_of(window: WindowId): [Fork.Fork, Node.Node<Node.NodeStack>, boolean] | null {
+    stack_of(window: WindowId): [Fork.Fork, Node.Node<Node.Leaf>, boolean] | null {
         const fork = this.fork_of(window);
         if (!fork) return null;
 
@@ -275,12 +275,7 @@ export class Forest {
         this.on_attach(window);
     }
 
-    attach_stack(
-        stack: Node.NodeStack,
-        fork: Fork.Fork,
-        new_entity: WindowId,
-        stack_from_left: boolean,
-    ): Fork.Fork | null {
+    attach_stack(stack: Node.Leaf, fork: Fork.Fork, new_entity: WindowId, stack_from_left: boolean): Fork.Fork | null {
         const container = stack.bar;
         if (container) {
             if (this.env.has_window(new_entity)) {

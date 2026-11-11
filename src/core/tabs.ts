@@ -18,7 +18,7 @@ export class Tabs {
     ) {}
 
     /** Gives a leaf tabs, along with the tab bar that draws them, so that it can hold more windows */
-    add_tabs(leaf: node.NodeStack, make_bar: (leaf: node.NodeStack) => TabBar) {
+    add_tabs(leaf: node.Leaf, make_bar: (leaf: node.Leaf) => TabBar) {
         if (leaf.tabbed) return;
 
         leaf.tabbed = true;
@@ -26,7 +26,7 @@ export class Tabs {
     }
 
     /** Takes the tabs from a leaf of one window, which releases the window */
-    remove_tabs(leaf: node.NodeStack) {
+    remove_tabs(leaf: node.Leaf) {
         leaf.bar?.destroy();
 
         leaf.tabbed = false;
@@ -43,7 +43,7 @@ export class Tabs {
         fork: Fork,
         window: WindowId,
         toggled: boolean,
-        make_bar: (leaf: node.NodeStack) => TabBar,
+        make_bar: (leaf: node.Leaf) => TabBar,
     ) {
         if (toggled && fork.left.is_window(window)) {
             this.add_tabs(fork.left.inner, make_bar);
@@ -67,7 +67,7 @@ export class Tabs {
     }
 
     /** Gives the leaf of a window tabs, if it has none yet */
-    create_stack(layout: node.Layout, window: WindowId, make_bar: (leaf: node.NodeStack) => TabBar) {
+    create_stack(layout: node.Layout, window: WindowId, make_bar: (leaf: node.Leaf) => TabBar) {
         const fork = this.forest.fork_of(window);
         if (!fork) return;
 

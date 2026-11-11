@@ -8,7 +8,7 @@ import { copy_rect, type Rect } from './geom.js';
  */
 export enum NodeKind {
     FORK = 1,
-    STACK = 3,
+    LEAF = 3,
 }
 
 /** Fetch the string representation of this value */
@@ -16,8 +16,8 @@ function node_kind_as_string(kind: NodeKind): string {
     switch (kind) {
         case NodeKind.FORK:
             return 'NodeKind.FORK';
-        case NodeKind.STACK:
-            return 'NodeKind.STACK';
+        case NodeKind.LEAF:
+            return 'NodeKind.LEAF';
     }
 }
 
@@ -33,8 +33,8 @@ export interface NodeFork {
  *
  * A leaf without tabs holds exactly one window, and is what used to be a window node.
  */
-export interface NodeStack {
-    kind: NodeKind.STACK;
+export interface Leaf {
+    kind: NodeKind.LEAF;
     /** Whether the leaf has a tab bar, and so can hold more than one window */
     tabbed: boolean;
     /** The tab bar that draws this leaf, which only a tabbed one has */
@@ -74,10 +74,10 @@ export interface Layout {
     place(window: WindowId, parent: Fork, rect: Rect): void;
 
     /** Says that the tab bar of a tabbed leaf of `parent` needs placing again */
-    restack(leaf: NodeStack, parent: Fork): void;
+    restack(leaf: Leaf, parent: Fork): void;
 }
 
-export type NodeADT = NodeFork | NodeStack;
+export type NodeADT = NodeFork | Leaf;
 
 /** A tiling node may either refer to a window entity, or another fork entity */
 export class Node<T extends NodeADT = NodeADT> {
@@ -94,9 +94,9 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     /** Creates a leaf of one window, without tabs */
-    static window(entity: WindowId): Node<NodeStack> {
+    static window(entity: WindowId): Node<Leaf> {
         return new Node({
-            kind: NodeKind.STACK,
+            kind: NodeKind.LEAF,
             tabbed: false,
             bar: null,
             entities: [entity],
@@ -114,7 +114,7 @@ export class Node<T extends NodeADT = NodeADT> {
             case NodeKind.FORK:
                 fmt += `    fork: (${this.inner.fork.id})\n  }`;
                 break;
-            case NodeKind.STACK:
+            case NodeKind.LEAF:
                 fmt += `    tabbed: ${this.inner.tabbed}, entities: ${this.inner.entities}\n  }`;
                 break;
         }
@@ -122,17 +122,17 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     /** Whether this is a leaf, which every node but a fork is */
-    is_leaf(): this is Node<NodeStack> {
-        return this.inner.kind === NodeKind.STACK;
+    is_leaf(): this is Node<Leaf> {
+        return this.inner.kind === NodeKind.LEAF;
     }
 
     /** Whether this is a leaf that holds the window, with tabs or without */
-    has(entity: WindowId): this is Node<NodeStack> {
+    has(entity: WindowId): this is Node<Leaf> {
         return this.is_leaf() && this.inner.entities.some(other => entity === other);
     }
 
     /** Whether this is a leaf with tabs that holds the window */
-    is_in_stack(entity: WindowId): this is Node<NodeStack> {
+    is_in_stack(entity: WindowId): this is Node<Leaf> {
         return this.has(entity) && this.inner.tabbed;
     }
 
@@ -142,7 +142,7 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     /** Whether this is a leaf without tabs, which holds only this window */
-    is_window(entity: WindowId): this is Node<NodeStack> {
+    is_window(entity: WindowId): this is Node<Leaf> {
         return this.has(entity) && !this.inner.tabbed;
     }
 
@@ -161,7 +161,7 @@ export class Node<T extends NodeADT = NodeADT> {
                 }
 
                 break;
-            case NodeKind.STACK:
+            case NodeKind.LEAF:
                 // Only a tabbed leaf leaves room for its tab bar
                 this.inner.rect = copy_rect(area);
                 if (this.inner.tabbed) {

@@ -101,7 +101,7 @@ describe('Forest', () => {
         function stacked(focused: number | null = null) {
             const made = forest_with_one([1, 2, 3, 4], focused);
             const leaf = made.top.left.inner;
-            assert.ok(leaf.kind === NodeKind.STACK);
+            assert.ok(leaf.kind === NodeKind.LEAF);
             const bar = new FakeTabBar();
             leaf.tabbed = true;
             leaf.bar = bar;

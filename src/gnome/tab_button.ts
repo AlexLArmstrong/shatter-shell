@@ -7,7 +7,7 @@ import type { Window } from '../core/window.js';
 import type * as Settings from '../settings.js';
 import type { MutterWindow } from './mutter_window.js';
 
-import { TAB_HEIGHT_UNSCALED } from './stack.js';
+import { TAB_HEIGHT_UNSCALED } from './gnome_tab_bar.js';
 
 /** How a tab is drawn */
 export enum TabActive {

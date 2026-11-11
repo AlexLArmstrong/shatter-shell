@@ -25,7 +25,7 @@ describe('Tabs', () => {
             });
 
             const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.STACK);
+            assert.ok(leaf.kind === NodeKind.LEAF);
             assert.equal(leaf.tabbed, true);
             assert.equal(leaf.bar, bars[0]);
             assert.equal(forest.requested.get(1)?.rect.y, 20);
@@ -40,7 +40,7 @@ describe('Tabs', () => {
             forest.tabs.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
 
             const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.STACK);
+            assert.ok(leaf.kind === NodeKind.LEAF);
             assert.equal(leaf.tabbed, false);
             assert.equal(bar.destroyed, true);
         });
@@ -54,7 +54,7 @@ describe('Tabs', () => {
             forest.tabs.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
 
             const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.STACK);
+            assert.ok(leaf.kind === NodeKind.LEAF);
             assert.equal(leaf.tabbed, true);
             assert.deepEqual(leaf.entities, [1, 3]);
         });
@@ -73,7 +73,7 @@ describe('Tabs', () => {
             forest.tabs.create_stack(layout(forest), 9, make);
 
             assert.equal(made, 1);
-            assert.equal(top.right?.inner.kind === NodeKind.STACK && top.right.inner.tabbed, true);
+            assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, true);
         });
     });
 

@@ -13,7 +13,7 @@ import type { MutterDesktop } from './mutter_desktop.js';
 import type { MutterWindow, StackLookup } from './mutter_window.js';
 
 import { Forest } from '../core/forest.js';
-import { Stack } from './stack.js';
+import { GnomeTabBar } from './gnome_tab_bar.js';
 
 /**
  * Switches auto-tiling on and off: it builds the auto-tiler over a new forest and tiles the windows
@@ -40,7 +40,9 @@ export class GnomeAutoTiling implements StackLookup {
         const forest = this.gnome_forest?.forest;
         const leaf = forest?.stack_of(window)?.[1].inner;
         const bar = leaf?.bar;
-        return leaf && bar instanceof Stack ? { tab_height: bar.tab_height, hides: leaf.active !== window } : null;
+        return leaf && bar instanceof GnomeTabBar
+            ? { tab_height: bar.tab_height, hides: leaf.active !== window }
+            : null;
     }
 
     /** Has the auto-tiler, while there is one, react to what happens to the windows */

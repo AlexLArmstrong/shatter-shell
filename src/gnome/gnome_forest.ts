@@ -10,7 +10,7 @@ import * as node from '../core/node.js';
 import { Direction } from '../core/placement.js';
 import { Result, Err } from '../core/result.js';
 import * as WorkspaceEvents from '../core/workspace_events.js';
-import { Stack } from './stack.js';
+import { GnomeTabBar } from './gnome_tab_bar.js';
 
 type TreeState = WorkspaceEvents.TreeState<Fork, WindowId, Meta.Workspace>;
 type WindowState = WorkspaceEvents.WindowState<WindowId, Meta.Workspace>;
@@ -50,7 +50,7 @@ export class GnomeForest {
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_layout: GnomeLayout,
         /** Makes the tab bar that draws a leaf with tabs */
-        private readonly make_bar: (leaf: node.NodeStack) => Stack,
+        private readonly make_bar: (leaf: node.Leaf) => GnomeTabBar,
         readonly forest: Forest,
     ) {}
 
@@ -66,7 +66,7 @@ export class GnomeForest {
         const fullscreen = win.handle.meta.is_fullscreen();
         if (!fullscreen) this.reflow(win.entity);
         const bar = this.forest.bar_of(win.entity);
-        if (bar instanceof Stack) bar.set_visible(!fullscreen);
+        if (bar instanceof GnomeTabBar) bar.set_visible(!fullscreen);
     }
 
     /**
@@ -164,7 +164,7 @@ export class GnomeForest {
             case 'unmaximize_and_restack':
                 prev.handle.meta.unmaximize();
                 const bar = this.forest.bar_of(previous);
-                if (bar instanceof Stack) bar.restack();
+                if (bar instanceof GnomeTabBar) bar.restack();
                 break;
         }
     }
@@ -189,7 +189,7 @@ export class GnomeForest {
         // If destroyed window belonged to a stack, ensure that the next window
         // to be focused is also a window in the same stack
         if (stack !== null) {
-            const remaining = stack_node?.kind === node.NodeKind.STACK ? (stack_node.entities[0] ?? null) : null;
+            const remaining = stack_node?.kind === node.NodeKind.LEAF ? (stack_node.entities[0] ?? null) : null;
             const next = this.windows.focus_after_stack_close(
                 win,
                 stack,
@@ -377,7 +377,7 @@ export class GnomeForest {
     }
 
     /** Takes the tabs from a stack once only one window is left in it, leaving a plain window */
-    dissolve_single_stack(stack: node.NodeStack) {
+    dissolve_single_stack(stack: node.Leaf) {
         if (!this.settings.get_dissolve_single_window_stacks()) return;
         if (!stack.tabbed || stack.entities.length !== 1) return;
 
@@ -469,7 +469,7 @@ export class GnomeForest {
 
     /** Moves the focused window out of a stack, beside it on the side of `direction` */
     move_alongside_stack(
-        [fork, branch, is_left]: [Fork, node.Node<node.NodeStack>, boolean],
+        [fork, branch, is_left]: [Fork, node.Node<node.Leaf>, boolean],
         focused: Window<MutterWindow>,
         direction: Direction,
     ) {
@@ -486,7 +486,7 @@ export class GnomeForest {
      * the tabs away from a stack of one window
      */
     move_from_stack(
-        [fork, branch, is_left]: [Fork, node.Node<node.NodeStack>, boolean],
+        [fork, branch, is_left]: [Fork, node.Node<node.Leaf>, boolean],
         focused: Window<MutterWindow>,
         direction: Direction,
         force_detach: boolean = false,
