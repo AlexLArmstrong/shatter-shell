@@ -241,10 +241,7 @@ export class Tiler {
     ) {
         let new_fork: Fork | null = null;
 
-        if (fork.is_toplevel && fork.smart_gapped) {
-            fork.smart_gapped = false;
-            fork.set_area(ext.sizes.outer_area(ext.monitor_work_area(fork.monitor)));
-        }
+        ext.auto_tiler?.forest.unsmart(fork);
 
         let orientation: Orientation, reverse: boolean;
 
@@ -317,10 +314,7 @@ export class Tiler {
 
         let new_fork: Fork | null = null;
 
-        if (fork.is_toplevel && fork.smart_gapped) {
-            fork.smart_gapped = false;
-            fork.set_area(ext.sizes.outer_area(ext.monitor_work_area(fork.monitor)));
-        }
+        ext.auto_tiler?.forest.unsmart(fork);
 
         const fentity = focused.entity;
 

@@ -137,6 +137,8 @@ export class Ext {
         has_window: window => this.windows.has(window),
         has_focus: window => this.windows.get(window)?.handle.meta.has_focus() ?? false,
         primary_monitor: () => monitorID(global.display.get_primary_monitor()),
+        work_area: monitor => this.monitor_work_area(monitor),
+        smart_gaps: () => this.settings.get_smart_gaps(),
         active_workspace: () => global.workspace_manager.get_active_workspace(),
         warn: message => Log.warn(message),
     };

@@ -104,17 +104,12 @@ export class AutoTiler {
         this.tile(ext, b_fork, b_fork.area);
     }
 
-    /** Attaches `win` to an optionally-given monitor */
-    attach_to_monitor(ext: Ext, win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID, smart_gaps: boolean) {
-        const work_area = ext.monitor_work_area(workspace_id[0]);
-        const rect = smart_gaps ? copy_rect(work_area) : ext.sizes.outer_area(work_area);
+    /** Starts a tree of `win` on a monitor and workspace */
+    attach_to_monitor(ext: Ext, win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID) {
+        const fork = this.forest.add_tree(win.entity, workspace_id);
+        win.handle.smart_gapped = fork.smart_gapped;
 
-        const fork = this.forest.create_toplevel(win.entity, copy_rect(rect), workspace_id);
-        this.forest.on_attach(win.entity);
-        fork.smart_gapped = smart_gaps;
-        win.handle.smart_gapped = smart_gaps;
-
-        this.tile(ext, fork, rect);
+        this.tile(ext, fork, copy_rect(fork.area));
     }
 
     /** Tiles a window into another */
@@ -129,11 +124,6 @@ export class AutoTiler {
 
         if (attached) {
             const fork = attached;
-            if (fork.is_toplevel && fork.smart_gapped && fork.right) {
-                fork.smart_gapped = false;
-                fork.set_area(ext.sizes.outer_area(ext.monitor_work_area(fork.monitor)));
-            }
-
             this.tile(ext, fork, copy_rect(fork.area));
             return true;
         }
@@ -158,7 +148,7 @@ export class AutoTiler {
             }
         }
 
-        this.attach_to_monitor(ext, win, id, ext.settings.get_smart_gaps());
+        this.attach_to_monitor(ext, win, id);
     }
 
     /** Automatically tiles a window into the window tree.
@@ -296,16 +286,7 @@ export class AutoTiler {
         if (prev_fork) {
             const reflow_fork = this.forest.detach(prev_fork, win);
 
-            if (reflow_fork) {
-                const fork = reflow_fork;
-                if (fork.is_toplevel && ext.settings.get_smart_gaps() && fork.right === null) {
-                    const rect = ext.monitor_work_area(fork.monitor);
-                    fork.set_area(rect);
-                    fork.smart_gapped = true;
-                }
-
-                this.tile(ext, fork, fork.area);
-            }
+            if (reflow_fork) this.tile(ext, reflow_fork, reflow_fork.area);
 
             const window = ext.windows.get(win);
             if (window) window.ignore_detach = false;
@@ -417,7 +398,7 @@ export class AutoTiler {
             if (attach_to) {
                 this.attach_to_window(ext, attach_to, win, { auto: 0 });
             } else {
-                this.attach_to_monitor(ext, win, [monitor, workspace], ext.settings.get_smart_gaps());
+                this.attach_to_monitor(ext, win, [monitor, workspace]);
             }
         };
 
@@ -454,7 +435,7 @@ export class AutoTiler {
 
         if (windowless) {
             this.detach_window(ext, win.entity);
-            this.attach_to_monitor(ext, win, [monitor, workspace], ext.settings.get_smart_gaps());
+            this.attach_to_monitor(ext, win, [monitor, workspace]);
         } else if (attach_to) {
             this.place_or_stack(ext, win, attach_to, cursor);
         } else {

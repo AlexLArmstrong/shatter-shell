@@ -102,8 +102,8 @@ export class GnomeLayout {
     }
 
     /** Fits a tree to a work area, as {@link Forest.fit} does, and moves its windows there */
-    fit(forest: Forest<Stack>, fork: Fork, work_area: Rect, smart_gaps: boolean) {
-        forest.fit(this.layout(forest), fork, work_area, smart_gaps);
+    fit(forest: Forest<Stack>, fork: Fork) {
+        forest.fit(this.layout(forest), fork);
 
         const lone = fork.left.lone_window();
         const window = lone === null ? null : this.ext.windows.get(lone);

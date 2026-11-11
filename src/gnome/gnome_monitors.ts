@@ -134,9 +134,8 @@ export class GnomeMonitors {
         if (!ext.auto_tiler) return;
 
         const forest = ext.auto_tiler.forest;
-        const smart_gaps = ext.settings.get_smart_gaps();
         for (const fork of forest.toplevels()) {
-            ext.gnome_layout.fit(forest, fork, ext.monitor_work_area(fork.monitor), smart_gaps);
+            ext.gnome_layout.fit(forest, fork);
         }
     }
 

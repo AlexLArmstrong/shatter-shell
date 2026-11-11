@@ -27,6 +27,8 @@ function forest_of(trees: Array<[monitor: number, workspace: number]>) {
         has_window: () => true,
         has_focus: () => false,
         primary_monitor: () => monitorID(0),
+        work_area: () => at(0, 0, 1000, 500),
+        smart_gaps: () => false,
         active_workspace: () => workspaces[0]!,
         warn: () => {},
     };

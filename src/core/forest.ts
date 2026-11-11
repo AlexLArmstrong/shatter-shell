@@ -57,6 +57,10 @@ export interface TreeEnv {
     /** Whether the window has the keyboard focus */
     has_focus(window: WindowId): boolean;
     primary_monitor(): MonitorID;
+    /** The part of a monitor that windows may use, on the active workspace */
+    work_area(monitor: MonitorID): Rect;
+    /** Whether a tree of one window fills its monitor's work area, without the outer gaps */
+    smart_gaps(): boolean;
     /** The workspace that the user is on */
     active_workspace(): object;
     /** Reports something that shouldn't have happened */
@@ -188,8 +192,22 @@ export class Forest<S extends TabBar = TabBar> {
         return null;
     }
 
-    /** Attaches a `new` window to the fork which `onto` is attached to. */
+    /**
+     * Attaches a `new` window to the fork which `onto` is attached to, and gives a tree that now has
+     * two windows its outer gaps back
+     */
     attach_window(
+        onto_entity: WindowId,
+        new_entity: WindowId,
+        place_by: MoveBy,
+        stack_from_left: boolean,
+    ): Fork.Fork | null {
+        const fork = this.attach_window_(onto_entity, new_entity, place_by, stack_from_left);
+        if (fork?.right) this.unsmart(fork);
+        return fork;
+    }
+
+    private attach_window_(
         onto_entity: WindowId,
         new_entity: WindowId,
         place_by: MoveBy,
@@ -480,6 +498,12 @@ export class Forest<S extends TabBar = TabBar> {
             reflow_fork.rebalance_orientation();
         }
 
+        // With smart gaps, a tree left with one window fills its work area
+        if (reflow_fork?.is_toplevel && reflow_fork.right === null && this.env.smart_gaps()) {
+            reflow_fork.set_area(this.tree_area(reflow_fork.monitor, true));
+            reflow_fork.smart_gapped = true;
+        }
+
         return reflow_fork;
     }
 
@@ -529,11 +553,37 @@ export class Forest<S extends TabBar = TabBar> {
      * Fits a tree to its monitor's work area, keeping the ratio of its top fork. With smart gaps, a
      * tree of one window fills the work area, without the outer gaps.
      */
-    fit(layout: Node.Layout, fork: Fork.Fork, work_area: Rect, smart_gaps: boolean) {
-        fork.smart_gapped = smart_gaps && fork.right === null;
-        fork.set_area(fork.smart_gapped ? copy_rect(work_area) : this.env.sizes.outer_area(work_area));
+    fit(layout: Node.Layout, fork: Fork.Fork) {
+        fork.smart_gapped = this.env.smart_gaps() && fork.right === null;
+        fork.set_area(this.tree_area(fork.monitor, fork.smart_gapped));
         fork.length_left = Math.round(fork.prev_ratio * fork.length());
         fork.measure(layout, fork.area);
+    }
+
+    /**
+     * The area of a tree on a monitor: all of its work area when smart gaps leave out the outer gaps,
+     * and the outer area within the gaps otherwise
+     */
+    private tree_area(monitor: MonitorID, smart_gapped: boolean): Rect {
+        const work_area = this.env.work_area(monitor);
+        return smart_gapped ? copy_rect(work_area) : this.env.sizes.outer_area(work_area);
+    }
+
+    /** Starts a tree of one window on a monitor and workspace, without outer gaps if smart gaps are on */
+    add_tree(window: WindowId, id: MonitorWorkspaceID): Fork.Fork {
+        const smart_gapped = this.env.smart_gaps();
+        const fork = this.create_toplevel(window, this.tree_area(id[0], smart_gapped), id);
+        this.on_attach(window);
+        fork.smart_gapped = smart_gapped;
+        return fork;
+    }
+
+    /** Gives a tree without outer gaps its gaps back, as it's about to have, or has, two windows */
+    unsmart(fork: Fork.Fork) {
+        if (!fork.is_toplevel || !fork.smart_gapped) return;
+
+        fork.smart_gapped = false;
+        fork.set_area(this.tree_area(fork.monitor, false));
     }
 
     /** Finds the top fork of the tree on a monitor and workspace */

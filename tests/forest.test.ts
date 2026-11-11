@@ -24,9 +24,13 @@ class FakeTabBar implements TabBar {
     }
 }
 
+const at = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height });
+
 /** The environment of a forest, with workspaces A and B, of which A is active */
 function env_of(windows: Array<number>, focused: number | null = null) {
     const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }];
+    /** The work area of every monitor, and whether smart gaps are on, which a test can change */
+    const screen = { work_area: at(0, 0, 1600, 900), smart_gaps: false };
     const updated: Array<NodeStack> = [];
     const warnings: Array<string> = [];
     const env: TreeEnv = {
@@ -41,13 +45,14 @@ function env_of(windows: Array<number>, focused: number | null = null) {
         has_window: window => windows.includes(window),
         has_focus: window => window === focused,
         primary_monitor: () => monitorID(0),
+        work_area: () => screen.work_area,
+        smart_gaps: () => screen.smart_gaps,
         active_workspace: () => workspaces[0]!,
         warn: message => warnings.push(message),
     };
-    return { env, updated, warnings, workspaces };
+    return { env, updated, warnings, workspaces, screen };
 }
 
-const at = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height });
 const AUTO = { auto: 0 } as const;
 
 /** A forest with one tree of window 1, on monitor 0 and workspace 0, and what it attached and detached */
@@ -427,13 +432,13 @@ describe('Forest', () => {
 
         /** A forest with workspaces A, B and C, and a tree of one window on each workspace in `trees` */
         function forest_of(trees: Array<[monitor: number, workspace: number]>) {
-            const { env, workspaces } = env_of([1, 2, 3, 4]);
+            const { env, workspaces, screen } = env_of([1, 2, 3, 4]);
             workspaces.push({ name: 'C' });
             const forest = new Forest<FakeTabBar>(env);
             const forks = trees.map(([m, w], i) =>
                 forest.create_toplevel(i + 1, at(0, 0, 1000, 500), [monitorID(m), workspaceID(w)]),
             );
-            return { forest, forks, workspaces };
+            return { forest, forks, workspaces, screen };
         }
 
         test('a tree moving to a monitor takes its lowest workspace without a tree that stays', () => {
@@ -474,18 +479,43 @@ describe('Forest', () => {
         });
 
         test('with smart gaps, a tree of one window fills the work area, and with two, the outer area', () => {
-            const { forest, forks } = forest_of([[0, 0]]);
+            const { forest, forks, screen } = forest_of([[0, 0]]);
             const top = forks[0]!;
-            const work_area = at(0, 0, 1600, 900);
+            screen.smart_gaps = true;
 
-            forest.fit(layout(forest), top, work_area, true);
+            forest.fit(layout(forest), top);
             assert.equal(top.smart_gapped, true);
-            assert.deepEqual(top.area, work_area);
+            assert.deepEqual(top.area, screen.work_area);
 
             forest.attach_window(1, 2, AUTO, false);
-            forest.fit(layout(forest), top, work_area, true);
+            forest.fit(layout(forest), top);
             assert.equal(top.smart_gapped, false);
-            assert.deepEqual(top.area, new LayoutSizes(1).outer_area(work_area));
+            assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
+        });
+
+        test('with smart gaps, a new tree has no outer gaps until a second window joins, and again when it leaves', () => {
+            const { forest, screen } = forest_of([]);
+            screen.smart_gaps = true;
+            const outer = new LayoutSizes(1).outer_area(screen.work_area);
+
+            const top = forest.add_tree(1, [monitorID(0), workspaceID(0)]);
+            assert.equal(top.smart_gapped, true);
+            assert.deepEqual(top.area, screen.work_area);
+
+            forest.attach_window(1, 2, AUTO, false);
+            assert.equal(top.smart_gapped, false);
+            assert.deepEqual(top.area, outer);
+
+            forest.detach(top, 2);
+            assert.equal(top.smart_gapped, true);
+            assert.deepEqual(top.area, screen.work_area);
+        });
+
+        test('without smart gaps, a new tree is in the outer area', () => {
+            const { forest, screen } = forest_of([]);
+            const top = forest.add_tree(1, [monitorID(0), workspaceID(0)]);
+            assert.equal(top.smart_gapped, false);
+            assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
         });
 
         test('a bigger outer gap moves every tree in from its edges, by the change on each side', () => {
@@ -522,7 +552,7 @@ describe('Forest', () => {
             forest.attach_window(1, 2, AUTO, false);
             top.prev_ratio = 0.25;
 
-            forest.fit(layout(forest), top, at(0, 0, 2000, 900), false);
+            forest.fit(layout(forest), top);
 
             assert.equal(top.length_left, Math.round(0.25 * top.length()));
         });
