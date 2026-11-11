@@ -566,13 +566,13 @@ export class GnomeForest {
     }
 
     unstack(fork: Fork, win: Window<MutterWindow>, toggled: boolean = false) {
-        this.forest.unstack(this.gnome_layout.layout(this.forest), fork, win.entity, toggled, this.make_bar);
+        this.forest.tabs.unstack(this.gnome_layout.layout(this.forest), fork, win.entity, toggled, this.make_bar);
         this.tile(fork, fork.area);
     }
 
     /** Gives the leaf of a window tabs, if it has none yet */
     create_stack(window: Window<MutterWindow>) {
-        this.forest.create_stack(this.gnome_layout.layout(this.forest), window.entity, this.make_bar);
+        this.forest.tabs.create_stack(this.gnome_layout.layout(this.forest), window.entity, this.make_bar);
     }
 
     /** Moves the focused window out of a stack, beside it on the side of `direction` */
@@ -583,7 +583,7 @@ export class GnomeForest {
     ) {
         this.forest.unsmart(fork);
         node.stack_remove(this.tab_bars, branch.inner, focused.entity);
-        this.forest.put_beside_stack(fork, is_left, focused.entity, direction);
+        this.forest.tabs.put_beside_stack(fork, is_left, focused.entity, direction);
 
         this.tile(fork, fork.area);
         this.follow(focused);
@@ -609,7 +609,7 @@ export class GnomeForest {
 
         this.forest.unsmart(fork);
 
-        if (this.forest.move_in_stack(fork, is_left, focused.entity, direction, force_detach)) {
+        if (this.forest.tabs.move_in_stack(fork, is_left, focused.entity, direction, force_detach)) {
             this.tile(fork, fork.area);
             this.follow(focused);
         }

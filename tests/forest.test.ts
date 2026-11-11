@@ -212,7 +212,7 @@ describe('Forest', () => {
             forest.attach_window(1, 2, AUTO, false);
             const bars: Array<FakeTabBar> = [];
 
-            forest.unstack(layout(forest), top, 1, true, () => {
+            forest.tabs.unstack(layout(forest), top, 1, true, () => {
                 const bar = new FakeTabBar();
                 bars.push(bar);
                 return bar;
@@ -229,9 +229,9 @@ describe('Forest', () => {
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
             const bar = new FakeTabBar();
-            forest.unstack(layout(forest), top, 1, true, () => bar);
+            forest.tabs.unstack(layout(forest), top, 1, true, () => bar);
 
-            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+            forest.tabs.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
 
             const leaf = top.left.inner;
             assert.ok(leaf.kind === NodeKind.STACK);
@@ -242,10 +242,10 @@ describe('Forest', () => {
         test('a stack of several windows keeps its tabs', () => {
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
-            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
             forest.attach_window(1, 3, AUTO, true);
 
-            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+            forest.tabs.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
 
             const leaf = top.left.inner;
             assert.ok(leaf.kind === NodeKind.STACK);
@@ -262,9 +262,9 @@ describe('Forest', () => {
                 return new FakeTabBar();
             };
 
-            forest.create_stack(layout(forest), 2, make);
-            forest.create_stack(layout(forest), 2, make);
-            forest.create_stack(layout(forest), 9, make);
+            forest.tabs.create_stack(layout(forest), 2, make);
+            forest.tabs.create_stack(layout(forest), 2, make);
+            forest.tabs.create_stack(layout(forest), 9, make);
 
             assert.equal(made, 1);
             assert.equal(top.right?.inner.kind === NodeKind.STACK && top.right.inner.tabbed, true);
@@ -361,10 +361,10 @@ describe('Forest', () => {
                             if (fork && w !== undefined) forest.detach(fork, w);
                             break;
                         case 3:
-                            if (w !== undefined) forest.create_stack(layout, w, make);
+                            if (w !== undefined) forest.tabs.create_stack(layout, w, make);
                             break;
                         case 4:
-                            if (fork && w !== undefined) forest.unstack(layout, fork, w, next() < 0.5, make);
+                            if (fork && w !== undefined) forest.tabs.unstack(layout, fork, w, next() < 0.5, make);
                             break;
                         case 5:
                             if (fork && next() < 0.5) {
@@ -400,7 +400,7 @@ describe('Forest', () => {
                             if (!found || w === undefined) break;
                             const [stack_fork, , is_left] = found;
                             const direction = pick([Direction.Left, Direction.Right, Direction.Up, Direction.Down])!;
-                            forest.move_in_stack(stack_fork, is_left, w, direction, next() < 0.3);
+                            forest.tabs.move_in_stack(stack_fork, is_left, w, direction, next() < 0.3);
                             break;
                         }
                     }
@@ -592,7 +592,7 @@ describe('Forest', () => {
             forest.attach_window(1, 2, AUTO, false);
             assert.equal(forest.stack_of(2), null);
 
-            forest.create_stack(layout(forest), 2, make);
+            forest.tabs.create_stack(layout(forest), 2, make);
             const [fork, leaf, left] = forest.stack_of(2)!;
             assert.equal(fork, top);
             assert.equal(leaf, top.right);
@@ -606,7 +606,7 @@ describe('Forest', () => {
             assert.equal(forest.bar_of(1), null);
 
             const bar = new FakeTabBar();
-            forest.create_stack(layout(forest), 1, () => bar);
+            forest.tabs.create_stack(layout(forest), 1, () => bar);
             assert.notEqual(forest.stack_id(1), null);
             assert.equal(forest.bar_of(1), bar);
             assert.equal(forest.bar_of(2), null);
@@ -654,7 +654,7 @@ describe('Forest', () => {
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
             forest.attach_window(2, 3, AUTO, false);
-            forest.create_stack(layout(forest), 3, make);
+            forest.tabs.create_stack(layout(forest), 3, make);
             forest.attach_window(3, 4, AUTO, false);
 
             const swapped = forest.swap_windows(1, 4);
@@ -680,7 +680,7 @@ describe('Forest', () => {
         test('releasing everything untiles every window and gives the tab bars back', () => {
             const { forest, detached } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
-            forest.create_stack(layout(forest), 2, make);
+            forest.tabs.create_stack(layout(forest), 2, make);
 
             const bars = forest.release_all();
 
@@ -765,10 +765,10 @@ describe('Forest', () => {
 
         test('a window that leaves a stack of a lone tree takes the empty side, and they line up its way', () => {
             const { forest, top } = forest_with_one();
-            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
             forest.attach_window(1, 2, AUTO, false);
 
-            assert.equal(forest.move_in_stack(top, true, 2, Direction.Down, false), true);
+            assert.equal(forest.tabs.move_in_stack(top, true, 2, Direction.Down, false), true);
 
             assert.equal(top.right?.lone_window(), 2);
             assert.equal(top.orientation, Orientation.VERTICAL);
@@ -781,10 +781,10 @@ describe('Forest', () => {
             const forest = new Forest<FakeTabBar>(env);
             const top = forest.create_toplevel(3, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
             forest.attach_window(3, 1, AUTO, false);
-            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
             forest.attach_window(1, 2, AUTO, true);
 
-            assert.equal(forest.move_in_stack(top, false, 2, Direction.Up, false), true);
+            assert.equal(forest.tabs.move_in_stack(top, false, 2, Direction.Up, false), true);
 
             const split = forest.fork_of(2)!;
             assert.notEqual(split, top);
@@ -797,15 +797,15 @@ describe('Forest', () => {
 
         test('left and right move its tab, and it leaves at the end, or when told to', () => {
             const { forest, top } = forest_with_one();
-            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
             forest.attach_window(1, 2, AUTO, true);
             const leaf = top.left.is_leaf() ? top.left.inner : null;
             assert.deepEqual(leaf?.entities, [1, 2]);
 
-            assert.equal(forest.move_in_stack(top, true, 2, Direction.Left, false), false);
+            assert.equal(forest.tabs.move_in_stack(top, true, 2, Direction.Left, false), false);
             assert.deepEqual(leaf?.entities, [2, 1]);
 
-            assert.equal(forest.move_in_stack(top, true, 2, Direction.Right, true), true);
+            assert.equal(forest.tabs.move_in_stack(top, true, 2, Direction.Right, true), true);
             assert.deepEqual(leaf?.entities, [1]);
             assert.equal(top.right?.lone_window(), 2);
         });

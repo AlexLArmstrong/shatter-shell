@@ -8,8 +8,8 @@ import { workspaceID } from './ids.js';
 import { lowest_unused_workspace } from './monitor_changes.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
-import { Direction } from './placement.js';
 import { Err, Ok, type Result } from './result.js';
+import { Tabs } from './tabs.js';
 import * as WorkspaceEvents from './workspace_events.js';
 
 const { Arena } = arena;
@@ -76,7 +76,12 @@ export interface TabBar {
 }
 
 export class Forest<S extends TabBar = TabBar> {
-    constructor(private readonly env: TreeEnv) {}
+    /** Gives leaves tabs and takes them away, and moves windows into and out of stacks */
+    readonly tabs: Tabs<S>;
+
+    constructor(private readonly env: TreeEnv) {
+        this.tabs = new Tabs(this, env);
+    }
 
     /** Stores window positions that have been requested. */
     requested: Map<WindowId, Request> = new Map();
@@ -528,67 +533,6 @@ export class Forest<S extends TabBar = TabBar> {
         return this;
     }
 
-    /** Gives a leaf tabs, along with the tab bar that draws them, so that it can hold more windows */
-    add_tabs(leaf: Node.NodeStack, make_bar: (leaf: Node.NodeStack) => S) {
-        if (leaf.tabbed) return;
-
-        leaf.tabbed = true;
-        leaf.idx = this.stacks.insert(make_bar(leaf));
-    }
-
-    /** Takes the tabs from a leaf of one window, which releases the window */
-    remove_tabs(leaf: Node.NodeStack) {
-        if (leaf.idx !== null) this.stacks.remove(leaf.idx)?.destroy();
-
-        leaf.tabbed = false;
-        leaf.idx = null;
-    }
-
-    /**
-     * Toggles the tabs of the leaf of `fork` that holds `window`. A leaf of one window without tabs
-     * gets them when `toggled`. A stack of only this window loses them, and a top fork that is left
-     * with its one leaf gives it to its parent.
-     */
-    unstack(
-        layout: Node.Layout,
-        fork: Fork.Fork,
-        window: WindowId,
-        toggled: boolean,
-        make_bar: (leaf: Node.NodeStack) => S,
-    ) {
-        if (toggled && fork.left.is_window(window)) {
-            this.add_tabs(fork.left.inner, make_bar);
-            fork.measure(layout, fork.area);
-        } else if (fork.left.is_in_stack(window)) {
-            // Only a stack of one window loses its tabs
-            if (fork.left.inner.entities.length === 1) {
-                this.remove_tabs(fork.left.inner);
-                fork.measure(layout, fork.area);
-                if (!fork.right) this.reassign_to_parent(fork, fork.left);
-            }
-        } else if (toggled && fork.right && fork.right.is_window(window)) {
-            this.add_tabs(fork.right.inner, make_bar);
-            fork.measure(layout, fork.area);
-        } else if (fork.right && fork.right.is_in_stack(window)) {
-            if (fork.right.inner.entities.length === 1) {
-                this.remove_tabs(fork.right.inner);
-                fork.measure(layout, fork.area);
-            }
-        }
-    }
-
-    /** Gives the leaf of a window tabs, if it has none yet */
-    create_stack(layout: Node.Layout, window: WindowId, make_bar: (leaf: Node.NodeStack) => S) {
-        const fork = this.fork_of(window);
-        if (!fork) return;
-
-        const leaf = fork.left.is_window(window) ? fork.left : fork.right?.is_window(window) ? fork.right : null;
-        if (!leaf) return;
-
-        this.add_tabs(leaf.inner, make_bar);
-        fork.measure(layout, fork.area);
-    }
-
     /** Create a new fork */
     create_fork(left: Node.Node, right: Node.Node | null, area: Rect, root: Fork.Root): Fork.Fork {
         const orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL;
@@ -785,67 +729,6 @@ export class Forest<S extends TabBar = TabBar> {
 
         fork.smart_gapped = false;
         fork.set_area(this.tree_area(fork.monitor, false));
-    }
-
-    /**
-     * Puts a window that left a stack beside it, on the side of `direction`, and turns them to line up
-     * that way: into a new fork with the stack, or into the fork's empty side
-     *
-     * @param is_left Whether the stack is the fork's left branch
-     */
-    put_beside_stack(fork: Fork.Fork, is_left: boolean, window: WindowId, direction: Direction) {
-        const orientation =
-            direction === Direction.Left || direction === Direction.Right
-                ? Orientation.HORIZONTAL
-                : Orientation.VERTICAL;
-        const after = direction === Direction.Right || direction === Direction.Down;
-        const leaf = Node.Node.window(window);
-
-        if (fork.right) {
-            const stack = is_left ? fork.left : fork.right;
-            const [left, right] = after ? [stack, leaf] : [leaf, stack];
-            const split = this.create_fork(left, right, fork.area, fork.root);
-            if (is_left) {
-                fork.left = Node.Node.fork(split);
-            } else {
-                fork.right = Node.Node.fork(split);
-            }
-            split.set_orientation(orientation);
-        } else {
-            if (after) {
-                fork.right = leaf;
-            } else {
-                fork.right = fork.left;
-                fork.left = leaf;
-            }
-            fork.set_orientation(orientation);
-        }
-    }
-
-    /**
-     * Moves a window of a stack in a direction. Left and right move its tab, and it leaves the stack
-     * at its end, or always when `leave`. Up and down always leave. A window that leaves goes beside
-     * the stack, as {@link put_beside_stack} puts it. Says whether it left.
-     */
-    move_in_stack(fork: Fork.Fork, is_left: boolean, window: WindowId, direction: Direction, leave: boolean): boolean {
-        const branch = is_left ? fork.left : fork.right;
-        if (!branch?.is_leaf()) return false;
-
-        const leaf = branch.inner;
-        const tabs = this.env.tabs;
-
-        let left_stack: boolean;
-        if (leave || direction === Direction.Up || direction === Direction.Down) {
-            Node.stack_remove(tabs, leaf, window);
-            left_stack = true;
-        } else if (direction === Direction.Left) {
-            left_stack = !Node.stack_move_left(tabs, leaf, window);
-        } else {
-            left_stack = !Node.stack_move_right(tabs, leaf, window);
-        }
-
-        if (left_stack) this.put_beside_stack(fork, is_left, window, direction);
-        return left_stack;
     }
 
     /** Finds the top fork of the tree on a monitor and workspace */
