@@ -94,8 +94,8 @@ export class AutoTiler {
             }
         }
 
-        const a_fn = a_fork.replace_window(ext.tab_bars, a_win, b_win);
-        const b_fn = b_fork.replace_window(ext.tab_bars, b_win, a_win);
+        const a_fn = a_fork.replace_window(ext.tab_bars, a_win.entity, b_win.entity);
+        const b_fn = b_fork.replace_window(ext.tab_bars, b_win.entity, a_win.entity);
 
         if (a_fn) a_fn();
         if (b_fn) b_fn();
@@ -291,7 +291,7 @@ export class AutoTiler {
      */
     private workspace_snapshot(ext: Ext): Array<TreeState> {
         const manager = global.workspace_manager;
-        const indices = new Map<Meta.Workspace, number>();
+        const indices = new Map<object, number>();
         for (let idx = 0; idx < manager.get_n_workspaces(); idx += 1) {
             const workspace = manager.get_workspace_by_index(idx);
             if (workspace) indices.set(workspace, idx);

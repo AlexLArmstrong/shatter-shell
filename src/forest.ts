@@ -52,6 +52,8 @@ interface Request {
  * arrangement.
  */
 export class Forest {
+    constructor(private readonly workspaces: Fork.WorkspaceList) {}
+
     /** Stores window positions that have been requested. */
     requested: Map<WindowId, Request> = new Map();
 
@@ -363,7 +365,9 @@ export class Forest {
     create_toplevel(window: WindowId, area: Rect, id: MonitorWorkspaceID): Fork.Fork {
         const manager = global.workspace_manager;
         const workspace = manager.get_workspace_by_index(id[1]) ?? manager.get_active_workspace();
-        const fork = this.create_fork(Node.Node.window(window), null, area, new Fork.Root(id[0], workspace));
+        const on_primary = global.display.get_primary_monitor() === id[0];
+        const root = new Fork.Root(id[0], workspace, on_primary, this.workspaces);
+        const fork = this.create_fork(Node.Node.window(window), null, area, root);
         fork.is_toplevel = true;
 
         return fork;

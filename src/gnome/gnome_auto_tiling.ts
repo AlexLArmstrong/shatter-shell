@@ -5,6 +5,7 @@ import type { ExtensionSettings } from '../settings.js';
 
 import { AutoTiler } from '../auto_tiler.js';
 import { Forest } from '../forest.js';
+import { MutterWorkspaces } from './mutter_workspaces.js';
 
 /**
  * Switches auto-tiling on and off: it builds the auto-tiler over a new forest and tiles the windows
@@ -20,7 +21,7 @@ export class GnomeAutoTiling {
     private create(): AutoTiler {
         const { ext } = this;
         return new AutoTiler(
-            new Forest()
+            new Forest(new MutterWorkspaces())
                 .connect_on_attach(ext.gnome_windows.on_tile_attach.bind(ext.gnome_windows))
                 .connect_on_detach(ext.gnome_windows.on_tile_detach.bind(ext.gnome_windows)),
         );

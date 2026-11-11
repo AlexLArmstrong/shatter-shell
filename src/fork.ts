@@ -1,19 +1,24 @@
-import Meta from 'gi://Meta';
-
 import type { LayoutSizes } from './core/layout_sizes.js';
-import type { Window } from './core/window.js';
-import type { MutterWindow } from './gnome/mutter_window.js';
 import type { Layout, Node, TabBars } from './node.js';
 
 import { copy_rect, type Rect } from './core/geom.js';
+import { workspaceID } from './core/ids.js';
 import { Orientation } from './core/orientation.js';
-import { workspaceID } from './lib.js';
 import * as node from './node.js';
 
 const XPOS = 'x' as const;
 const YPOS = 'y' as const;
 const WIDTH = 'width' as const;
 const HEIGHT = 'height' as const;
+
+/** The workspaces as the display server has them now */
+export interface WorkspaceList {
+    /** The index that `workspace` has now, or -1 if it has been removed */
+    index_of(workspace: object): number;
+
+    /** The workspace that has this index now, if there is one */
+    at(index: number): object | null;
+}
 
 /**
  * What a tree knows about where it is: its monitor and its workspace. Every fork of the tree shares
@@ -23,34 +28,44 @@ export class Root {
     monitor: MonitorID;
 
     /**
-     * The workspace that the tree is on. This is mutter's own workspace rather than its index, as
-     * mutter renumbers the workspaces whenever one before it is removed or they're reordered, and the
-     * tree must stay where it is. Once its workspace has been removed, it's only compared, never
-     * asked anything, until the tree's windows have moved on.
+     * The workspace that the tree is on. This is the display server's own workspace rather than its
+     * index, as the workspaces are renumbered whenever one before it is removed or they're
+     * reordered, and the tree must stay where it is. It's only compared, never asked anything.
      */
-    workspace: Meta.Workspace;
+    workspace: object;
 
     on_primary_display: boolean;
 
-    constructor(monitor: MonitorID, workspace: Meta.Workspace) {
+    constructor(
+        monitor: MonitorID,
+        workspace: object,
+        on_primary_display: boolean,
+        private readonly workspaces: WorkspaceList,
+    ) {
         this.monitor = monitor;
         this.workspace = workspace;
-        this.on_primary_display = global.display.get_primary_monitor() === monitor;
+        this.on_primary_display = on_primary_display;
+    }
+
+    /** The index of the tree's workspace now, or -1 if it has been removed */
+    index(): number {
+        return this.workspaces.index_of(this.workspace);
     }
 
     /** Whether the tree's workspace still exists, rather than having been removed */
     workspace_exists(): boolean {
-        const manager = global.workspace_manager;
-        for (let idx = 0; idx < manager.get_n_workspaces(); idx += 1) {
-            if (manager.get_workspace_by_index(idx) === this.workspace) return true;
-        }
-
-        return false;
+        return this.index() !== -1;
     }
 
     /** Whether the tree is on this workspace, given by its index as it is now */
     is_on(workspace: WorkspaceID): boolean {
-        return global.workspace_manager.get_workspace_by_index(workspace) === this.workspace;
+        return this.workspaces.at(workspace) === this.workspace;
+    }
+
+    /** Moves the tree to the workspace that has this index now, if there is one */
+    move_to(workspace: WorkspaceID) {
+        const found = this.workspaces.at(workspace);
+        if (found) this.workspace = found;
     }
 }
 
@@ -101,13 +116,12 @@ export class Fork {
 
     /** The index of the tree's workspace as it is now, or -1 if it has been removed */
     get workspace(): WorkspaceID {
-        return workspaceID(this.root.workspace_exists() ? this.root.workspace.index() : -1);
+        return workspaceID(this.root.index());
     }
 
     /** Moves the tree to the workspace that has this index now */
     set workspace(workspace: WorkspaceID) {
-        const found = global.workspace_manager.get_workspace_by_index(workspace);
-        if (found) this.root.workspace = found;
+        this.root.move_to(workspace);
     }
 
     /** The tree's monitor */
@@ -175,12 +189,12 @@ export class Fork {
     }
 
     /** Replaces the association of a window in a fork with another */
-    replace_window(tabs: TabBars, a: Window<MutterWindow>, b: Window<MutterWindow>): (() => void) | null {
-        const branch = this.left.has(a.entity) ? this.left : this.right?.has(a.entity) ? this.right : null;
+    replace_window(tabs: TabBars, a: WindowId, b: WindowId): (() => void) | null {
+        const branch = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
         if (!branch?.is_leaf()) return null;
 
         const leaf = branch.inner;
-        return () => node.stack_replace(tabs, leaf, a.entity, b.entity);
+        return () => node.stack_replace(tabs, leaf, a, b);
     }
 
     /** Sets a new area for this fork */
