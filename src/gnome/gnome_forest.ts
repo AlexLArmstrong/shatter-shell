@@ -242,7 +242,7 @@ export class GnomeForest {
 
     /** Starts a tree of `win` on a monitor and workspace */
     attach_to_monitor(win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID) {
-        const fork = this.forest.add_tree(win.entity, workspace_id);
+        const fork = this.forest.trees.add_tree(win.entity, workspace_id);
         win.handle.smart_gapped = fork.smart_gapped;
 
         this.tile(fork, copy_rect(fork.area));
@@ -268,7 +268,7 @@ export class GnomeForest {
 
     /** Tiles a window on a monitor and workspace, where {@link Forest.tile_target} says */
     attach_to_workspace(win: Window<MutterWindow>, id: MonitorWorkspaceID) {
-        const target = this.forest.tile_target(id, this.size_of());
+        const target = this.forest.trees.tile_target(id, this.size_of());
         const onto = target.onto === null ? undefined : this.windows.get(target.onto);
         if (onto && this.attach_to_window(onto, win, { auto: 0 })) return;
 
@@ -307,7 +307,7 @@ export class GnomeForest {
      * from where mutter has the trees' windows now. Running it again changes nothing.
      */
     handle_workspace_changes() {
-        this.forest.settle(this.workspace_snapshot(), entity => {
+        this.forest.trees.settle(this.workspace_snapshot(), entity => {
             const window = this.windows.get(entity);
             if (window) this.retile_on_its_workspace(window);
         });
@@ -388,7 +388,7 @@ export class GnomeForest {
     /** The largest window on a monitor and workspace, if any is tiled there */
     largest_on_workspace(monitor: MonitorID, workspace: WorkspaceID): Window<MutterWindow> | null {
         const tree = this.forest.find_toplevel([monitor, workspace]);
-        const largest = tree ? this.forest.largest(tree, this.size_of()) : null;
+        const largest = tree ? this.forest.trees.largest(tree, this.size_of()) : null;
         return largest === null ? null : (this.windows.get(largest) ?? null);
     }
 
@@ -581,7 +581,7 @@ export class GnomeForest {
         focused: Window<MutterWindow>,
         direction: Direction,
     ) {
-        this.forest.unsmart(fork);
+        this.forest.trees.unsmart(fork);
         node.stack_remove(this.tab_bars, branch.inner, focused.entity);
         this.forest.tabs.put_beside_stack(fork, is_left, focused.entity, direction);
 
@@ -607,7 +607,7 @@ export class GnomeForest {
             return;
         }
 
-        this.forest.unsmart(fork);
+        this.forest.trees.unsmart(fork);
 
         if (this.forest.tabs.move_in_stack(fork, is_left, focused.entity, direction, force_detach)) {
             this.tile(fork, fork.area);

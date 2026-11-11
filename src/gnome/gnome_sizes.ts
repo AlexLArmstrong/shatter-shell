@@ -69,7 +69,7 @@ export class GnomeSizes {
     private on_smart_gaps() {
         if (this.gnome_auto_tiling.gnome_forest) {
             const forest = this.gnome_auto_tiling.gnome_forest.forest;
-            for (const fork of Array.from(forest.lone_trees())) {
+            for (const fork of Array.from(forest.trees.lone_trees())) {
                 this.gnome_layout.fit(forest, fork);
             }
         }
@@ -106,7 +106,7 @@ export class GnomeSizes {
             return;
         }
 
-        this.gnome_auto_tiling.gnome_forest.forest.move_in(change);
+        this.gnome_auto_tiling.gnome_forest.forest.trees.move_in(change);
         this.retile();
     }
 

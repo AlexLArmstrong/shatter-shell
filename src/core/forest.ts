@@ -1,16 +1,14 @@
+import type { Rect } from './geom.js';
 import type { LayoutSizes } from './layout_sizes.js';
 
 import * as arena from './arena.js';
 import * as Fork from './fork.js';
 import * as geom from './geom.js';
-import { copy_rect, type Rect } from './geom.js';
-import { workspaceID } from './ids.js';
-import { lowest_unused_workspace } from './monitor_changes.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
 import { Err, Ok, type Result } from './result.js';
 import { Tabs } from './tabs.js';
-import * as WorkspaceEvents from './workspace_events.js';
+import { Trees } from './trees.js';
 
 const { Arena } = arena;
 
@@ -79,8 +77,12 @@ export class Forest<S extends TabBar = TabBar> {
     /** Gives leaves tabs and takes them away, and moves windows into and out of stacks */
     readonly tabs: Tabs<S>;
 
+    /** The trees as a whole: starting, fitting and moving them, and where a new window goes */
+    readonly trees: Trees<S>;
+
     constructor(private readonly env: TreeEnv) {
         this.tabs = new Tabs(this, env);
+        this.trees = new Trees(this, env);
     }
 
     /** Stores window positions that have been requested. */
@@ -163,46 +165,6 @@ export class Forest<S extends TabBar = TabBar> {
     }
 
     /**
-     * The largest window of a tree, as `size_of` measures it, of the first window of each leaf
-     *
-     * @param size_of The size of a window, or null if it may not be tiled
-     */
-    largest(fork: Fork.Fork, size_of: (window: WindowId) => number | null): WindowId | null {
-        let largest: WindowId | null = null;
-        let largest_size = 0;
-
-        for (const branch of this.iter(fork)) {
-            if (!branch.is_leaf()) continue;
-
-            const window = branch.inner.entities[0]!;
-            const size = size_of(window);
-            if (size !== null && size > largest_size) {
-                largest = window;
-                largest_size = size;
-            }
-        }
-
-        return largest;
-    }
-
-    /**
-     * Where a window is tiled on a monitor and workspace: beside the largest window of the tree there,
-     * or in a new tree. A monitor that isn't the primary one, when only the primary one has
-     * workspaces, has its tree on its first workspace.
-     */
-    tile_target(
-        id: MonitorWorkspaceID,
-        size_of: (window: WindowId) => number | null,
-    ): { id: MonitorWorkspaceID; onto: WindowId | null } {
-        if (this.env.workspaces_only_on_primary() && id[0] !== this.env.primary_monitor()) {
-            id = [id[0], workspaceID(0)];
-        }
-
-        const tree = this.find_toplevel(id);
-        return { id, onto: tree ? this.largest(tree, size_of) : null };
-    }
-
-    /**
      * Swaps two tiled windows in the tree. A window in a stack stands for the stack's active window.
      * Returns the windows that swapped, and the forks to lay out again.
      */
@@ -272,52 +234,6 @@ export class Forest<S extends TabBar = TabBar> {
         const bars = Array.from(this.stacks.values());
         this.stacks.truncate(0);
         return bars;
-    }
-
-    /**
-     * Brings every tree up to date with what happened to the workspaces, which workspace_events.ts
-     * works out from where the trees' windows are now. A tree whose workspace was removed moves whole
-     * to where its windows went, if no tree is there yet, and its windows are tiled there otherwise.
-     * Running it again changes nothing.
-     *
-     * @param trees Where every tree is, and where each of its windows is now
-     * @param retile Tiles a window on the workspace where it is now, which is called in order with
-     *     the other changes
-     */
-    settle(trees: Array<WorkspaceEvents.TreeState<Fork.Fork, WindowId, object>>, retile: (window: WindowId) => void) {
-        for (const event of WorkspaceEvents.analyze(trees)) {
-            switch (event.kind) {
-                case 'inserted': {
-                    // Every target is looked up before any tree moves, as they move along a chain
-                    const moves = event.trees.map(([fork, index]) => [fork, this.env.workspaces.at(index)] as const);
-                    for (const [fork, workspace] of moves) {
-                        if (workspace) fork.root.workspace = workspace;
-                    }
-                    break;
-                }
-
-                case 'removed': {
-                    const fork = event.fork;
-                    if (fork.detached) break;
-
-                    const to = workspaceID(this.env.workspaces.index_of(event.to));
-                    if (this.find_toplevel([fork.monitor, to]) === null) {
-                        fork.root.workspace = event.to;
-                        break;
-                    }
-
-                    for (const branch of Array.from(this.iter(fork))) {
-                        if (!branch.is_leaf()) continue;
-                        for (const window of Array.from(branch.inner.entities)) retile(window);
-                    }
-                    break;
-                }
-
-                case 'window_moved':
-                    retile(event.window);
-                    break;
-            }
-        }
     }
 
     /** Every tiled window, with the fork that holds its leaf */
@@ -409,7 +325,7 @@ export class Forest<S extends TabBar = TabBar> {
         stack_from_left: boolean,
     ): Fork.Fork | null {
         const fork = this.attach_window_(onto_entity, new_entity, place_by, stack_from_left);
-        if (fork?.right) this.unsmart(fork);
+        if (fork?.right) this.trees.unsmart(fork);
         return fork;
     }
 
@@ -541,28 +457,6 @@ export class Forest<S extends TabBar = TabBar> {
         return fork;
     }
 
-    /**
-     * Moves every tree `change` pixels further in from its monitor's edges, as the outer gap grew. A
-     * smart-gapped tree has no outer gap, so it stays.
-     */
-    move_in(change: number) {
-        for (const fork of this.tops) {
-            if (fork.smart_gapped) continue;
-
-            fork.area.x += change;
-            fork.area.y += change;
-            fork.area.width -= change * 2;
-            fork.area.height -= change * 2;
-        }
-    }
-
-    /** The trees of one window, which are the ones that smart gaps change */
-    *lone_trees(): Generator<Fork.Fork, void> {
-        for (const fork of this.tops) {
-            if (fork.right === null) yield fork;
-        }
-    }
-
     /** Create a new top level fork */
     create_toplevel(window: WindowId, area: Rect, id: MonitorWorkspaceID): Fork.Fork {
         const workspace = this.env.workspaces.at(id[1]) ?? this.env.active_workspace();
@@ -643,11 +537,7 @@ export class Forest<S extends TabBar = TabBar> {
             reflow_fork.rebalance_orientation();
         }
 
-        // With smart gaps, a tree left with one window fills its work area
-        if (reflow_fork?.is_toplevel && reflow_fork.right === null && this.env.smart_gaps()) {
-            reflow_fork.set_area(this.tree_area(reflow_fork.monitor, true));
-            reflow_fork.smart_gapped = true;
-        }
+        if (reflow_fork) this.trees.fill_lone(reflow_fork);
 
         return reflow_fork;
     }
@@ -655,80 +545,6 @@ export class Forest<S extends TabBar = TabBar> {
     /** The top fork of every tree, which is the one fork that may have a single child */
     toplevels(): IterableIterator<Fork.Fork> {
         return this.tops.values();
-    }
-
-    /**
-     * The workspace on `monitor` for a tree that moves there: the lowest one without a tree that
-     * stays. When that's the last workspace or none yet, it's a new one after the last.
-     *
-     * @param moving The trees being migrated that haven't moved yet, which don't occupy their workspaces
-     */
-    unused_workspace(monitor: MonitorID, moving: ReadonlySet<Fork.Fork>): WorkspaceID {
-        const occupied = [];
-        for (const tree of this.tops) {
-            if (tree.monitor === monitor && !moving.has(tree)) occupied.push(tree.workspace);
-        }
-
-        const id = lowest_unused_workspace(occupied);
-        const count = this.env.workspaces.count();
-        if (id + 1 < count) return workspaceID(id);
-
-        this.env.workspaces.append();
-        return workspaceID(count);
-    }
-
-    /**
-     * Moves a tree to a monitor and workspace, and lays it out in the outer area of `work_area`, with
-     * its top fork split in half again
-     */
-    move_tree(layout: Node.Layout, fork: Fork.Fork, monitor: MonitorID, workspace: WorkspaceID, work_area: Rect) {
-        if (!fork.is_toplevel) return;
-
-        fork.monitor = monitor;
-        fork.workspace = workspace;
-        fork.on_primary_display = this.env.primary_monitor() === monitor;
-
-        const outer = this.env.sizes.outer_area(work_area);
-        fork.set_area(copy_rect(outer));
-        fork.measure(layout, outer);
-        fork.set_ratio(fork.length() / 2);
-    }
-
-    /**
-     * Fits a tree to its monitor's work area, keeping the ratio of its top fork. With smart gaps, a
-     * tree of one window fills the work area, without the outer gaps.
-     */
-    fit(layout: Node.Layout, fork: Fork.Fork) {
-        fork.smart_gapped = this.env.smart_gaps() && fork.right === null;
-        fork.set_area(this.tree_area(fork.monitor, fork.smart_gapped));
-        fork.length_left = Math.round(fork.prev_ratio * fork.length());
-        fork.measure(layout, fork.area);
-    }
-
-    /**
-     * The area of a tree on a monitor: all of its work area when smart gaps leave out the outer gaps,
-     * and the outer area within the gaps otherwise
-     */
-    private tree_area(monitor: MonitorID, smart_gapped: boolean): Rect {
-        const work_area = this.env.work_area(monitor);
-        return smart_gapped ? copy_rect(work_area) : this.env.sizes.outer_area(work_area);
-    }
-
-    /** Starts a tree of one window on a monitor and workspace, without outer gaps if smart gaps are on */
-    add_tree(window: WindowId, id: MonitorWorkspaceID): Fork.Fork {
-        const smart_gapped = this.env.smart_gaps();
-        const fork = this.create_toplevel(window, this.tree_area(id[0], smart_gapped), id);
-        this.on_attach(window);
-        fork.smart_gapped = smart_gapped;
-        return fork;
-    }
-
-    /** Gives a tree without outer gaps its gaps back, as it's about to have, or has, two windows */
-    unsmart(fork: Fork.Fork) {
-        if (!fork.is_toplevel || !fork.smart_gapped) return;
-
-        fork.smart_gapped = false;
-        fork.set_area(this.tree_area(fork.monitor, false));
     }
 
     /** Finds the top fork of the tree on a monitor and workspace */

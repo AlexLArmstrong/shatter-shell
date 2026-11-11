@@ -32,11 +32,11 @@ export class Migrations<S extends TabBar = TabBar> {
     /** Moves the tree of one step of the plan, and returns the workspace it's on now */
     apply(layout: Layout, { tree, monitor, work_area, moved }: Migration<Fork, MonitorID>): WorkspaceID {
         const workspace = moved
-            ? workspace_on(monitor, this.claimed, monitor => this.forest.unused_workspace(monitor, this.moving))
+            ? workspace_on(monitor, this.claimed, monitor => this.forest.trees.unused_workspace(monitor, this.moving))
             : tree.workspace;
 
         this.moving.delete(tree);
-        this.forest.move_tree(layout, tree, monitor, workspace, work_area);
+        this.forest.trees.move_tree(layout, tree, monitor, workspace, work_area);
 
         return workspace;
     }
