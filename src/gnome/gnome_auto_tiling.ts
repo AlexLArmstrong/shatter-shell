@@ -13,7 +13,7 @@ import type { MutterDesktop } from './mutter_desktop.js';
 import type { MutterWindow, StackLookup } from './mutter_window.js';
 
 import { Forest } from '../core/forest.js';
-import { type Stack } from '../stack.js';
+import { type Stack } from './stack.js';
 
 /**
  * Switches auto-tiling on and off: it builds the auto-tiler over a new forest and tiles the windows

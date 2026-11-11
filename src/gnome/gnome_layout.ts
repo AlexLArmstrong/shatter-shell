@@ -19,7 +19,7 @@ import type { MutterWindow } from './mutter_window.js';
 
 import { resize } from '../core/resize.js';
 import { Log } from '../log.js';
-import { type Stack, TAB_HEIGHT_UNSCALED } from '../stack.js';
+import { type Stack, TAB_HEIGHT_UNSCALED } from './stack.js';
 
 /**
  * The GNOME side of the tree: it lays the trees out with the extension's sizes, moves the windows to

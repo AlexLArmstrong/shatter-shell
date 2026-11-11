@@ -28,7 +28,7 @@ import { movement_is_valid } from '../core/movement.js';
 import { Direction } from '../core/placement.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
-import * as stack from '../stack.js';
+import * as stack from './stack.js';
 
 const { overview } = Main;
 

@@ -36,10 +36,10 @@ import { MainLoop } from './gnome/main_loop.js';
 import { MutterDesktop } from './gnome/mutter_desktop.js';
 import { MutterWindow } from './gnome/mutter_window.js';
 import { MutterWorkspaces } from './gnome/mutter_workspaces.js';
+import { Stack } from './gnome/stack.js';
 import { Keybindings } from './keybindings.js';
 import { Log } from './log.js';
 import { ExtensionSettings } from './settings.js';
-import { Stack } from './stack.js';
 
 /** The parts of the extension that its start and stop drive. The others are only known to these. */
 export interface Parts {

@@ -3,8 +3,8 @@ import Meta from 'gi://Meta';
 import type { Forest, MoveBy } from '../core/forest.js';
 import type { Fork } from '../core/fork.js';
 import type { Window } from '../core/window.js';
-import type { Stack } from '../stack.js';
 import type { MutterWindow } from './mutter_window.js';
+import type { Stack } from './stack.js';
 
 import { copy_rect, type Rect } from '../core/geom.js';
 import * as node from '../core/node.js';
