@@ -18,6 +18,7 @@ import { Startup } from './core/startup.js';
 import { TilingMode } from './core/tiling_mode.js';
 import { Windows } from './core/windows.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
+import { GnomeDrop } from './gnome/gnome_drop.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeFocus } from './gnome/gnome_focus.js';
 import { GnomeForest } from './gnome/gnome_forest.js';
@@ -170,6 +171,7 @@ export function build_parts(conf: Config): Parts {
         monitors,
     );
     const gnome_grid = new GnomeGrid(rules, desktop, windows, sizes);
+    const gnome_drop = new GnomeDrop(settings, desktop, windows, gnome_windows);
     const gnome_tiling_mode = new GnomeTilingMode(
         rules,
         main_loop,
@@ -206,6 +208,7 @@ export function build_parts(conf: Config): Parts {
         gnome_auto_tiling,
         gnome_focus,
         gnome_grid,
+        gnome_drop,
         grab,
     );
     const gnome_sizes = new GnomeSizes(

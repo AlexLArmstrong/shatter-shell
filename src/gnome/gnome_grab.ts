@@ -10,6 +10,7 @@ import type { TilingRules } from '../core/window.js';
 import type { Windows } from '../core/windows.js';
 import type { ExtensionSettings } from '../settings.js';
 import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
+import type { GnomeDrop } from './gnome_drop.js';
 import type { GnomeFocus } from './gnome_focus.js';
 import type { GnomeGrid } from './gnome_grid.js';
 import type { GnomeLayout } from './gnome_layout.js';
@@ -53,6 +54,7 @@ export class GnomeGrab {
         private readonly gnome_auto_tiling: GnomeAutoTiling,
         private readonly gnome_focus: GnomeFocus,
         private readonly gnome_grid: GnomeGrid,
+        private readonly gnome_drop: GnomeDrop,
         private readonly grab: Grab,
     ) {}
 
@@ -251,7 +253,7 @@ export class GnomeGrab {
                 gnome_forest?.reflow(win.entity);
                 break;
             case 'drop':
-                gnome_forest?.on_drop(win, outcome.other_monitor);
+                if (gnome_forest) this.gnome_drop.on_drop(gnome_forest, win, outcome.other_monitor);
                 break;
             case 'resize':
                 this.resize(win, outcome.movement);

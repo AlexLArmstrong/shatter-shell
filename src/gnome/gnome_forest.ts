@@ -1,7 +1,6 @@
 import Meta from 'gi://Meta';
-import Mtk from 'gi://Mtk';
 
-import type { Forest, MoveBy, MoveByCursor } from '../core/forest.js';
+import type { Forest, MoveBy } from '../core/forest.js';
 import type { Fork } from '../core/fork.js';
 import type { Window } from '../core/window.js';
 import type { Stack } from '../stack.js';
@@ -9,7 +8,7 @@ import type { MutterWindow } from './mutter_window.js';
 
 import { copy_rect, type Rect } from '../core/geom.js';
 import * as node from '../core/node.js';
-import { Direction, drop_action, drop_placement, drop_target, swaps } from '../core/placement.js';
+import { Direction } from '../core/placement.js';
 import { Result, Err } from '../core/result.js';
 import * as WorkspaceEvents from '../core/workspace_events.js';
 
@@ -390,116 +389,6 @@ export class GnomeForest {
         const tree = this.forest.find_toplevel([monitor, workspace]);
         const largest = tree ? this.forest.trees.largest(tree, this.size_of()) : null;
         return largest === null ? null : (this.windows.get(largest) ?? null);
-    }
-
-    /** Performed when a window that has been dropped is destined to be tiled
-     *
-     * ## Implementation Notes
-     *
-     * - If the window is dropped onto a window, tile onto it
-     * - If no window is present, tile onto the monitor
-     */
-    on_drop(win: Window<MutterWindow>, via_overview: boolean = false) {
-        const [cursor, monitor] = this.desktop.pointer();
-        const workspace = this.desktop.active_workspace();
-
-        let under_pointer: Window<MutterWindow> | null = null;
-        for (const found of this.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
-            if (found !== win && this.forest.is_tiled(found.entity)) {
-                under_pointer = found;
-                break;
-            }
-        }
-
-        const sibling = this.forest.sibling_of(win.entity);
-        const { target, retile } = drop_target({
-            via_overview: via_overview && !win.handle.rect().contains_rect(cursor),
-            tiled: this.forest.is_tiled(win.entity),
-            under_pointer,
-            sibling: sibling === null ? null : (this.windows.get(sibling) ?? null),
-            windowless: this.largest_on_workspace(monitor, workspace) === null,
-        });
-
-        const fork = this.forest.fork_of(win.entity);
-        if (retile && fork) this.tile(fork, fork.area);
-
-        switch (target.kind) {
-            case 'none':
-                return;
-            case 'new_tree':
-                this.detach_window(win.entity);
-                this.attach_to_monitor(win, [monitor, workspace]);
-                return;
-            case 'onto':
-                this.place_or_stack(win, target.window, cursor);
-                return;
-            case 'workspace': {
-                this.detach_window(win.entity);
-                const onto = this.largest_on_workspace(monitor, workspace);
-                if (onto) {
-                    this.attach_to_window(onto, win, { auto: 0 });
-                } else {
-                    this.attach_to_monitor(win, [monitor, workspace]);
-                }
-                return;
-            }
-        }
-    }
-
-    /** Puts a window that was dropped onto `attach_to` where the drop says, beside it or in a stack */
-    place_or_stack(win: Window<MutterWindow>, attach_to: Window<MutterWindow>, cursor: Mtk.Rectangle): boolean {
-        const fork = this.forest.fork_of(attach_to.entity);
-        if (!fork) return true;
-
-        const sibling = this.forest.siblings(win.entity, attach_to.entity) !== null;
-        const win_stack = this.forest.stack_id(win.entity);
-
-        // Beside its sibling, a window that isn't stacked takes a side of their fork
-        const area: Rect = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
-        const placement = drop_placement(area, [cursor.x, cursor.y], this.settings.get_stacking_with_mouse());
-        const stack = this.forest.stack_of(attach_to.entity);
-
-        const action = drop_action({
-            placement,
-            target_stacked: stack !== null,
-            same_stack: win_stack !== null && win_stack === this.forest.stack_id(attach_to.entity),
-            in_stack: win_stack !== null,
-            sibling,
-            lone_tree: fork.is_toplevel && fork.right === null,
-        });
-
-        const turn = (placement: MoveByCursor, direction: Direction) => {
-            fork.set_orientation(placement.orientation);
-            if (swaps(fork.left.is_window(win.entity), direction)) fork.swap_branches();
-            this.tile(fork, fork.area);
-        };
-
-        switch (action.kind) {
-            case 'move_from_stack':
-                if (stack) this.move_from_stack(stack, win, action.direction, true);
-                return true;
-            case 'move_alongside_stack':
-                if (stack) this.move_alongside_stack(stack, win, action.direction);
-                return true;
-            case 'swap':
-                turn(action.placement, action.direction);
-                return true;
-            case 'attach_and_swap':
-                this.detach_window(win.entity);
-                this.attach_to_window(attach_to, win, action.placement);
-                turn(action.placement, action.direction);
-                return true;
-            case 'retile':
-                this.tile(fork, fork.area);
-                return true;
-            case 'stack':
-                if (stack === null) this.create_stack(attach_to);
-                this.detach_window(win.entity);
-                return this.attach_to_window(attach_to, win, { auto: 0 });
-            case 'attach':
-                this.detach_window(win.entity);
-                return this.attach_to_window(attach_to, win, action.placement);
-        }
     }
 
     /** Schedules a fork to be reflowed */
