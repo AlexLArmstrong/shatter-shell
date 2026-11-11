@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import { Forest } from '../src/core/forest.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { LayoutSizes } from '../src/core/layout_sizes.js';
+import * as Trees from '../src/core/trees.js';
 import { AUTO, at, env_of, forest_with_one } from './fake_tree.js';
 
 describe('Trees', () => {
@@ -27,11 +28,11 @@ describe('Trees', () => {
                 [0, 0],
                 [0, 2],
             ]);
-            assert.equal(forest.trees.unused_workspace(monitorID(0), new Set()), 1);
+            assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set()), 1);
             // A tree that is moving leaves its workspace
-            assert.equal(forest.trees.unused_workspace(monitorID(0), new Set([branches[0]!])), 0);
+            assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set([branches[0]!])), 0);
             // Trees on other monitors don't count
-            assert.equal(forest.trees.unused_workspace(monitorID(1), new Set()), 0);
+            assert.equal(Trees.unused_workspace(forest, monitorID(1), new Set()), 0);
         });
 
         test('when the free workspace is the last one, or there is none, a new one is added after the last', () => {
@@ -39,7 +40,7 @@ describe('Trees', () => {
                 [0, 0],
                 [0, 1],
             ]);
-            assert.equal(forest.trees.unused_workspace(monitorID(0), new Set()), 3);
+            assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set()), 3);
             assert.equal(workspaces.length, 4);
         });
 
@@ -49,7 +50,7 @@ describe('Trees', () => {
             forest.attach_window(1, 2, AUTO, false);
             top.set_ratio(700);
 
-            forest.trees.move_tree(layout(forest), top, monitorID(1), workspaceID(2), at(2000, 0, 1600, 900));
+            Trees.move_tree(forest, layout(forest), top, monitorID(1), workspaceID(2), at(2000, 0, 1600, 900));
 
             assert.equal(top.monitor, 1);
             assert.equal(top.workspace, 2);
@@ -64,12 +65,12 @@ describe('Trees', () => {
             const top = branches[0]!;
             screen.smart_gaps = true;
 
-            forest.trees.fit(layout(forest), top);
+            Trees.fit(forest, layout(forest), top);
             assert.equal(top.smart_gapped, true);
             assert.deepEqual(top.area, screen.work_area);
 
             forest.attach_window(1, 2, AUTO, false);
-            forest.trees.fit(layout(forest), top);
+            Trees.fit(forest, layout(forest), top);
             assert.equal(top.smart_gapped, false);
             assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
         });
@@ -79,22 +80,22 @@ describe('Trees', () => {
             screen.smart_gaps = true;
             const outer = new LayoutSizes(1).outer_area(screen.work_area);
 
-            const top = forest.trees.add_tree(1, [monitorID(0), workspaceID(0)]);
+            const top = Trees.add_tree(forest, 1, [monitorID(0), workspaceID(0)]);
             assert.equal(top.smart_gapped, true);
             assert.deepEqual(top.area, screen.work_area);
 
-            forest.attach_window(1, 2, AUTO, false);
+            Trees.attach_window(forest, 1, 2, AUTO, false);
             assert.equal(top.smart_gapped, false);
             assert.deepEqual(top.area, outer);
 
-            forest.detach(top, 2);
+            Trees.detach(forest, top, 2);
             assert.equal(top.smart_gapped, true);
             assert.deepEqual(top.area, screen.work_area);
         });
 
         test('without smart gaps, a new tree is in the outer area', () => {
             const { forest, screen } = forest_of([]);
-            const top = forest.trees.add_tree(1, [monitorID(0), workspaceID(0)]);
+            const top = Trees.add_tree(forest, 1, [monitorID(0), workspaceID(0)]);
             assert.equal(top.smart_gapped, false);
             assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
         });
@@ -104,7 +105,7 @@ describe('Trees', () => {
                 [0, 0],
                 [0, 1],
             ]);
-            forest.trees.move_in(8);
+            Trees.move_in(forest, 8);
             for (const branch of branches) assert.deepEqual(branch.area, at(8, 8, 984, 484));
         });
 
@@ -114,7 +115,7 @@ describe('Trees', () => {
             top.smart_gapped = true;
             const before = { ...top.area };
 
-            forest.trees.move_in(8);
+            Trees.move_in(forest, 8);
             assert.deepEqual(top.area, before);
         });
 
@@ -124,7 +125,7 @@ describe('Trees', () => {
                 [0, 1],
             ]);
             forest.attach_window(1, 3, AUTO, false);
-            assert.deepEqual([...forest.trees.lone_trees()], [branches[1]]);
+            assert.deepEqual([...Trees.lone_trees(forest)], [branches[1]]);
         });
 
         test('fitting a tree keeps the ratio of its top branch', () => {
@@ -133,7 +134,7 @@ describe('Trees', () => {
             forest.attach_window(1, 2, AUTO, false);
             top.prev_ratio = 0.25;
 
-            forest.trees.fit(layout(forest), top);
+            Trees.fit(forest, layout(forest), top);
 
             assert.equal(top.length_left, Math.round(0.25 * top.length()));
         });
@@ -149,13 +150,13 @@ describe('Trees', () => {
             ]);
             const size_of = (w: number) => sizes.get(w) ?? null;
 
-            assert.deepEqual(forest.trees.tile_target([monitorID(0), workspaceID(0)], size_of), {
+            assert.deepEqual(Trees.tile_target(forest, [monitorID(0), workspaceID(0)], size_of), {
                 id: [0, 0],
                 onto: 2,
             });
             sizes.delete(2);
-            assert.equal(forest.trees.tile_target([monitorID(0), workspaceID(0)], size_of).onto, 1);
-            assert.equal(forest.trees.tile_target([monitorID(0), workspaceID(1)], size_of).onto, null);
+            assert.equal(Trees.tile_target(forest, [monitorID(0), workspaceID(0)], size_of).onto, 1);
+            assert.equal(Trees.tile_target(forest, [monitorID(0), workspaceID(1)], size_of).onto, null);
         });
 
         test('with workspaces only on the primary monitor, another monitor has its tree on its first workspace', () => {
@@ -165,11 +166,11 @@ describe('Trees', () => {
             screen.workspaces_only_on_primary = true;
 
             assert.deepEqual(
-                forest.trees.tile_target([monitorID(1), workspaceID(1)], () => 1),
+                Trees.tile_target(forest, [monitorID(1), workspaceID(1)], () => 1),
                 { id: [1, 0], onto: 1 },
             );
             assert.deepEqual(
-                forest.trees.tile_target([monitorID(0), workspaceID(1)], () => 1),
+                Trees.tile_target(forest, [monitorID(0), workspaceID(1)], () => 1),
                 { id: [0, 1], onto: null },
             );
         });
@@ -184,7 +185,8 @@ describe('Trees', () => {
             const c = { name: 'C' };
             const retiled: Array<number> = [];
 
-            forest.trees.settle(
+            Trees.settle(
+                forest,
                 [
                     {
                         branch: top,
@@ -209,7 +211,7 @@ describe('Trees', () => {
             workspaces.splice(1, 1);
             const retiled: Array<number> = [];
 
-            forest.trees.settle([{ branch: top, index: -1, windows: [{ window: 1, workspace: a, index: 0 }] }], w =>
+            Trees.settle(forest, [{ branch: top, index: -1, windows: [{ window: 1, workspace: a, index: 0 }] }], w =>
                 retiled.push(w),
             );
 
@@ -226,7 +228,8 @@ describe('Trees', () => {
             workspaces.splice(1, 1);
             const retiled: Array<number> = [];
 
-            forest.trees.settle(
+            Trees.settle(
+                forest,
                 [
                     {
                         branch: top,

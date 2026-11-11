@@ -2,14 +2,11 @@ import type { Rect } from './geom.js';
 import type { LayoutSizes } from './layout_sizes.js';
 
 import * as Branch from './branch.js';
-import * as geom from './geom.js';
 import { stack_insert, stack_remove } from './leaf.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
-import { Err, Ok, type Result } from './result.js';
+import { place, place_by_keyboard } from './placement.js';
 import { Root, type WorkspaceList } from './root.js';
-import { Tabs } from './tabs.js';
-import { Trees } from './trees.js';
 
 export interface MoveByCursor {
     orientation: Orientation;
@@ -65,16 +62,8 @@ export interface TreeEnv {
 }
 
 export class Forest {
-    /** Gives leaves tabs and takes them away, and moves windows into and out of stacks */
-    readonly tabs: Tabs;
-
-    /** The trees as a whole: starting, fitting and moving them, and where a new window goes */
-    readonly trees: Trees;
-
-    constructor(private readonly env: TreeEnv) {
-        this.tabs = new Tabs(this, env);
-        this.trees = new Trees(this, env);
-    }
+    /** What the trees need from the display server, which the operations on them also use */
+    constructor(readonly env: TreeEnv) {}
 
     /** Stores window positions that have been requested. */
     requested: Map<WindowId, Request> = new Map();
@@ -144,83 +133,6 @@ export class Forest {
     /** The tab bar of the stack that a window is in, if it's in one */
     bar_of(window: WindowId): Node.TabBar | null {
         return this.stack_of(window)?.[1].inner.bar ?? null;
-    }
-
-    /**
-     * Swaps two tiled windows in the tree. A window in a stack stands for the stack's active window.
-     * Returns the windows that swapped, and the branches to lay out again.
-     */
-    swap_windows(
-        a: WindowId,
-        b: WindowId,
-    ): { windows: [WindowId, WindowId]; branches: [Branch.Branch, Branch.Branch] } | null {
-        const a_branch = this.branch_of(a);
-        const b_branch = this.branch_of(b);
-        if (!a_branch || !b_branch) return null;
-
-        const shown = (window: WindowId) => {
-            const leaf = this.leaves.get(window);
-            return leaf?.tabbed ? leaf.active : window;
-        };
-        a = shown(a);
-        b = shown(b);
-
-        const a_fn = a_branch.replace_window(a, b);
-        const b_fn = b_branch.replace_window(b, a);
-        if (a_fn) a_fn();
-        if (b_fn) b_fn();
-
-        return { windows: [a, b], branches: [a_branch, b_branch] };
-    }
-
-    /**
-     * Turns the branch that holds a window the other way, and the branches below it whichever way suits
-     * their areas, and works out where their windows go
-     */
-    toggle_orientation(layout: Node.Layout, window: WindowId, maximized: boolean): Result<void, string> {
-        if (maximized) return Err('cannot toggle maximized window');
-
-        const branch = this.branch_of(window);
-        if (!branch) return Err('window is not attached to the tree');
-        if (!branch.right) return Ok(void 0);
-
-        branch.toggle_orientation();
-        branch.measure(layout, branch.area);
-
-        for (const child of this.iter(branch)) {
-            if (child.inner.kind !== Node.NodeKind.BRANCH) continue;
-
-            const child_branch = child.inner.branch;
-            if (!child_branch.detached) {
-                child_branch.rebalance_orientation();
-                child_branch.measure(layout, child_branch.area);
-            } else {
-                this.env.warn(
-                    `toggle_orientation: Branch(${child_branch.id}) does not exist to have its orientation toggled`,
-                );
-            }
-        }
-
-        return Ok(void 0);
-    }
-
-    /**
-     * Untiles every window, as auto-tiling stops, and forgets the tab bars, which it returns for the
-     * caller to destroy, so that their windows no longer find themselves in a stack first
-     */
-    release_all(): Array<Node.TabBar> {
-        const bars = [];
-        for (const tree of this.tops) {
-            for (const side of this.iter(tree)) {
-                if (!side.is_leaf()) continue;
-                for (const window of side.inner.entities) this.on_detach(window);
-
-                if (side.inner.bar) bars.push(side.inner.bar);
-                side.inner.bar = null;
-            }
-        }
-
-        return bars;
     }
 
     /** The tab bar of every leaf with tabs, of every tree */
@@ -306,8 +218,9 @@ export class Forest {
     }
 
     /**
-     * Attaches a `new` window to the branch which `onto` is attached to, and gives a tree that now has
-     * two windows its outer gaps back
+     * Attaches a `new` window beside the window `onto`: into its stack, if it's in one, or else beside
+     * it, in a new branch of the two that takes its side, which `place_by` turns and orders. Beside the
+     * lone window of a tree, the new one takes the empty side of the top branch instead.
      */
     attach_window(
         onto_entity: WindowId,
@@ -315,118 +228,33 @@ export class Forest {
         place_by: MoveBy,
         stack_from_left: boolean,
     ): Branch.Branch | null {
-        const branch = this.attach_window_(onto_entity, new_entity, place_by, stack_from_left);
-        if (branch?.right) this.trees.unsmart(branch);
-        return branch;
-    }
-
-    private attach_window_(
-        onto_entity: WindowId,
-        new_entity: WindowId,
-        place_by: MoveBy,
-        stack_from_left: boolean,
-    ): Branch.Branch | null {
-        /** Place a window in a branch based on where the window was originally located */
-        function place_by_keyboard(branch: Branch.Branch, src: Rect, left: Rect, right: Rect) {
-            const from: [number, number] = [src.x + src.width / 2, src.y + src.height / 2];
-
-            const lside = geom.shortest_side(from, left);
-            const rside = geom.shortest_side(from, right);
-
-            if (lside < rside) branch.swap_sides();
-        }
-
-        /** By default, new attachments are positioned on the left of a side */
-        function place(place_by: MoveBy, branch: Branch.Branch, left: Rect, right: Rect) {
-            if ('swap' in place_by) {
-                const { orientation, swap } = place_by;
-                branch.set_orientation(orientation);
-                if (swap) branch.swap_sides();
-            } else if ('src' in place_by) {
-                place_by_keyboard(branch, place_by.src, left, right);
-            }
-        }
-
-        /** Fetch two rectangles representing the inner left and right halves of a branch
-         *
-         * In the case of a vertical branch, the left and right halves are the top and bottom
-         */
-        function area_of_halves(branch: Branch.Branch): [Rect, Rect] {
-            const { x, y, width, height } = branch.area;
-
-            return branch.is_horizontal()
-                ? [
-                      { y, height, width: width / 2, x: x },
-                      { y, height, width: width / 2, x: x + width / 2 },
-                  ]
-                : [
-                      { x, width, height: height / 2, y: y },
-                      { x, width, height: height / 2, y: y + height / 2 },
-                  ];
-        }
-
-        /** Create a branch and place this new branch on the left side */
-        const branch_and_place_on_left = (branch: Branch.Branch): Branch.Branch | null => {
-            const area = branch.area_of_left(this.env.sizes);
-
-            const new_branch = this.create_branch(branch.left, right_node, area, branch.root);
-
-            branch.left = Node.Node.branch(new_branch);
-
-            const [left, right] = area_of_halves(new_branch);
-            place(place_by, new_branch, left, right);
-
-            this.on_attach(new_entity);
-            return branch;
-        };
-
-        /** Create a new branch and place this new branch on the right side */
-        const branch_and_place_on_right = (branch: Branch.Branch, right_side: Node.Node): Branch.Branch | null => {
-            const area = branch.area_of_right(this.env.sizes);
-            const new_branch = this.create_branch(right_side, right_node, area, branch.root);
-
-            branch.right = Node.Node.branch(new_branch);
-
-            const [left, right] = area_of_halves(new_branch);
-            place(place_by, new_branch, left, right);
-
-            this.on_attach(new_entity);
-            return branch;
-        };
-
-        const right_node = Node.Node.window(new_entity);
-
         const branch = this.branch_of(onto_entity);
         if (!branch) return null;
 
-        if (branch.left.is_window(onto_entity)) {
-            if (branch.right) {
-                return branch_and_place_on_left(branch);
+        const on_left = branch.left.has(onto_entity);
+        const side = on_left ? branch.left : branch.right;
+        if (!side?.is_leaf()) return null;
+
+        if (side.inner.tabbed) return this.attach_stack(side.inner, branch, new_entity, stack_from_left);
+
+        const leaf = Node.Node.window(new_entity);
+        if (on_left && !branch.right) {
+            branch.right = leaf;
+            branch.set_ratio(branch.length() / 2);
+            if ('src' in place_by) place_by_keyboard(branch, place_by.src);
+        } else {
+            const area = on_left ? branch.area_of_left(this.env.sizes) : branch.area_of_right(this.env.sizes);
+            const split = this.create_branch(side, leaf, area, branch.root);
+            if (on_left) {
+                branch.left = Node.Node.branch(split);
             } else {
-                branch.right = right_node;
-                branch.set_ratio(branch.length() / 2);
-
-                if ('src' in place_by) {
-                    const [left, right] = area_of_halves(branch);
-                    place_by_keyboard(branch, place_by.src, left, right);
-                }
-
-                this.on_attach(new_entity);
-                return branch;
+                branch.right = Node.Node.branch(split);
             }
-        } else if (branch.left.is_in_stack(onto_entity)) {
-            const stack = branch.left.inner;
-            return this.attach_stack(stack, branch, new_entity, stack_from_left);
-        } else if (branch.right) {
-            if (branch.right.is_window(onto_entity)) {
-                return branch_and_place_on_right(branch, branch.right);
-            } else if (branch.right.is_in_stack(onto_entity)) {
-                const stack = branch.right.inner;
-                return this.attach_stack(stack, branch, new_entity, stack_from_left);
-            }
+            place(split, place_by);
         }
 
-        return null;
+        this.on_attach(new_entity);
+        return branch;
     }
 
     /** Assigns the callback to trigger when a window starts being tiled */
@@ -528,8 +356,6 @@ export class Forest {
         if (reflow_branch && !stack_detach) {
             reflow_branch.rebalance_orientation();
         }
-
-        if (reflow_branch) this.trees.fill_lone(reflow_branch);
 
         return reflow_branch;
     }

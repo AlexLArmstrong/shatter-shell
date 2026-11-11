@@ -18,6 +18,7 @@ import type { GnomeWindows } from './gnome_windows.js';
 import type { MutterWindow } from './mutter_window.js';
 
 import { resize } from '../core/resize.js';
+import * as Trees from '../core/trees.js';
 import { Log } from '../log.js';
 import { TAB_HEIGHT_UNSCALED } from './gnome_tab_bar.js';
 
@@ -114,7 +115,7 @@ export class GnomeLayout {
 
     /** Fits a tree to a work area, as {@link Forest.fit} does, and moves its windows there */
     fit(forest: Forest, branch: Branch) {
-        forest.trees.fit(this.layout(forest), branch);
+        Trees.fit(forest, this.layout(forest), branch);
 
         const lone = branch.left.lone_window();
         const window = lone === null ? null : this.windows.get(lone);

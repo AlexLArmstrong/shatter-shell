@@ -11,6 +11,8 @@ import type { GnomeWindows } from './gnome_windows.js';
 import type { MutterWindow } from './mutter_window.js';
 import type { ShellSignals } from './shell_signals.js';
 
+import * as Trees from '../core/trees.js';
+
 /**
  * The GNOME side of the layout's sizes: it reads the gaps from the settings, and the scale factor
  * from the theme, whenever they change. It puts them in {@link LayoutSizes}, and lays out the trees
@@ -69,7 +71,7 @@ export class GnomeSizes {
     private on_smart_gaps() {
         if (this.gnome_auto_tiling.gnome_forest) {
             const forest = this.gnome_auto_tiling.gnome_forest.forest;
-            for (const branch of Array.from(forest.trees.lone_trees())) {
+            for (const branch of Array.from(Trees.lone_trees(forest))) {
                 this.gnome_layout.fit(forest, branch);
             }
         }
@@ -106,7 +108,7 @@ export class GnomeSizes {
             return;
         }
 
-        this.gnome_auto_tiling.gnome_forest.forest.trees.move_in(change);
+        Trees.move_in(this.gnome_auto_tiling.gnome_forest.forest, change);
         this.retile();
     }
 

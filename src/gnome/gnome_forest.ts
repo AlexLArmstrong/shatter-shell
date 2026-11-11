@@ -27,6 +27,9 @@ import type { MutterDesktop } from './mutter_desktop.js';
 
 import { place_of, placement } from '../core/desktop.js';
 import { stack_insert, stack_remove } from '../core/leaf.js';
+import * as Rearrange from '../core/rearrange.js';
+import * as Tabs from '../core/tabs.js';
+import * as Trees from '../core/trees.js';
 import { Log } from '../log.js';
 
 /**
@@ -235,7 +238,7 @@ export class GnomeForest {
      * may update the associations in the auto-tiler world.
      */
     attach_swap(a: WindowId, b: WindowId) {
-        const swapped = this.forest.swap_windows(a, b);
+        const swapped = Rearrange.swap_windows(this.forest, a, b);
         if (!swapped) return;
 
         for (const entity of swapped.windows) this.windows.get(entity)?.handle.visibility.show_now();
@@ -244,7 +247,7 @@ export class GnomeForest {
 
     /** Starts a tree of `win` on a monitor and workspace */
     attach_to_monitor(win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID) {
-        const branch = this.forest.trees.add_tree(win.entity, workspace_id);
+        const branch = Trees.add_tree(this.forest, win.entity, workspace_id);
         win.handle.smart_gapped = branch.smart_gapped;
 
         this.tile(branch, copy_rect(branch.area));
@@ -257,7 +260,7 @@ export class GnomeForest {
         move_by: MoveBy,
         stack_from_left: boolean = true,
     ): boolean {
-        const attached = this.forest.attach_window(attachee.entity, attacher.entity, move_by, stack_from_left);
+        const attached = Trees.attach_window(this.forest, attachee.entity, attacher.entity, move_by, stack_from_left);
 
         if (attached) {
             const branch = attached;
@@ -270,7 +273,7 @@ export class GnomeForest {
 
     /** Tiles a window on a monitor and workspace, where {@link Forest.tile_target} says */
     attach_to_workspace(win: Window<MutterWindow>, id: MonitorWorkspaceID) {
-        const target = this.forest.trees.tile_target(id, this.size_of());
+        const target = Trees.tile_target(this.forest, id, this.size_of());
         const onto = target.onto === null ? undefined : this.windows.get(target.onto);
         if (onto && this.attach_to_window(onto, win, { auto: 0 })) return;
 
@@ -299,7 +302,7 @@ export class GnomeForest {
     /** Untiles every window and destroys the tab bars. Call before dropping. */
     destroy() {
         this.destroyed = true;
-        for (const bar of this.forest.release_all()) bar.destroy();
+        for (const bar of Trees.release_all(this.forest)) bar.destroy();
 
         this.gnome_windows.show_border_on_focused();
     }
@@ -309,7 +312,7 @@ export class GnomeForest {
      * from where mutter has the trees' windows now. Running it again changes nothing.
      */
     handle_workspace_changes() {
-        this.forest.trees.settle(this.workspace_snapshot(), entity => {
+        Trees.settle(this.forest, this.workspace_snapshot(), entity => {
             const window = this.windows.get(entity);
             if (window) this.retile_on_its_workspace(window);
         });
@@ -365,7 +368,7 @@ export class GnomeForest {
 
         const prev_branch = this.forest.branch_of(win);
         if (prev_branch) {
-            const reflow_branch = this.forest.detach(prev_branch, win);
+            const reflow_branch = Trees.detach(this.forest, prev_branch, win);
 
             if (reflow_branch) this.tile(reflow_branch, reflow_branch.area);
 
@@ -390,7 +393,7 @@ export class GnomeForest {
     /** The largest window on a monitor and workspace, if any is tiled there */
     largest_on_workspace(monitor: MonitorID, workspace: WorkspaceID): Window<MutterWindow> | null {
         const tree = this.forest.find_toplevel([monitor, workspace]);
-        const largest = tree ? this.forest.trees.largest(tree, this.size_of()) : null;
+        const largest = tree ? Trees.largest(this.forest, tree, this.size_of()) : null;
         return largest === null ? null : (this.windows.get(largest) ?? null);
     }
 
@@ -424,7 +427,8 @@ export class GnomeForest {
     }
 
     toggle_orientation(window: Window<MutterWindow>) {
-        const result = this.forest.toggle_orientation(
+        const result = Rearrange.toggle_orientation(
+            this.forest,
             this.gnome_layout.layout(this.forest),
             window.entity,
             window.handle.is_maximized(),
@@ -458,13 +462,13 @@ export class GnomeForest {
     }
 
     unstack(branch: Branch, win: Window<MutterWindow>, toggled: boolean = false) {
-        this.forest.tabs.unstack(this.gnome_layout.layout(this.forest), branch, win.entity, toggled, this.make_bar);
+        Tabs.unstack(this.forest, this.gnome_layout.layout(this.forest), branch, win.entity, toggled, this.make_bar);
         this.tile(branch, branch.area);
     }
 
     /** Gives the leaf of a window tabs, if it has none yet */
     create_stack(window: Window<MutterWindow>) {
-        this.forest.tabs.create_stack(this.gnome_layout.layout(this.forest), window.entity, this.make_bar);
+        Tabs.create_stack(this.forest, this.gnome_layout.layout(this.forest), window.entity, this.make_bar);
     }
 
     /** Moves the focused window out of a stack, beside it on the side of `direction` */
@@ -473,9 +477,9 @@ export class GnomeForest {
         focused: Window<MutterWindow>,
         direction: Direction,
     ) {
-        this.forest.trees.unsmart(branch);
+        Trees.unsmart(this.forest, branch);
         stack_remove(side.inner, focused.entity);
-        this.forest.tabs.put_beside_stack(branch, is_left, focused.entity, direction);
+        Tabs.put_beside_stack(this.forest, branch, is_left, focused.entity, direction);
 
         this.tile(branch, branch.area);
         this.follow(focused);
@@ -499,9 +503,9 @@ export class GnomeForest {
             return;
         }
 
-        this.forest.trees.unsmart(branch);
+        Trees.unsmart(this.forest, branch);
 
-        if (this.forest.tabs.move_in_stack(branch, is_left, focused.entity, direction, force_detach)) {
+        if (Tabs.move_in_stack(this.forest, branch, is_left, focused.entity, direction, force_detach)) {
             this.tile(branch, branch.area);
             this.follow(focused);
         }

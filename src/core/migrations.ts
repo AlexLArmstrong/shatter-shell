@@ -3,6 +3,7 @@ import type { Forest } from './forest.js';
 import type { Layout } from './node.js';
 
 import { type Migration, unchanged_monitors, workspace_on } from './monitor_changes.js';
+import * as Trees from './trees.js';
 
 /**
  * Moving the trees where a plan says, one at a time, after monitors were added or removed. The trees
@@ -32,11 +33,11 @@ export class Migrations {
     /** Moves the tree of one step of the plan, and returns the workspace it's on now */
     apply(layout: Layout, { tree, monitor, work_area, moved }: Migration<Branch, MonitorID>): WorkspaceID {
         const workspace = moved
-            ? workspace_on(monitor, this.claimed, monitor => this.forest.trees.unused_workspace(monitor, this.moving))
+            ? workspace_on(monitor, this.claimed, monitor => Trees.unused_workspace(this.forest, monitor, this.moving))
             : tree.workspace;
 
         this.moving.delete(tree);
-        this.forest.trees.move_tree(layout, tree, monitor, workspace, work_area);
+        Trees.move_tree(this.forest, layout, tree, monitor, workspace, work_area);
 
         return workspace;
     }

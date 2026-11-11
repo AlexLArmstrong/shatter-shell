@@ -2,9 +2,10 @@
  * Where a window goes when it's dropped onto another one, or moved next to it.
  */
 
-import type { MoveByCursor } from './forest.js';
+import type { Branch } from './branch.js';
+import type { MoveBy, MoveByCursor } from './forest.js';
 
-import { nearest_side, type Rect, Side } from './geom.js';
+import { nearest_side, type Rect, shortest_side, Side } from './geom.js';
 import { Orientation } from './orientation.js';
 
 /** A direction to move a window in */
@@ -186,4 +187,43 @@ export function keyboard_move({
     if (target_stacked) return { kind: 'into_stack' };
     if (sibling_branch) return sibling_branch.left_stacked ? { kind: 'leave_left_stack' } : { kind: 'swap_sibling' };
     return { kind: 'beside' };
+}
+
+/** The halves of a branch's area: its left and right halves, or its top and bottom if it's vertical */
+function halves(branch: Branch): [Rect, Rect] {
+    const { x, y, width, height } = branch.area;
+
+    return branch.is_horizontal()
+        ? [
+              { x, y, width: width / 2, height },
+              { x: x + width / 2, y, width: width / 2, height },
+          ]
+        : [
+              { x, y, width, height: height / 2 },
+              { x, y: y + height / 2, width, height: height / 2 },
+          ];
+}
+
+/**
+ * Orders a branch of a window and one that the keyboard moved beside it, so that the moved window is
+ * on the half nearest to where it came from
+ */
+export function place_by_keyboard(branch: Branch, src: Rect) {
+    const from: [number, number] = [src.x + src.width / 2, src.y + src.height / 2];
+    const [left, right] = halves(branch);
+
+    if (shortest_side(from, left) < shortest_side(from, right)) branch.swap_sides();
+}
+
+/**
+ * Turns and orders a new branch of a window and a new one beside it: as the pointer dropped the new
+ * one, or as the keyboard moved it, or else with the new one on the right
+ */
+export function place(branch: Branch, place_by: MoveBy) {
+    if ('swap' in place_by) {
+        branch.set_orientation(place_by.orientation);
+        if (place_by.swap) branch.swap_sides();
+    } else if ('src' in place_by) {
+        place_by_keyboard(branch, place_by.src);
+    }
 }
