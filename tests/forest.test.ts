@@ -393,6 +393,11 @@ describe('Forest', () => {
                     for (const f of forest.forks) {
                         assert.equal(forest.parent_of(f), scan_parent_of(forest, f), `seed ${seed}, step ${step}`);
                     }
+                    assert.deepEqual(
+                        [...forest.toplevels()],
+                        [...forest.forks].filter(f => f.is_toplevel),
+                        `seed ${seed}, step ${step}`,
+                    );
                     assert.equal(
                         forest.leaves.size,
                         all.filter(w => scan_fork_of(forest, w) !== null).length,

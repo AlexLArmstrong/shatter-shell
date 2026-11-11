@@ -80,6 +80,9 @@ export class Forest<S extends TabBar = TabBar> {
     /** Every fork of every tree */
     forks: Set<Fork.Fork> = new Set();
 
+    /** The top fork of every tree, so that finding a tree doesn't walk all of their forks */
+    private readonly tops: Set<Fork.Fork> = new Set();
+
     /** The tab bars of the leaves that have tabs, by NodeStack.idx */
     stacks: arena.Arena<S> = new Arena();
 
@@ -402,6 +405,7 @@ export class Forest<S extends TabBar = TabBar> {
         const root = new Fork.Root(id[0], workspace, on_primary, this.env.workspaces);
         const fork = this.create_fork(Node.Node.window(window), null, area, root);
         fork.is_toplevel = true;
+        this.tops.add(fork);
 
         return fork;
     }
@@ -409,6 +413,7 @@ export class Forest<S extends TabBar = TabBar> {
     /** Removes a fork that has left the tree */
     delete_fork(fork: Fork.Fork) {
         this.forks.delete(fork);
+        this.tops.delete(fork);
         fork.leave_tree();
     }
 
@@ -477,10 +482,8 @@ export class Forest<S extends TabBar = TabBar> {
     }
 
     /** The top fork of every tree, which is the one fork that may have a single child */
-    *toplevels(): Generator<Fork.Fork, void> {
-        for (const fork of this.forks) {
-            if (fork.is_toplevel) yield fork;
-        }
+    toplevels(): IterableIterator<Fork.Fork> {
+        return this.tops.values();
     }
 
     /** Finds the top fork of the tree on a monitor and workspace */

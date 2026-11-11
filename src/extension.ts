@@ -935,7 +935,7 @@ export class Ext {
             (() => {
                 if (!this.auto_tiler) return;
 
-                const toplevels = Array.from(forest.forks.values()).filter(f => f.is_toplevel);
+                const toplevels = Array.from(forest.toplevels());
                 const migrations = plan_migrations(toplevels, changes, this.displays[1]);
 
                 for (const migration of migrations) {
