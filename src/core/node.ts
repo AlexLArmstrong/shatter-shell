@@ -46,6 +46,8 @@ export interface NodeStack {
     /** The window that was shown before, which is shown again when the active one leaves */
     prev_active: WindowId | null;
     rect: Rect | null;
+    /** The fork that holds this leaf, which only that fork sets, or null while none does */
+    parent: Fork | null;
 }
 
 /*
@@ -82,6 +84,17 @@ function sync_tabs(tabs: TabBars, node: NodeStack) {
     tabs.update(node);
 }
 
+/** Records in the forest that a window joined a leaf, once the leaf is in a tree */
+function track(node: NodeStack, entity: WindowId) {
+    node.parent?.leaves.set(entity, node);
+}
+
+/** Forgets in the forest that a window was in a leaf, once it no longer is */
+function untrack(node: NodeStack, entity: WindowId) {
+    const leaves = node.parent?.leaves;
+    if (leaves?.get(entity) === node && stack_find(node, entity) === null) leaves.delete(entity);
+}
+
 export function stack_find(node: NodeStack, entity: WindowId) {
     const idx = node.entities.findIndex(other => entity === other);
     return idx === -1 ? null : idx;
@@ -107,6 +120,7 @@ export function stack_insert(tabs: TabBars, node: NodeStack, entity: WindowId, a
         node.entities.unshift(entity);
     }
 
+    track(node, entity);
     sync_tabs(tabs, node);
 }
 
@@ -119,6 +133,7 @@ export function stack_remove(tabs: TabBars, node: NodeStack, entity: WindowId): 
     if (idx === null) return null;
 
     node.entities.splice(idx, 1);
+    untrack(node, entity);
 
     if (node.prev_active === entity) node.prev_active = null;
 
@@ -142,6 +157,8 @@ export function stack_replace(tabs: TabBars, node: NodeStack, old: WindowId, ent
     if (idx === null) return;
 
     node.entities[idx] = entity;
+    untrack(node, old);
+    track(node, entity);
     if (node.active === old) node.active = entity;
     if (node.prev_active === old) node.prev_active = entity;
 
@@ -212,6 +229,7 @@ export class Node<T extends NodeADT = NodeADT> {
             active: entity,
             prev_active: null,
             rect: null,
+            parent: null,
         });
     }
 

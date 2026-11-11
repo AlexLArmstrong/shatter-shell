@@ -1,5 +1,5 @@
 import type { LayoutSizes } from './layout_sizes.js';
-import type { Layout, Node, TabBars } from './node.js';
+import type { Layout, Node, NodeStack, TabBars } from './node.js';
 
 import { copy_rect, type Rect } from './geom.js';
 import { workspaceID } from './ids.js';
@@ -78,8 +78,19 @@ export class Root {
 let next_fork_id = 1;
 
 export class Fork {
-    left: Node;
-    right: Node | null;
+    private left_!: Node;
+    private right_: Node | null = null;
+    /**
+     * The fork that holds this one, or null for the top fork of a tree and a fork that has been
+     * dropped. Only the fork that takes or drops this one sets it.
+     */
+    parent: Fork | null = null;
+    /**
+     * The leaf of every tiled window, shared by all the forks of a forest. A fork records the windows
+     * of each leaf it takes and forgets those of each leaf it drops, and the stack functions of
+     * `node` record the windows that join or leave a leaf.
+     */
+    readonly leaves: Map<WindowId, NodeStack>;
     area: Rect;
     /** A number that tells forks apart in logs */
     readonly id: number = next_fork_id++;
@@ -104,14 +115,90 @@ export class Fork {
     /** Tracks toggle count so that we may swap branches when toggled twice */
     private n_toggled: number = 0;
 
-    constructor(left: Node, right: Node | null, area: Rect, root: Root, orientation = Orientation.HORIZONTAL) {
+    constructor(
+        left: Node,
+        right: Node | null,
+        area: Rect,
+        root: Root,
+        leaves: Map<WindowId, NodeStack>,
+        orientation = Orientation.HORIZONTAL,
+    ) {
         this.area = area;
+        this.leaves = leaves;
         this.left = left;
         this.right = right;
         this.root = root;
         this.length_left = orientation === Orientation.HORIZONTAL ? this.area.width / 2 : this.area.height / 2;
         this.prev_length_left = this.length_left;
         this.orientation = orientation;
+    }
+
+    /** The left branch, which every fork has */
+    get left(): Node {
+        return this.left_;
+    }
+
+    set left(branch: Node) {
+        const old = this.left_ as Node | undefined;
+        this.left_ = branch;
+        this.take(branch);
+        if (old) this.drop(old);
+    }
+
+    /** The right branch, which only the top fork of a tree may lack */
+    get right(): Node | null {
+        return this.right_;
+    }
+
+    set right(branch: Node | null) {
+        const old = this.right_;
+        this.right_ = branch;
+        if (branch) this.take(branch);
+        if (old) this.drop(old);
+    }
+
+    /** Whether one of the branches is this fork or leaf */
+    private holds(inner: Fork | NodeStack): boolean {
+        return [this.left_, this.right_].some(
+            branch => branch && (branch.inner.kind === node.NodeKind.FORK ? branch.inner.fork : branch.inner) === inner,
+        );
+    }
+
+    /** Becomes the parent of a branch it now holds */
+    private take(branch: Node) {
+        const inner = branch.inner;
+        if (inner.kind === node.NodeKind.FORK) {
+            inner.fork.parent = this;
+        } else {
+            inner.parent = this;
+            for (const window of inner.entities) this.leaves.set(window, inner);
+        }
+    }
+
+    /** Stops being the parent of a branch that it no longer holds */
+    private drop(branch: Node) {
+        const inner = branch.inner;
+        if (!this.holds(inner.kind === node.NodeKind.FORK ? inner.fork : inner)) this.release(branch);
+    }
+
+    /** Stops being the parent of a branch, if it still is */
+    private release(branch: Node) {
+        const inner = branch.inner;
+        if (inner.kind === node.NodeKind.FORK) {
+            if (inner.fork.parent === this) inner.fork.parent = null;
+        } else if (inner.parent === this) {
+            inner.parent = null;
+            for (const window of inner.entities) {
+                if (this.leaves.get(window) === inner) this.leaves.delete(window);
+            }
+        }
+    }
+
+    /** Leaves the tree, letting go of its branches, which a fork that took them keeps */
+    leave_tree() {
+        this.detached = true;
+        this.release(this.left_);
+        if (this.right_) this.release(this.right_);
     }
 
     /** The index of the tree's workspace as it is now, or -1 if it has been removed */

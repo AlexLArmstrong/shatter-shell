@@ -50,7 +50,7 @@ function root() {
 
 /** A top fork of windows 1 and 2 in a 1000×500 area */
 function two_windows(orientation = Orientation.HORIZONTAL) {
-    const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, orientation);
+    const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, new Map(), orientation);
     fork.is_toplevel = true;
     return fork;
 }
@@ -111,7 +111,7 @@ describe('Fork.measure', () => {
     });
 
     test('a fork with one branch gives it all of its area', () => {
-        const fork = new Fork(Node.window(1), null, at(0, 0, 1000, 500), root().root);
+        const fork = new Fork(Node.window(1), null, at(0, 0, 1000, 500), root().root, new Map());
         fork.is_toplevel = true;
         const layout = new FakeLayout();
         fork.measure(layout, fork.area);
@@ -119,7 +119,7 @@ describe('Fork.measure', () => {
     });
 
     test('a fork below the top keeps its ratio in its new area', () => {
-        const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root);
+        const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, new Map());
         fork.length_left = 250;
         const layout = new FakeLayout();
         fork.measure(layout, at(0, 0, 2000, 500));
@@ -131,7 +131,7 @@ describe('Fork.measure', () => {
         const stacked = Node.window(1);
         stacked.inner.tabbed = true;
         stacked.inner.entities = [1, 3];
-        const fork = new Fork(stacked, Node.window(2), at(0, 0, 1000, 500), root().root);
+        const fork = new Fork(stacked, Node.window(2), at(0, 0, 1000, 500), root().root, new Map());
         fork.is_toplevel = true;
         const layout = new FakeLayout();
 
@@ -143,8 +143,15 @@ describe('Fork.measure', () => {
     });
 
     test('a nested fork is measured in its branch', () => {
-        const inner = new Fork(Node.window(2), Node.window(3), at(0, 0, 1, 1), root().root, Orientation.VERTICAL);
-        const fork = new Fork(Node.window(1), Node.fork(inner), at(0, 0, 1000, 500), root().root);
+        const inner = new Fork(
+            Node.window(2),
+            Node.window(3),
+            at(0, 0, 1, 1),
+            root().root,
+            new Map(),
+            Orientation.VERTICAL,
+        );
+        const fork = new Fork(Node.window(1), Node.fork(inner), at(0, 0, 1000, 500), root().root, new Map());
         fork.is_toplevel = true;
         const layout = new FakeLayout();
 
@@ -187,7 +194,7 @@ describe('Fork', () => {
     });
 
     test('rebalancing splits along the longer side', () => {
-        const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 500, 1000), root().root);
+        const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 500, 1000), root().root, new Map());
         fork.rebalance_orientation();
         assert.equal(fork.orientation, Orientation.VERTICAL);
         assert.equal(fork.orientation_changed, true);

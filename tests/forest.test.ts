@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import type { Fork } from '../src/core/fork.js';
 import type { Rect } from '../src/core/geom.js';
 import type { NodeStack } from '../src/core/node.js';
 
@@ -8,7 +9,7 @@ import { Forest, type TabBar, type TreeEnv } from '../src/core/forest.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { LayoutSizes } from '../src/core/layout_sizes.js';
 import { Movement } from '../src/core/movement.js';
-import { NodeKind } from '../src/core/node.js';
+import { NodeKind, stack_remove } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
 
 /** A tab bar that remembers what it was asked */
@@ -289,5 +290,124 @@ describe('Forest', () => {
 
         assert.equal(top.length_left, 600);
         assert.equal(forest.requested.get(1)?.rect.width, 608);
+    });
+
+    describe('looking up the fork of a window or a fork', () => {
+        /** Finds the fork that holds a window's leaf by walking every fork, as the forest once did */
+        const scan_fork_of = (forest: Forest<FakeTabBar>, window: number) =>
+            [...forest.forks].find(f => f.left.has(window) || f.right?.has(window)) ?? null;
+
+        const scan_parent_of = (forest: Forest<FakeTabBar>, child: Fork) =>
+            [...forest.forks].find(f => f.left.is_fork(child) || f.right?.is_fork(child)) ?? null;
+
+        /** A generator of numbers in [0, 1) that gives the same ones for the same seed */
+        function random(seed: number) {
+            return () => {
+                seed = (seed + 0x6d2b79f5) | 0;
+                let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+
+        const N = 24;
+        const all = Array.from({ length: N }, (_, i) => i + 1);
+
+        test('agrees with walking the tree, through random attaches, detaches, tabs and swaps', () => {
+            for (let seed = 1; seed <= 40; seed++) {
+                const next = random(seed);
+                const pick = <T>(items: Array<T>): T | undefined => items[Math.floor(next() * items.length)];
+                const { env } = env_of(all);
+                const forest = new Forest<FakeTabBar>(env);
+                const layout = forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
+                const make = () => new FakeTabBar();
+
+                for (let step = 0; step < 300; step++) {
+                    const tiled = all.filter(w => scan_fork_of(forest, w) !== null);
+                    const untiled = all.filter(w => !tiled.includes(w));
+                    const w = pick(tiled);
+                    const fork = w === undefined ? null : scan_fork_of(forest, w);
+
+                    switch (Math.floor(next() * 8)) {
+                        case 0:
+                        case 1: {
+                            const add = pick(untiled);
+                            if (add === undefined) break;
+                            if (w === undefined || next() < 0.1) {
+                                const ws = workspaceID(Math.floor(next() * 2));
+                                if (!forest.find_toplevel([monitorID(0), ws])) {
+                                    forest.create_toplevel(add, at(0, 0, 1000, 500), [monitorID(0), ws]);
+                                }
+                            } else {
+                                const place = pick([AUTO, { orientation: Orientation.VERTICAL, swap: next() < 0.5 }])!;
+                                forest.attach_window(w, add, place, next() < 0.5);
+                            }
+                            break;
+                        }
+                        case 2:
+                            if (fork && w !== undefined) forest.detach(fork, w);
+                            break;
+                        case 3:
+                            if (w !== undefined) forest.create_stack(layout, w, make);
+                            break;
+                        case 4:
+                            if (fork && w !== undefined) forest.unstack(layout, fork, w, next() < 0.5, make);
+                            break;
+                        case 5:
+                            if (fork && next() < 0.5) {
+                                fork.swap_branches();
+                            } else if (fork) {
+                                fork.toggle_orientation();
+                            }
+                            break;
+                        case 6: {
+                            // Swaps two windows, as dragging one onto another does
+                            const other = pick(tiled);
+                            const other_fork = other === undefined ? null : scan_fork_of(forest, other);
+                            if (!fork || !other_fork || w === undefined || other === undefined || w === other) break;
+                            const a = fork.replace_window(env.tabs, w, other);
+                            const b = other_fork.replace_window(env.tabs, other, w);
+                            if (a && b) {
+                                a();
+                                b();
+                            }
+                            break;
+                        }
+                        case 7: {
+                            // Takes a window out of its stack before detaching it, as the keyboard does
+                            const branch = fork && w !== undefined ? fork.find_branch(w) : null;
+                            if (!branch?.is_leaf() || !branch.inner.tabbed || w === undefined) break;
+                            stack_remove(env.tabs, branch.inner, w);
+                            forest.detach(fork!, w);
+                            break;
+                        }
+                    }
+
+                    for (const window of all) {
+                        assert.equal(
+                            forest.fork_of(window),
+                            scan_fork_of(forest, window),
+                            `seed ${seed}, step ${step}`,
+                        );
+                    }
+                    for (const f of forest.forks) {
+                        assert.equal(forest.parent_of(f), scan_parent_of(forest, f), `seed ${seed}, step ${step}`);
+                    }
+                    assert.equal(
+                        forest.leaves.size,
+                        all.filter(w => scan_fork_of(forest, w) !== null).length,
+                        `seed ${seed}, step ${step}: the forest remembers windows that left it`,
+                    );
+                }
+            }
+        });
+
+        test('a fork that leaves the tree no longer holds its windows', () => {
+            const { forest, top } = forest_with_one();
+            forest.detach(top, 1);
+            assert.equal(forest.fork_of(1), null);
+            assert.equal(forest.leaves.size, 0);
+            assert.equal(top.left.is_leaf() && top.left.inner.parent, null);
+        });
     });
 });

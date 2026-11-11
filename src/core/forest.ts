@@ -84,27 +84,20 @@ export class Forest<S extends TabBar = TabBar> {
     stacks: arena.Arena<S> = new Arena();
 
     /**
-     * The fork that holds this fork, if any. It's looked up in the tree rather than stored, so that it
-     * can never disagree with it.
+     * The leaf of every tiled window. The forks keep it up to date as they take and drop branches, as
+     * do the stack functions of `node` as windows join and leave leaves, so it can't disagree with the
+     * tree.
      */
-    parent_of(child: Fork.Fork): Fork.Fork | null {
-        for (const fork of this.forks) {
-            if (fork.left.is_fork(child) || fork.right?.is_fork(child)) return fork;
-        }
+    readonly leaves: Map<WindowId, Node.NodeStack> = new Map();
 
-        return null;
+    /** The fork that holds this fork, if any */
+    parent_of(child: Fork.Fork): Fork.Fork | null {
+        return child.parent;
     }
 
-    /**
-     * The fork that holds the leaf of this window, if it's tiled. It's looked up in the tree rather than
-     * stored, so that it can never disagree with it.
-     */
+    /** The fork that holds the leaf of this window, if it's tiled */
     fork_of(window: WindowId): Fork.Fork | null {
-        for (const fork of this.forks) {
-            if (fork.left.has(window) || fork.right?.has(window)) return fork;
-        }
-
-        return null;
+        return this.leaves.get(window)?.parent ?? null;
     }
 
     /** Every tiled window, with the fork that holds its leaf */
@@ -262,32 +255,33 @@ export class Forest<S extends TabBar = TabBar> {
 
         const right_node = Node.Node.window(new_entity);
 
-        for (const fork of this.forks) {
-            if (fork.left.is_window(onto_entity)) {
-                if (fork.right) {
-                    return fork_and_place_on_left(fork);
-                } else {
-                    fork.right = right_node;
-                    fork.set_ratio(fork.length() / 2);
+        const fork = this.fork_of(onto_entity);
+        if (!fork) return null;
 
-                    if ('src' in place_by) {
-                        const [left, right] = area_of_halves(fork);
-                        place_by_keyboard(fork, place_by.src, left, right);
-                    }
+        if (fork.left.is_window(onto_entity)) {
+            if (fork.right) {
+                return fork_and_place_on_left(fork);
+            } else {
+                fork.right = right_node;
+                fork.set_ratio(fork.length() / 2);
 
-                    this.on_attach(new_entity);
-                    return fork;
+                if ('src' in place_by) {
+                    const [left, right] = area_of_halves(fork);
+                    place_by_keyboard(fork, place_by.src, left, right);
                 }
-            } else if (fork.left.is_in_stack(onto_entity)) {
-                const stack = fork.left.inner;
+
+                this.on_attach(new_entity);
+                return fork;
+            }
+        } else if (fork.left.is_in_stack(onto_entity)) {
+            const stack = fork.left.inner;
+            return this.attach_stack(stack, fork, new_entity, stack_from_left);
+        } else if (fork.right) {
+            if (fork.right.is_window(onto_entity)) {
+                return fork_and_place_on_right(fork, fork.right);
+            } else if (fork.right.is_in_stack(onto_entity)) {
+                const stack = fork.right.inner;
                 return this.attach_stack(stack, fork, new_entity, stack_from_left);
-            } else if (fork.right) {
-                if (fork.right.is_window(onto_entity)) {
-                    return fork_and_place_on_right(fork, fork.right);
-                } else if (fork.right.is_in_stack(onto_entity)) {
-                    const stack = fork.right.inner;
-                    return this.attach_stack(stack, fork, new_entity, stack_from_left);
-                }
             }
         }
 
@@ -369,7 +363,7 @@ export class Forest<S extends TabBar = TabBar> {
     /** Create a new fork */
     create_fork(left: Node.Node, right: Node.Node | null, area: Rect, root: Fork.Root): Fork.Fork {
         const orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL;
-        const fork = new Fork.Fork(left, right, area, root, orientation);
+        const fork = new Fork.Fork(left, right, area, root, this.leaves, orientation);
         this.forks.add(fork);
         return fork;
     }
@@ -410,7 +404,7 @@ export class Forest<S extends TabBar = TabBar> {
     /** Removes a fork that has left the tree */
     delete_fork(fork: Fork.Fork) {
         this.forks.delete(fork);
-        fork.detached = true;
+        fork.leave_tree();
     }
 
     /** Detaches an entity from the a fork, re-arranging the fork's tree as necessary */
