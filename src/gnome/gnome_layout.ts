@@ -2,14 +2,15 @@ import Meta from 'gi://Meta';
 
 import type { Forest } from '../core/forest.js';
 import type { Fork } from '../core/fork.js';
+import type { Rect } from '../core/geom.js';
+import type { Migrations } from '../core/migrations.js';
+import type { Migration } from '../core/monitor_changes.js';
 import type { Movement } from '../core/movement.js';
 import type { Layout } from '../core/node.js';
 import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
 import type { MutterWindow } from './mutter_window.js';
 
-import { copy_rect, type Rect } from '../core/geom.js';
-import { NodeKind } from '../core/node.js';
 import { Log } from '../log.js';
 import { type Stack, TAB_HEIGHT_UNSCALED } from '../stack.js';
 
@@ -77,46 +78,38 @@ export class GnomeLayout {
         }
     }
 
-    /** Moves a tree to another monitor and workspace, and lays it out in `area` there */
-    migrate(forest: Forest<Stack>, fork: Fork, area: Rect, monitor: MonitorID, workspace: WorkspaceID) {
+    /** Moves the tree of one step of `migrations` to its monitor and workspace, along with its windows */
+    migrate(forest: Forest<Stack>, migrations: Migrations<Stack>, step: Migration<Fork, MonitorID>) {
         const { ext } = this;
-        if (ext.auto_tiler && fork.is_toplevel) {
-            const primary = global.display.get_primary_monitor() === monitor;
 
-            fork.monitor = monitor;
-            fork.workspace = workspace;
-            fork.on_primary_display = primary;
+        const windows = [];
+        for (const leaf of forest.iter(step.tree)) {
+            if (!leaf.is_leaf()) continue;
 
-            const blocked = [];
-
-            for (const child of forest.iter(fork)) {
-                switch (child.inner.kind) {
-                    case NodeKind.FORK:
-                        // Its monitor and workspace are the root's, which have already changed
-                        break;
-                    case NodeKind.STACK:
-                        for (const entity of child.inner.entities) {
-                            const window = ext.windows.get(entity);
-
-                            if (window) {
-                                ext.gnome_windows.size_signals_block(window);
-                                window.reassignment = false;
-                                window.handle.meta.change_workspace_by_index(workspace, true);
-                                blocked.push(window);
-                            }
-                        }
-                }
-            }
-
-            const outer = ext.sizes.outer_area(area);
-            fork.set_area(copy_rect(outer));
-            fork.measure(this.layout(forest), outer);
-            this.arrange(forest);
-
-            for (const window of blocked) {
-                ext.gnome_windows.size_signals_unblock(window);
+            for (const entity of leaf.inner.entities) {
+                const window = ext.windows.get(entity);
+                if (window) windows.push(window);
             }
         }
+
+        for (const window of windows) ext.gnome_windows.size_signals_block(window);
+
+        const workspace = migrations.apply(this.layout(forest), step);
+        for (const window of windows) window.handle.meta.change_workspace_by_index(workspace, true);
+        this.arrange(forest);
+
+        for (const window of windows) ext.gnome_windows.size_signals_unblock(window);
+    }
+
+    /** Fits a tree to a work area, as {@link Forest.fit} does, and moves its windows there */
+    fit(forest: Forest<Stack>, fork: Fork, work_area: Rect, smart_gaps: boolean) {
+        forest.fit(this.layout(forest), fork, work_area, smart_gaps);
+
+        const lone = fork.left.lone_window();
+        const window = lone === null ? null : this.ext.windows.get(lone);
+        if (window) window.handle.smart_gapped = fork.smart_gapped;
+
+        this.arrange(forest);
     }
 
     /** Moves a window, ignoring the size changes that this makes */

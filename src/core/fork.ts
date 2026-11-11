@@ -18,6 +18,12 @@ export interface WorkspaceList {
 
     /** The workspace that has this index now, if there is one */
     at(index: number): object | null;
+
+    /** How many workspaces there are */
+    count(): number;
+
+    /** Adds a workspace after the last one */
+    append(): void;
 }
 
 /**

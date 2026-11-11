@@ -23,9 +23,6 @@ export class Window<H extends WindowHandle = WindowHandle> {
     /** Set while the window only moves within the tree, so that detaching it doesn't put it back */
     ignore_detach: boolean = false;
 
-    /** Set while the window's tree is waiting to be given a workspace, after the monitors changed */
-    reassignment: boolean = false;
-
     constructor(readonly handle: H) {}
 
     /** The window's id */

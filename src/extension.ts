@@ -6,14 +6,13 @@ import type { Indicator } from './panel_settings.js';
 
 import * as auto_tiler from './auto_tiler.js';
 import * as Config from './config.js';
-import { Fork } from './core/fork.js';
 import * as node from './core/node.js';
 import * as Events from './events.js';
 import * as Executor from './executor.js';
-import * as exec from './executor.js';
 import * as Focus from './focus.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
+import { GnomeMonitors } from './gnome/gnome_monitors.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
 import * as mutter from './gnome/mutter_window.js';
@@ -24,7 +23,6 @@ import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
 import * as stack from './stack.js';
 import * as Tiling from './tiling.js';
-import * as utils from './utils.js';
 
 const display = global.display;
 const wom = global.workspace_manager;
@@ -49,15 +47,7 @@ import { FocusHistory } from './core/focus_history.js';
 import * as geom from './core/geom.js';
 import { Grab } from './core/grab.js';
 import { LayoutSizes } from './core/layout_sizes.js';
-import {
-    type Migration as MonitorMigration,
-    type MonitorInfo,
-    lowest_unused_workspace,
-    monitor_changes,
-    plan_migrations,
-    unchanged_monitors,
-    workspace_on,
-} from './core/monitor_changes.js';
+import { Monitors } from './core/monitors.js';
 import { Signals } from './core/signals.js';
 import { type TilingRules, Window } from './core/window.js';
 import { Windows } from './core/windows.js';
@@ -103,15 +93,6 @@ export class Ext {
     /** Loads the extension's stylesheet that goes with GNOME's color scheme */
     readonly gnome_theme = new GnomeTheme(this.settings, func => this.register_fn(func));
 
-    /** Set when the display configuration has been triggered for execution */
-    displays_updating: SignalID | null = null;
-
-    /** The known display configuration, for tracking monitor removals and changes */
-    displays: [primaryMonitor: MonitorID, monitors: Map<MonitorID, MonitorInfo<Mtk.Rectangle>>] = [
-        monitorID(global.display.get_primary_monitor()),
-        new Map<MonitorID, MonitorInfo<Mtk.Rectangle>>(),
-    ];
-
     /** The sizes in pixels that the layout uses: the gaps, the snap-to-grid cells, and the scale factor */
     readonly sizes = new LayoutSizes(St.ThemeContext.get_for_stage(global.stage).scale_factor);
 
@@ -132,8 +113,11 @@ export class Ext {
     /** Lays out the tree and moves its windows in GNOME */
     readonly gnome_layout = new GnomeLayout(this);
 
-    /** A display config update is triggered on a workspace addition */
-    ignore_display_update: boolean = false;
+    /** The monitors as last seen, which the trees are fitted to */
+    readonly monitors = new Monitors<MonitorID, Mtk.Rectangle>(monitorID(global.display.get_primary_monitor()));
+
+    /** Reads the monitors from GNOME, and fits or moves the trees when they change */
+    readonly gnome_monitors = new GnomeMonitors(this, this.monitors);
 
     /** Functions replaced in GNOME */
     injections: {
@@ -153,8 +137,6 @@ export class Ext {
     init: boolean = true;
 
     was_locked: boolean = false;
-
-    private workareas_update: SignalID | null = null;
 
     /** The signals connected to global objects, which are disconnected when the extension is disabled */
     private readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
@@ -324,7 +306,7 @@ export class Ext {
             case 'global':
                 switch (event.event) {
                     case GlobalEvent.MonitorsChanged:
-                        this.update_display_configuration(false);
+                        this.gnome_monitors.update();
                         break;
 
                     case GlobalEvent.OverviewShown:
@@ -350,31 +332,6 @@ export class Ext {
     exit_modes() {
         this.tiler.exit(this);
         this.overlay.visible = false;
-    }
-
-    find_unused_workspace(monitor: MonitorID): [WorkspaceID, Meta.Workspace | null] {
-        if (!this.auto_tiler) return [0, wom.get_workspace_by_index(0)];
-
-        // The workspaces of the tiled windows on the monitor that stay where they are
-        const occupied = [];
-        for (const [entity] of this.auto_tiler.forest.tiled()) {
-            const win = this.windows.get(entity);
-
-            if (win && !win.reassignment && win.handle.monitor_id() === monitor)
-                occupied.push(win.handle.workspace_id());
-        }
-
-        let id = lowest_unused_workspace(occupied);
-
-        let new_work: Meta.Workspace | null;
-        if (id + 1 >= wom.get_n_workspaces()) {
-            id = wom.get_n_workspaces();
-            new_work = wom.append_new_workspace(true, global.get_current_time());
-        } else {
-            new_work = wom.get_workspace_by_index(id);
-        }
-
-        return [workspaceID(id), new_work];
     }
 
     focus_left() {
@@ -445,7 +402,7 @@ export class Ext {
         };
         ScreenShield.prototype['deactivate'] = (animate: boolean) => {
             screen_unlock_fn.apply(screenShield, [animate]);
-            this.update_display_configuration(true);
+            this.gnome_monitors.update();
         };
     }
 
@@ -515,7 +472,7 @@ export class Ext {
     }
 
     on_workspace_added(_number: number) {
-        this.ignore_display_update = true;
+        this.gnome_monitors.skip_next_update();
     }
 
     /** Handle workspace change events */
@@ -621,7 +578,7 @@ export class Ext {
 
         this.signals.connect(display, () =>
             display.connect('workareas-changed', () => {
-                this.update_display_configuration(true);
+                this.gnome_monitors.update();
             }),
         );
 
@@ -674,7 +631,7 @@ export class Ext {
 
         // We have to connect this signal in an idle_add; otherwise work areas stop being calculated
         this.register_fn(() => {
-            if (screenShield?.locked) this.update_display_configuration(false);
+            if (screenShield?.locked) this.gnome_monitors.update();
 
             this.gnome_windows.attach_focus(this.signals);
 
@@ -737,15 +694,7 @@ export class Ext {
 
         this.gnome_grab.cancel();
 
-        if (this.displays_updating !== null) {
-            GLib.source_remove(this.displays_updating);
-            this.displays_updating = null;
-        }
-
-        if (this.workareas_update !== null) {
-            GLib.source_remove(this.workareas_update);
-            this.workareas_update = null;
-        }
+        this.gnome_monitors.cancel();
 
         this.tiler.queue.stop();
     }
@@ -781,176 +730,6 @@ export class Ext {
 
     should_ignore_workspace(monitor: MonitorID): boolean {
         return this.settings.get_workspaces_only_on_primary() && monitor !== global.display.get_primary_monitor();
-    }
-
-    update_display_configuration(workareas_only: boolean) {
-        if (!this.auto_tiler || sessionMode.isLocked) return;
-
-        if (this.ignore_display_update) {
-            this.ignore_display_update = false;
-            return;
-        }
-
-        // Ignore the update if there are no monitors to assign to
-        if (layoutManager.monitors.length === 0) return;
-
-        const primary_display = monitorID(global.display.get_primary_monitor());
-
-        const primary_display_ready = (ext: Ext): boolean => {
-            const area = global.display.get_monitor_geometry(primary_display);
-            const work_area = ext.monitor_work_area(primary_display);
-            return !(area.width === work_area.width && area.height === work_area.height);
-        };
-
-        function displays_ready(): boolean {
-            const monitors = global.display.get_n_monitors();
-            if (monitors === 0) return false;
-
-            for (let i = 0; i < monitors; i += 1) {
-                const display = global.display.get_monitor_geometry(i);
-                if (display.width < 1 || display.height < 1) return false;
-            }
-
-            return true;
-        }
-
-        if (!displays_ready() || !primary_display_ready(this)) {
-            if (this.displays_updating !== null) return;
-            if (this.workareas_update !== null) {
-                GLib.source_remove(this.workareas_update);
-                this.workareas_update = null;
-            }
-
-            this.workareas_update = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-                this.register_fn(() => {
-                    this.update_display_configuration(workareas_only);
-                });
-
-                this.workareas_update = null;
-                return GLib.SOURCE_REMOVE;
-            });
-
-            return;
-        }
-
-        // Update every tree on each display with the new dimensions
-        const update_tiling = () => {
-            if (!this.auto_tiler) return;
-
-            for (const f of this.auto_tiler.forest.forks.values()) {
-                if (!f.is_toplevel) continue;
-
-                const area = this.monitor_work_area(f.monitor);
-
-                f.smart_gapped = false;
-                f.set_area(area.copy());
-                this.auto_tiler.update_toplevel(this, f, f.monitor, this.settings.get_smart_gaps());
-            }
-        };
-
-        type Migration = MonitorMigration<Fork, MonitorID, Mtk.Rectangle>;
-
-        const apply_migrations = (migrations: Migration[], claimed: Set<MonitorID>) => {
-            if (!migrations.length) return;
-
-            new exec.OnceExecutor<Migration, Migration[]>(migrations).start(
-                500,
-                ({ tree: fork, monitor, work_area, moved }) => {
-                    const workspace = moved
-                        ? workspace_on(monitor, claimed, monitor => this.find_unused_workspace(monitor)[0])
-                        : fork.workspace;
-
-                    this.gnome_layout.migrate(forest, fork, work_area, monitor, workspace);
-                    fork.set_ratio(fork.length() / 2);
-
-                    return true;
-                },
-                () => update_tiling(),
-            );
-        };
-
-        function mark_for_reassignment(ext: Ext, fork: Fork) {
-            for (const leaf of forest.iter(fork)) {
-                if (!leaf.is_leaf()) continue;
-
-                for (const entity of leaf.inner.entities) {
-                    const window = ext.windows.get(entity);
-                    if (window) window.reassignment = true;
-                }
-            }
-        }
-
-        const [old_primary, old_displays] = this.displays;
-
-        // Each tiled window's monitor before, which is its tree's, and now
-        const placements = function* (ext: Ext): Generator<[MonitorID, MonitorID]> {
-            for (const [entity, w] of ext.windows.entries()) {
-                if (!w.handle.actor_exists() || !ext.auto_tiler?.forest.is_tiled(entity)) continue;
-
-                yield [ext.placement(w)[0], w.handle.monitor_id()];
-            }
-        };
-
-        // Records which monitor's trees had their windows moved to what new monitor
-        const changes = monitor_changes(placements(this), old_primary, primary_display);
-
-        // Fetch a new list of monitors
-        const updated = new Map<MonitorID, MonitorInfo<Mtk.Rectangle>>();
-
-        for (const mon of layoutManager.monitors) {
-            const area = new Mtk.Rectangle({ x: mon.x, y: mon.y, width: mon.width, height: mon.height });
-            const ws = this.monitor_work_area(monitorID(mon.index));
-
-            updated.set(monitorID(mon.index), { area, ws });
-        }
-
-        const forest = this.auto_tiler.forest;
-
-        if (old_displays.size === updated.size) {
-            update_tiling();
-
-            this.displays = [primary_display, updated];
-
-            return;
-        }
-
-        this.displays = [primary_display, updated];
-
-        if (utils.map_eq(old_displays, updated)) {
-            return;
-        }
-
-        if (this.displays_updating !== null) {
-            GLib.source_remove(this.displays_updating);
-            this.displays_updating = null;
-        }
-
-        if (this.workareas_update !== null) {
-            GLib.source_remove(this.workareas_update);
-            this.workareas_update = null;
-        }
-
-        // Delay actions in case of temporary connection loss
-        this.displays_updating = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
-            (() => {
-                if (!this.auto_tiler) return;
-
-                const toplevels = Array.from(forest.toplevels());
-                const migrations = plan_migrations(toplevels, changes, this.displays[1]);
-
-                for (const migration of migrations) {
-                    if (migration.moved) migration.tree.workspace = 0;
-                    mark_for_reassignment(this, migration.tree);
-                }
-
-                apply_migrations(migrations, unchanged_monitors(changes));
-
-                return;
-            })();
-
-            this.displays_updating = null;
-            return false;
-        });
     }
 
     cursor_status(): [Mtk.Rectangle, MonitorID] {

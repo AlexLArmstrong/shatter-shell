@@ -104,26 +104,6 @@ export class AutoTiler {
         this.tile(ext, b_fork, b_fork.area);
     }
 
-    update_toplevel(ext: Ext, fork: Fork, monitor: MonitorID, smart_gaps: boolean) {
-        const work_area = ext.monitor_work_area(monitor);
-
-        fork.smart_gapped = smart_gaps && fork.right === null;
-
-        const rect = fork.smart_gapped ? copy_rect(work_area) : ext.sizes.outer_area(work_area);
-
-        const lone = fork.left.lone_window();
-        if (lone !== null) {
-            const win = ext.windows.get(lone);
-            if (win) {
-                win.handle.smart_gapped = fork.smart_gapped;
-            }
-        }
-
-        fork.area = fork.set_area(copy_rect(rect));
-        fork.length_left = Math.round(fork.prev_ratio * fork.length());
-        this.tile(ext, fork, fork.area);
-    }
-
     /** Attaches `win` to an optionally-given monitor */
     attach_to_monitor(ext: Ext, win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID, smart_gaps: boolean) {
         const work_area = ext.monitor_work_area(workspace_id[0]);

@@ -19,6 +19,12 @@ class FakeWorkspaces implements WorkspaceList {
     at(index: number) {
         return this.all[index] ?? null;
     }
+    count() {
+        return this.all.length;
+    }
+    append() {
+        this.all.push({ name: `${this.all.length}` });
+    }
 }
 
 /** A layout with a half gap of 4 and tabs 20 high, which keeps what it's told */

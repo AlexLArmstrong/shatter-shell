@@ -50,9 +50,10 @@ export class GnomeSizes {
     private on_smart_gaps() {
         const { ext } = this;
         if (ext.auto_tiler) {
+            const forest = ext.auto_tiler.forest;
             const smart_gaps = ext.settings.get_smart_gaps();
-            for (const [fork, monitor] of Array.from(ext.auto_tiler.forest.lone_trees())) {
-                ext.auto_tiler.update_toplevel(ext, fork, monitor, smart_gaps);
+            for (const fork of Array.from(forest.lone_trees())) {
+                ext.gnome_layout.fit(forest, fork, ext.monitor_work_area(fork.monitor), smart_gaps);
             }
         }
 
