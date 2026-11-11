@@ -185,7 +185,7 @@ export class GnomeForest {
     /** Tiles a window that may be tiled now, unless it's minimized, and untiles one that may not */
     on_tilable_changed(win: Window<MutterWindow>, tilable: boolean) {
         if (tilable) {
-            if (!win.handle.meta.minimized) this.auto_tile(win, this.ext.init);
+            if (!win.handle.meta.minimized) this.auto_tile(win, this.ext.startup.starting);
         } else if (!win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) {
             // A maximized or fullscreen window keeps its place in the tree for when it's back
             this.detach_window(win.entity);

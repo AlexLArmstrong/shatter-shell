@@ -32,7 +32,6 @@ import * as Settings from './settings.js';
 const { layoutManager, overview, panel, screenShield } = Main;
 import type { Misc } from '@girs/gnome-shell';
 
-import type { Rect } from './core/geom.js';
 import type { TabBars } from './core/node.js';
 import type { TilingRules } from './core/window.js';
 
@@ -41,6 +40,7 @@ import { Grab } from './core/grab.js';
 import { LayoutSizes } from './core/layout_sizes.js';
 import { Monitors } from './core/monitors.js';
 import { Signals } from './core/signals.js';
+import { Startup } from './core/startup.js';
 import { TilingMode } from './core/tiling_mode.js';
 import { Windows } from './core/windows.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
@@ -111,14 +111,11 @@ export class Ext {
     /** Reads the monitors from GNOME, and fits or moves the trees when they change */
     readonly gnome_monitors = new GnomeMonitors(this, this.monitors);
 
-    /** Misc GLib timeouts that will need to be removed when the extension is `disable`d. */
-    readonly timeouts = new Set<number>();
-
     /** Which windows were focused most recently, overall and on each workspace */
     readonly focus_history = new FocusHistory<WindowId, WorkspaceID>((a, b) => a === b);
 
-    /** Initially set to true when the extension is initializing */
-    init: boolean = true;
+    /** Whether the extension is still starting, while it adds the windows that were there already */
+    readonly startup = new Startup();
 
     was_locked: boolean = false;
 
@@ -153,12 +150,6 @@ export class Ext {
         oversized: () => [this.settings.get_oversized_window_width(), this.settings.get_oversized_window_height()],
         shall_float: (wm_class, title) => this.conf.window_shall_float(wm_class, title),
     };
-
-    /** The movements that have been queued for windows */
-    movements: Map<WindowId, Rect> = new Map();
-
-    /** The windows that are snapped to the grid */
-    snapped: Set<WindowId> = new Set();
 
     /** Every window that the extension manages */
     readonly windows = new Windows<mutter.MutterWindow>();
@@ -268,12 +259,12 @@ export class Ext {
 
         // Post-init
 
-        if (this.init) {
+        if (this.startup.starting) {
             for (const window of this.gnome_windows.tab_list(Meta.TabList.NORMAL, null)) {
                 this.gnome_windows.add_later(window.handle.meta);
             }
 
-            this.main_loop.later(() => (this.init = false));
+            this.main_loop.later(() => this.startup.finish());
         } else {
             this.gnome_windows.reconnect_each_windows_signals();
         }
@@ -284,10 +275,7 @@ export class Ext {
 
         this.gnome_windows.detach();
 
-        for (const tag of this.timeouts) {
-            GLib.source_remove(tag);
-        }
-        this.timeouts.clear();
+        this.main_loop.stop();
         this.gnome_workspaces.cancel();
 
         this.gnome_grab.cancel();

@@ -80,10 +80,10 @@ export class GnomeExceptions {
             this.picking = true;
             Main.overview.show(ControlsState.WINDOW_PICKER);
 
-            ext.timeouts.delete(source);
+            ext.main_loop.timeouts.delete(source);
             return GLib.SOURCE_REMOVE;
         });
-        ext.timeouts.add(source);
+        ext.main_loop.timeouts.add(source);
     }
 
     /** Asks whether to add an exception for the picked window's app, or for only that window */
@@ -121,7 +121,7 @@ export class GnomeExceptions {
 
         for (const [window, change] of ext.windows.rule_changes(ext.rules, id => gnome_forest.forest.is_tiled(id))) {
             if (change === 'tile') {
-                gnome_forest.auto_tile(window, ext.init);
+                gnome_forest.auto_tile(window, ext.startup.starting);
             } else {
                 gnome_forest.detach_window(window.entity);
             }

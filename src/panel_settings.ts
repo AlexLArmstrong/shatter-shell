@@ -112,11 +112,11 @@ export class Indicator {
 function close_menu_after_300ms(ext: Ext, menu: PopupMenu) {
     const source = GLib.timeout_add(GLib.PRIORITY_LOW, 300, () => {
         menu.close();
-        ext.timeouts.delete(source);
+        ext.main_loop.timeouts.delete(source);
         return GLib.SOURCE_REMOVE;
     });
-    menu.connect('destroy', () => ext.timeouts.delete(source));
-    ext.timeouts.add(source);
+    menu.connect('destroy', () => ext.main_loop.timeouts.delete(source));
+    ext.main_loop.timeouts.add(source);
 }
 
 function floating_window_exceptions(ext: Ext, menu: PopupMenu) {

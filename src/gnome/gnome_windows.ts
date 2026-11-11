@@ -64,6 +64,9 @@ export class GnomeWindows {
     /** What happens to the windows */
     readonly events = new Events<WindowEvents>();
 
+    /** The movements that have been queued for windows */
+    readonly movements = new Map<WindowId, Rect>();
+
     private readonly size_requests: Map<GObject.Object, SignalID> = new Map();
 
     constructor(private readonly ext: Ext) {}
@@ -226,19 +229,19 @@ export class GnomeWindows {
     /** Calls a function once no window is queued to move any more */
     private when_moved(func: () => void) {
         const { ext } = this;
-        if (ext.movements.size === 0) {
+        if (this.movements.size === 0) {
             func();
             return;
         }
 
         const source = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
-            if (ext.movements.size !== 0) return GLib.SOURCE_CONTINUE;
+            if (this.movements.size !== 0) return GLib.SOURCE_CONTINUE;
 
             func();
-            ext.timeouts.delete(source);
+            ext.main_loop.timeouts.delete(source);
             return GLib.SOURCE_REMOVE;
         });
-        ext.timeouts.add(source);
+        ext.main_loop.timeouts.add(source);
     }
 
     /** Runs `react` from the main loop, once it's idle, if the window is still there by then */
@@ -258,20 +261,18 @@ export class GnomeWindows {
 
     /** Queues a movement of the window to `rect`, which is carried out once the main loop is idle */
     move_later(window: Window<mutter.MutterWindow>, rect: Rect) {
-        this.ext.movements.set(window.entity, rect);
+        this.movements.set(window.entity, rect);
         this.ext.main_loop.later(() => this.move(window));
     }
 
     /** Carries out the movement queued for the window, if there still is one */
     move(window: Window<mutter.MutterWindow>) {
-        const { ext } = this;
-
         // A window without its actor any more has gone
         if (!window.handle.actor_exists()) return;
 
-        const movement = ext.movements.get(window.entity);
+        const movement = this.movements.get(window.entity);
         if (!movement) return;
-        ext.movements.delete(window.entity);
+        this.movements.delete(window.entity);
 
         window.handle.settle();
         const { x, y, width, height } = movement;
@@ -353,7 +354,7 @@ export class GnomeWindows {
 
         this.events.emit('destroyed', window, stack);
 
-        this.ext.movements.delete(win);
+        this.movements.delete(win);
         this.ext.windows.delete(win);
     }
 

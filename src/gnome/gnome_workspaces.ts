@@ -147,7 +147,7 @@ export class GnomeWorkspaces {
     private restack() {
         const { ext } = this;
         const source = GLib.idle_add(GLib.PRIORITY_LOW, () => {
-            ext.timeouts.delete(source);
+            ext.main_loop.timeouts.delete(source);
             if (ext.gnome_auto_tiling.gnome_forest) {
                 for (const container of ext.gnome_auto_tiling.gnome_forest.forest.stacks.values()) {
                     container.restack();
@@ -155,6 +155,6 @@ export class GnomeWorkspaces {
             }
             return GLib.SOURCE_REMOVE;
         });
-        ext.timeouts.add(source);
+        ext.main_loop.timeouts.add(source);
     }
 }

@@ -441,7 +441,7 @@ export class MutterWindow implements WindowHandle {
             }
             this.settle();
 
-            this.ext.movements.set(this.entity, rect);
+            this.ext.gnome_windows.movements.set(this.entity, rect);
 
             const window = this.managed();
             if (window) this.ext.gnome_windows.move_later(window, rect);

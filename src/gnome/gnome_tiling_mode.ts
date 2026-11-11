@@ -30,6 +30,9 @@ export class GnomeTilingMode {
 
     queue: exec.ChannelExecutor<() => void> = new exec.ChannelExecutor();
 
+    /** The windows that are snapped to the grid */
+    readonly snapped = new Set<WindowId>();
+
     constructor(private readonly ext: Ext) {
         this.keybindings = {
             'management-orientation': () => this.toggle_orientation(),
@@ -495,7 +498,7 @@ export class GnomeTilingMode {
 
         win.handle.move(grid_change(rect, cell, [0, 0, 0, 0], work_areas()) ?? rect);
 
-        this.ext.snapped.add(win.entity);
+        this.snapped.add(win.entity);
     }
 }
 

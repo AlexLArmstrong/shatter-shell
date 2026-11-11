@@ -51,7 +51,7 @@ export class GnomeAutoTiling {
         if (!this.gnome_forest || win.handle.meta.minimized || !win.is_tilable(ext.rules)) return false;
 
         const id = actor.connect('first-frame', () => {
-            this.gnome_forest?.auto_tile(win, ext.init);
+            this.gnome_forest?.auto_tile(win, ext.startup.starting);
             focus();
             actor.disconnect(id);
         });
