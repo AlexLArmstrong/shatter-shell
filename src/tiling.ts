@@ -3,19 +3,19 @@ import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { NodeStack } from './core/node.js';
 import type { Ext } from './extension.js';
-import type { NodeStack } from './node.js';
 
+import { Fork } from './core/fork.js';
 import * as geom from './core/geom.js';
 import { calculate } from './core/movement.js';
+import * as Node from './core/node.js';
 import { Orientation } from './core/orientation.js';
 import { Window } from './core/window.js';
 import * as exec from './executor.js';
-import { Fork } from './fork.js';
 import * as mutter from './gnome/mutter_window.js';
 import * as Lib from './lib.js';
 import { Log } from './log.js';
-import * as Node from './node.js';
 const { monitorID } = Lib;
 
 export enum Direction {

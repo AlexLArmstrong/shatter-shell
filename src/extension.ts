@@ -5,18 +5,18 @@ import type { Indicator } from './panel_settings.js';
 
 import * as auto_tiler from './auto_tiler.js';
 import * as Config from './config.js';
+import { Fork } from './core/fork.js';
+import * as node from './core/node.js';
 import * as Events from './events.js';
 import * as Executor from './executor.js';
 import * as exec from './executor.js';
 import * as Focus from './focus.js';
-import { Fork } from './fork.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
 import * as mutter from './gnome/mutter_window.js';
 import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
-import * as node from './node.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
 import * as stack from './stack.js';
@@ -40,7 +40,7 @@ import type { Misc } from '@girs/gnome-shell';
 import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
 import type { Rect } from './core/geom.js';
-import type { TabBars } from './node.js';
+import type { TabBars } from './core/node.js';
 
 import { FocusHistory } from './core/focus_history.js';
 import * as geom from './core/geom.js';

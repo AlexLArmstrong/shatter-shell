@@ -11,11 +11,11 @@ import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
 
 import * as geom from '../core/geom.js';
+import * as node from '../core/node.js';
 import { Window } from '../core/window.js';
 import { Windows } from '../core/windows.js';
 import * as Events from '../events.js';
 import { Log } from '../log.js';
-import * as node from '../node.js';
 import * as mutter from './mutter_window.js';
 
 const { WindowEventType } = Events;

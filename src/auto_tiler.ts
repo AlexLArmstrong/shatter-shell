@@ -1,18 +1,18 @@
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
+import type { Fork } from './core/fork.js';
 import type { Window } from './core/window.js';
 import type { Ext } from './extension.js';
 import type { Forest, MoveBy, MoveByCursor } from './forest.js';
-import type { Fork } from './fork.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 
 import * as geom from './core/geom.js';
 import { copy_rect, type Rect } from './core/geom.js';
+import * as node from './core/node.js';
 import { Orientation } from './core/orientation.js';
 import * as WorkspaceEvents from './core/workspace_events.js';
 import * as lib from './lib.js';
-import * as node from './node.js';
 import { Result, Ok, Err } from './result.js';
 import { Stack } from './stack.js';
 import * as tiling from './tiling.js';

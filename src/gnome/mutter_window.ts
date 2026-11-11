@@ -1,8 +1,8 @@
+import type { Fork } from '../core/fork.js';
 import type { Rect } from '../core/geom.js';
 import type { Window } from '../core/window.js';
 import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 import type { Ext } from '../extension.js';
-import type { Fork } from '../fork.js';
 
 import { WindowKind } from '../core/windows.js';
 import * as focus from '../focus.js';
