@@ -7,15 +7,13 @@ import type { Window } from './core/window.js';
 import type { Ext } from './extension.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 
-import * as geom from './core/geom.js';
 import { copy_rect, type Rect } from './core/geom.js';
 import * as node from './core/node.js';
-import { Orientation } from './core/orientation.js';
+import { Direction, drop_action, drop_placement, swaps } from './core/placement.js';
 import * as WorkspaceEvents from './core/workspace_events.js';
 import * as lib from './lib.js';
 import { Result, Ok, Err } from './result.js';
 import { Stack } from './stack.js';
-import * as tiling from './tiling.js';
 
 const { NodeKind } = node;
 
@@ -510,6 +508,7 @@ export class AutoTiler {
         }
     }
 
+    /** Puts a window that was dropped onto `attach_to` where the drop says, beside it or in a stack */
     place_or_stack(
         ext: Ext,
         win: Window<MutterWindow>,
@@ -519,79 +518,55 @@ export class AutoTiler {
         const fork = this.get_parent_fork(attach_to.entity);
         if (!fork) return true;
 
-        const is_sibling = this.windows_are_siblings(win.entity, attach_to.entity);
+        const sibling = this.windows_are_siblings(win.entity, attach_to.entity) !== null;
 
-        const attach_area: Rect =
-            (win.handle.stack === null && attach_to.handle.stack === null && is_sibling)
-            || (win.handle.stack === null && is_sibling)
-                ? fork.area
-                : attach_to.handle.meta.get_frame_rect();
+        // Beside its sibling, a window that isn't stacked takes a side of their fork
+        const area: Rect = win.handle.stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
+        const placement = drop_placement(area, [cursor.x, cursor.y], ext.settings.get_stacking_with_mouse());
+        const stack = this.find_stack(attach_to.entity);
 
-        let placement: MoveBy | null = cursor_placement(ext, attach_area, cursor);
-        const stack = ext.auto_tiler?.find_stack(attach_to.entity);
+        const action = drop_action({
+            placement,
+            target_stacked: stack !== null,
+            target_in_stack: attach_to.handle.stack !== null,
+            same_stack: win.handle.stack !== null && win.handle.stack === attach_to.handle.stack,
+            in_stack: win.handle.stack !== null,
+            sibling,
+            lone_tree: fork.is_toplevel && fork.right === null,
+        });
 
-        const matching_stack = win.handle.stack !== null && win.handle.stack === attach_to.handle.stack;
-        const { Left, Up, Right, Down } = tiling.Direction;
-
-        const swap = (o: Orientation, d: tiling.Direction) => {
-            fork.set_orientation(o);
-            const is_left = fork.left.is_window(win.entity);
-            const swap = (is_left && (d == Right || d == Down)) || (!is_left && (d == Left || d == Up));
-
-            if (swap) {
-                fork.swap_branches();
-            }
-
+        const turn = (placement: MoveByCursor, direction: Direction) => {
+            fork.set_orientation(placement.orientation);
+            if (swaps(fork.left.is_window(win.entity), direction)) fork.swap_branches();
             this.tile(ext, fork, fork.area);
         };
 
-        if (placement) {
-            const direction =
-                placement.orientation === Orientation.HORIZONTAL
-                    ? placement.swap
-                        ? Left
-                        : Right
-                    : placement.swap
-                      ? Up
-                      : Down;
-
-            if (stack) {
-                if (matching_stack) {
-                    ext.tiler.move_from_stack(ext, stack, win, direction, true);
-                    return true;
-                } else if (attach_to.handle.stack !== null) {
-                    const onto_stack = ext.auto_tiler?.find_stack(attach_to.entity);
-                    if (onto_stack) {
-                        if (is_sibling && win.handle.stack === null) {
-                            swap(placement.orientation, direction);
-                            return true;
-                        } else {
-                            ext.tiler.move_alongside_stack(ext, onto_stack, win, direction);
-                        }
-
-                        return true;
-                    }
-                }
-            } else if (is_sibling && win.handle.stack === null) {
-                swap(placement.orientation, direction);
+        switch (action.kind) {
+            case 'move_from_stack':
+                if (stack) ext.tiler.move_from_stack(ext, stack, win, action.direction, true);
                 return true;
-            } else if (fork.is_toplevel && fork.right === null) {
+            case 'move_alongside_stack':
+                if (stack) ext.tiler.move_alongside_stack(ext, stack, win, action.direction);
+                return true;
+            case 'swap':
+                turn(action.placement, action.direction);
+                return true;
+            case 'attach_and_swap':
                 this.detach_window(ext, win.entity);
-                this.attach_to_window(ext, attach_to, win, placement);
-                swap(placement.orientation, direction);
+                this.attach_to_window(ext, attach_to, win, action.placement);
+                turn(action.placement, action.direction);
                 return true;
-            }
-        } else if (matching_stack) {
-            this.tile(ext, fork, fork.area);
-            return true;
-        } else {
-            if (attach_to.handle.stack === null) this.create_stack(ext, attach_to);
-
-            placement = { auto: 0 };
+            case 'retile':
+                this.tile(ext, fork, fork.area);
+                return true;
+            case 'stack':
+                if (attach_to.handle.stack === null) this.create_stack(ext, attach_to);
+                this.detach_window(ext, win.entity);
+                return this.attach_to_window(ext, attach_to, win, { auto: 0 });
+            case 'attach':
+                this.detach_window(ext, win.entity);
+                return this.attach_to_window(ext, attach_to, win, action.placement);
         }
-
-        this.detach_window(ext, win.entity);
-        return this.attach_to_window(ext, attach_to, win, placement);
     }
 
     /** Schedules a fork to be reflowed */
@@ -816,28 +791,4 @@ export class AutoTiler {
 
         return Ok(void 0);
     }
-}
-
-/** Enables deriving the orientation that a window will be attached by the mouse position.
- *
- * A null indicates that the window should be stacked
- */
-export function cursor_placement(ext: Ext, area: Rect, cursor: Mtk.Rectangle): MoveByCursor | null {
-    const { LEFT, RIGHT, TOP, BOTTOM } = geom.Side;
-    const { HORIZONTAL, VERTICAL } = Orientation;
-
-    const { side } = geom.nearest_side([cursor.x, cursor.y], area, ext.settings.get_stacking_with_mouse());
-
-    const res: [Orientation, boolean] | null =
-        side === LEFT
-            ? [HORIZONTAL, true]
-            : side === RIGHT
-              ? [HORIZONTAL, false]
-              : side === TOP
-                ? [VERTICAL, true]
-                : side === BOTTOM
-                  ? [VERTICAL, false]
-                  : null;
-
-    return res ? { orientation: res[0], swap: res[1] } : null;
 }

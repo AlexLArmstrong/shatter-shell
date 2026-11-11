@@ -11,6 +11,7 @@ import * as geom from './core/geom.js';
 import { calculate } from './core/movement.js';
 import * as Node from './core/node.js';
 import { Orientation } from './core/orientation.js';
+import { Direction } from './core/placement.js';
 import { Window } from './core/window.js';
 import * as exec from './executor.js';
 import * as mutter from './gnome/mutter_window.js';
@@ -18,12 +19,7 @@ import * as Lib from './lib.js';
 import { Log } from './log.js';
 const { monitorID } = Lib;
 
-export enum Direction {
-    Left,
-    Up,
-    Right,
-    Down,
-}
+export { Direction };
 
 export class Tiler {
     private keybindings;
