@@ -2,7 +2,6 @@ import type { WindowHandle } from '../core/window_handle.js';
 import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
 
-import * as Ecs from '../ecs.js';
 import * as focus from '../focus.js';
 import * as lib from '../lib.js';
 import * as utils from '../utils.js';
@@ -45,8 +44,18 @@ enum RESTACK_SPEED {
     NORMAL = 200,
 }
 
-export class MutterWindow implements WindowHandle<Entity> {
-    entity: Entity;
+export class MutterWindow implements WindowHandle {
+    entity: WindowId;
+
+    /** The name of the window's app */
+    private readonly name_: string;
+
+    /** The signals connected on the window */
+    signals: Array<SignalID> = [];
+
+    /** The signals connected on the window while it's tilable, which are also in {@link signals} */
+    tilable_signals: Array<SignalID> = [];
+
     meta: Meta.Window;
     ext: Ext;
     grab: boolean = false;
@@ -91,8 +100,9 @@ export class MutterWindow implements WindowHandle<Entity> {
     /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
     private show_watcher: [Meta.WindowActor, SignalID] | null = null;
 
-    constructor(entity: Entity, window: Meta.Window, window_app: Shell.App, ext: Ext) {
+    constructor(entity: WindowId, window: Meta.Window, window_app: Shell.App, ext: Ext) {
         this.window_app = window_app;
+        this.name_ = window_app.get_name().replace(/&/g, '&amp;');
 
         this.entity = entity;
         this.meta = window;
@@ -159,7 +169,7 @@ export class MutterWindow implements WindowHandle<Entity> {
         const tiler = this.ext.auto_tiler;
         const leaf = tiler?.find_stack(this.entity)?.[1].inner;
         if (!tiler || !leaf || !tiler.forest.view_of(leaf)) return false;
-        return !Ecs.entity_eq(leaf.active, this.entity);
+        return leaf.active !== this.entity;
     }
 
     /**
@@ -271,19 +281,17 @@ export class MutterWindow implements WindowHandle<Entity> {
     }
 
     bind_window_events() {
-        this.ext.window_signals
-            .get_or(this.entity, () => [])
-            .push(
-                this.meta.connect('size-changed', () => this.window_changed()),
-                this.meta.connect('position-changed', () => this.window_changed()),
-                this.meta.connect('workspace-changed', () => this.workspace_changed()),
-                this.meta.connect('raised', () => this.window_raised()),
+        this.signals.push(
+            this.meta.connect('size-changed', () => this.window_changed()),
+            this.meta.connect('position-changed', () => this.window_changed()),
+            this.meta.connect('workspace-changed', () => this.workspace_changed()),
+            this.meta.connect('raised', () => this.window_raised()),
 
-                this.meta.connect('notify::resizeable', () => this.reconsider_tiling()),
-                this.meta.connect('notify::skip-taskbar', () => this.reconsider_tiling()),
-                this.meta.connect('notify::window-type', () => this.reconsider_tiling()),
-                this.meta.connect('notify::wm-class', () => this.reconsider_tiling()),
-            );
+            this.meta.connect('notify::resizeable', () => this.reconsider_tiling()),
+            this.meta.connect('notify::skip-taskbar', () => this.reconsider_tiling()),
+            this.meta.connect('notify::window-type', () => this.reconsider_tiling()),
+            this.meta.connect('notify::wm-class', () => this.reconsider_tiling()),
+        );
     }
 
     private bind_hint_events() {
@@ -450,7 +458,7 @@ export class MutterWindow implements WindowHandle<Entity> {
             }
             this.settle();
 
-            this.ext.movements.insert(this.entity, rect);
+            this.ext.movements.set(this.entity, rect);
 
             this.ext.register({ tag: 'window_move', window: this });
             if (on_complete) this.ext.register_fn(on_complete);
@@ -464,7 +472,7 @@ export class MutterWindow implements WindowHandle<Entity> {
     }
 
     name(): string {
-        return this.ext.names.get_or(this.entity, () => 'unknown');
+        return this.name_;
     }
 
     private on_style_changed() {

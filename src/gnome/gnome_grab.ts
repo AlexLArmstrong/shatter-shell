@@ -8,14 +8,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { Grab, Target } from '../core/grab.js';
 import type { EdgeSide, Movement } from '../core/movement.js';
 import type { Signals } from '../core/signals.js';
-import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
 import type { MutterWindow } from './mutter_window.js';
 
 import * as geom from '../core/geom.js';
 import { GrabKind } from '../core/grab.js';
 import { movement_is_valid } from '../core/movement.js';
-import * as Ecs from '../ecs.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import * as stack from '../stack.js';
@@ -33,7 +31,7 @@ export class GnomeGrab {
 
     constructor(
         private readonly ext: Ext,
-        private readonly grab: Grab<Entity>,
+        private readonly grab: Grab,
     ) {}
 
     /** Connects to the signals of grabs, in the display and in the overview */
@@ -124,7 +122,7 @@ export class GnomeGrab {
         ext.overlay.visible = false;
 
         const at = ext.auto_tiler;
-        if (!at || !this.grab.holds(win.entity)) {
+        if (!at || this.grab.window !== win.entity) {
             this.preview_timer = null;
             return GLib.SOURCE_REMOVE;
         }
@@ -146,8 +144,8 @@ export class GnomeGrab {
         if (attach_to === null) {
             const left = fork.left.lone_window();
             const right = fork.right?.lone_window() ?? null;
-            if (left && right) {
-                attach_to = ext.windows.get(Ecs.entity_eq(left, win.entity) ? right : left);
+            if (left !== null && right !== null) {
+                attach_to = ext.windows.get(left === win.entity ? right : left) ?? null;
             }
         }
 

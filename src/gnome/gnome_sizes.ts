@@ -98,7 +98,7 @@ export class GnomeSizes {
     /** Snaps the windows that are snapped to the grid to it again */
     private snap_again() {
         const { ext } = this;
-        for (const entity of ext.snapped.find(val => val)) {
+        for (const entity of ext.snapped) {
             const window = ext.windows.get(entity);
             if (window) ext.tiler.snap(ext, window);
         }

@@ -4,7 +4,6 @@ import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { Entity } from './ecs.js';
 import type { Ext } from './extension.js';
 import type { NodeStack } from './node.js';
 
@@ -30,12 +29,12 @@ export enum Direction {
 export class Tiler {
     private keybindings;
 
-    window: Entity | null = null;
+    window: WindowId | null = null;
 
     moving: boolean = false;
     resizing_window: boolean = false;
 
-    private swap_window: Entity | null = null;
+    private swap_window: WindowId | null = null;
 
     queue: exec.ChannelExecutor<() => void> = new exec.ChannelExecutor();
 
@@ -190,7 +189,7 @@ export class Tiler {
 
     move(
         ext: Ext,
-        window: Entity | null,
+        window: WindowId | null,
         x: number,
         y: number,
         w: number,
@@ -198,7 +197,7 @@ export class Tiler {
         direction: Direction,
         focus: () => window.MutterWindow | MonitorID | null,
     ) {
-        if (!window) return;
+        if (window === null) return;
         const win = ext.windows.get(window);
         if (!win) return;
 
@@ -414,7 +413,7 @@ export class Tiler {
         mov2: Mtk.Rectangle,
         callback: (m: Mtk.Rectangle, a: Mtk.Rectangle, mov: Mtk.Rectangle) => boolean,
     ) {
-        if (ext.auto_tiler && this.window) {
+        if (ext.auto_tiler && this.window !== null) {
             const entity = ext.auto_tiler.attached.get(this.window);
             if (entity) {
                 const fork = ext.auto_tiler.forest.forks.get(entity);
@@ -469,7 +468,7 @@ export class Tiler {
     }
 
     rect_by_active_area(ext: Ext, callback: (monitor: Mtk.Rectangle, area: Mtk.Rectangle) => void) {
-        if (this.window) {
+        if (this.window !== null) {
             const window = ext.windows.get(this.window);
             if (window) {
                 const monitor = ext.monitor_work_area(ext.placement(window)[0]);
@@ -599,7 +598,7 @@ export class Tiler {
         }
     }
 
-    move_left(ext: Ext, window?: Entity) {
+    move_left(ext: Ext, window?: WindowId) {
         this.move(
             ext,
             window ?? this.window,
@@ -612,7 +611,7 @@ export class Tiler {
         );
     }
 
-    move_down(ext: Ext, window?: Entity) {
+    move_down(ext: Ext, window?: WindowId) {
         this.move(
             ext,
             window ?? this.window,
@@ -625,7 +624,7 @@ export class Tiler {
         );
     }
 
-    move_up(ext: Ext, window?: Entity) {
+    move_up(ext: Ext, window?: WindowId) {
         this.move(
             ext,
             window ?? this.window,
@@ -638,7 +637,7 @@ export class Tiler {
         );
     }
 
-    move_right(ext: Ext, window?: Entity) {
+    move_right(ext: Ext, window?: WindowId) {
         this.move(
             ext,
             window ?? this.window,
@@ -652,7 +651,7 @@ export class Tiler {
     }
 
     resize(ext: Ext, direction: Direction) {
-        if (!this.window) return;
+        if (this.window === null) return;
         this.resizing_window = true;
 
         if (ext.auto_tiler && !ext.windows.get(this.window)?.floating) {
@@ -692,47 +691,43 @@ export class Tiler {
     }
 
     swap_left(ext: Ext) {
-        if (this.swap_window) {
-            ext.windows.with(this.swap_window, window => {
-                this.swap(ext, ext.focus_selector.left(ext, window));
-            });
+        if (this.swap_window !== null) {
+            const window = ext.windows.get(this.swap_window);
+            if (window) this.swap(ext, ext.focus_selector.left(ext, window));
         } else {
             this.swap(ext, ext.focus_selector.left(ext, null));
         }
     }
 
     swap_down(ext: Ext) {
-        if (this.swap_window) {
-            ext.windows.with(this.swap_window, window => {
-                this.swap(ext, ext.focus_selector.down(ext, window));
-            });
+        if (this.swap_window !== null) {
+            const window = ext.windows.get(this.swap_window);
+            if (window) this.swap(ext, ext.focus_selector.down(ext, window));
         } else {
             this.swap(ext, ext.focus_selector.down(ext, null));
         }
     }
 
     swap_up(ext: Ext) {
-        if (this.swap_window) {
-            ext.windows.with(this.swap_window, window => {
-                this.swap(ext, ext.focus_selector.up(ext, window));
-            });
+        if (this.swap_window !== null) {
+            const window = ext.windows.get(this.swap_window);
+            if (window) this.swap(ext, ext.focus_selector.up(ext, window));
         } else {
             this.swap(ext, ext.focus_selector.up(ext, null));
         }
     }
 
     swap_right(ext: Ext) {
-        if (this.swap_window) {
-            ext.windows.with(this.swap_window, window => {
-                this.swap(ext, ext.focus_selector.right(ext, window));
-            });
+        if (this.swap_window !== null) {
+            const window = ext.windows.get(this.swap_window);
+            if (window) this.swap(ext, ext.focus_selector.right(ext, window));
         } else {
             this.swap(ext, ext.focus_selector.right(ext, null));
         }
     }
 
     enter(ext: Ext) {
-        if (!this.window) {
+        if (this.window === null) {
             const win = ext.get_focused_window();
             if (!win) return;
 
@@ -758,12 +753,12 @@ export class Tiler {
     }
 
     accept(ext: Ext) {
-        if (this.window) {
+        if (this.window !== null) {
             const meta = ext.windows.get(this.window);
             if (meta) {
                 let tree_swapped = false;
 
-                if (this.swap_window) {
+                if (this.swap_window !== null) {
                     const meta_swap = ext.windows.get(this.swap_window);
                     if (meta_swap) {
                         if (ext.auto_tiler) {
@@ -805,7 +800,7 @@ export class Tiler {
     exit(ext: Ext) {
         this.queue.clear();
 
-        if (this.window) {
+        if (this.window !== null) {
             this.window = null;
 
             // Disable overlay
@@ -825,7 +820,7 @@ export class Tiler {
 
         win.move(rect);
 
-        ext.snapped.insert(win.entity, true);
+        ext.snapped.add(win.entity);
     }
 }
 

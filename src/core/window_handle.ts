@@ -5,12 +5,11 @@ import type { Rect } from './geom.js';
  * of it, without depending on GNOME. The extension implements it with `MutterWindow`, and tests with
  * fakes.
  *
- * Monitors and workspaces are plain indices here, so that tests can use numbers. The id's type is a
- * parameter, so that tests can use numbers too.
+ * Monitors and workspaces are plain indices here, so that tests can use numbers.
  */
-export interface WindowHandle<Id = number> {
-    /** The window's id */
-    readonly entity: Id;
+export interface WindowHandle {
+    /** The window's id, which is never reused */
+    readonly entity: number;
 
     /** The window's frame */
     rect(): Rect;

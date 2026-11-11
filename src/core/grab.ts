@@ -67,23 +67,13 @@ export interface Target {
     in_stack: boolean;
 }
 
-export class Grab<Id = number> {
+export class Grab {
     /** The window being grabbed, and its frame when the grab started */
-    private session: { window: Id; rect: Rect } | null = null;
-
-    /**
-     * @param same Whether two ids are the same window
-     */
-    constructor(private readonly same: (a: Id, b: Id) => boolean = (a, b) => a === b) {}
+    private session: { window: number; rect: Rect } | null = null;
 
     /** The window being grabbed, if one is */
-    get window(): Id | null {
+    get window(): number | null {
         return this.session?.window ?? null;
-    }
-
-    /** Whether `window` is the one being grabbed */
-    holds(window: Id): boolean {
-        return this.session !== null && this.same(this.session.window, window);
     }
 
     /**
@@ -91,7 +81,7 @@ export class Grab<Id = number> {
      *
      * @returns Whether to preview where the window would go, which only a move with the mouse does
      */
-    start(window: WindowHandle<Id>, kind: GrabKind, in_overview: boolean): boolean {
+    start(window: WindowHandle, kind: GrabKind, in_overview: boolean): boolean {
         const { x, y, width, height } = window.rect();
         this.session = { window: window.entity, rect: { x, y, width, height } };
 
@@ -104,7 +94,7 @@ export class Grab<Id = number> {
     }
 
     /** What dropping the grabbed tilable `window` as `drop` describes means for it */
-    end(window: WindowHandle<Id>, drop: Drop): GrabOutcome {
+    end(window: WindowHandle, drop: Drop): GrabOutcome {
         if (drop.minimized) return { kind: 'minimized' };
         if (drop.maximized) return { kind: 'none' };
 
@@ -113,7 +103,7 @@ export class Grab<Id = number> {
         }
 
         const session = this.session;
-        if (session === null || !this.same(session.window, window.entity)) return { kind: 'not_grabbed' };
+        if (session === null || session.window !== window.entity) return { kind: 'not_grabbed' };
 
         if (!drop.tiling) return drop.snap_to_grid ? { kind: 'snap' } : { kind: 'none' };
 

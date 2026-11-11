@@ -54,7 +54,7 @@ interface Request {
  */
 export class Forest extends Ecs.World {
     /** Stores window positions that have been requested. */
-    requested: Map<Entity, Request> = new Map();
+    requested: Map<WindowId, Request> = new Map();
 
     /** Stores stacks which must have their containers redrawn */
     stack_updates: Array<[Node.NodeStack, Entity]> = [];
@@ -81,7 +81,7 @@ export class Forest extends Ecs.World {
      * The fork that holds the leaf of this window, if it's tiled. It's looked up in the tree rather than
      * stored, so that it can never disagree with it.
      */
-    fork_of(window: Entity): Entity | null {
+    fork_of(window: WindowId): Entity | null {
         for (const [entity, fork] of this.forks.iter()) {
             if (fork.left.has(window) || fork.right?.has(window)) return entity;
         }
@@ -90,7 +90,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Every tiled window, with the fork that holds its leaf */
-    *tiled(): Generator<[Entity, Entity], void> {
+    *tiled(): Generator<[WindowId, Entity], void> {
         for (const [entity, fork] of this.forks.iter()) {
             for (const branch of [fork.left, fork.right]) {
                 if (branch?.is_leaf()) {
@@ -109,10 +109,10 @@ export class Forest extends Ecs.World {
      * The callback to execute when a window starts being tiled. It isn't called when a tiled window
      * only moves to another place in the tree.
      */
-    on_attach: (window: Entity) => void = () => {};
+    on_attach: (window: WindowId) => void = () => {};
 
     /** Likewise for detachments */
-    on_detach: (child: Entity) => void = () => {};
+    on_detach: (child: WindowId) => void = () => {};
 
     measure(ext: Ext, fork: Fork.Fork, area: Mtk.Rectangle) {
         fork.measure(this, ext, area, this.on_record());
@@ -134,8 +134,8 @@ export class Forest extends Ecs.World {
                 if (!window.actor_exists()) return;
             };
 
-            if (ext.tiler.window) {
-                if (Ecs.entity_eq(ext.tiler.window, entity)) {
+            if (ext.tiler.window !== null) {
+                if (ext.tiler.window === entity) {
                     on_complete = () => {
                         ext.set_overlay(window.rect());
 
@@ -154,7 +154,7 @@ export class Forest extends Ecs.World {
         }
     }
 
-    attach_fork(ext: Ext, fork: Fork.Fork, window: Entity, is_left: boolean) {
+    attach_fork(ext: Ext, fork: Fork.Fork, window: WindowId, is_left: boolean) {
         const node = Node.Node.window(window);
 
         if (is_left) {
@@ -182,7 +182,7 @@ export class Forest extends Ecs.World {
         ext: Ext,
         stack: Node.NodeStack,
         fork: Fork.Fork,
-        new_entity: Entity,
+        new_entity: WindowId,
         stack_from_left: boolean,
     ): [Entity, Fork.Fork] | null {
         const container = this.view_of(stack);
@@ -210,8 +210,8 @@ export class Forest extends Ecs.World {
     /** Attaches a `new` window to the fork which `onto` is attached to. */
     attach_window(
         ext: Ext,
-        onto_entity: Entity,
-        new_entity: Entity,
+        onto_entity: WindowId,
+        new_entity: WindowId,
         place_by: MoveBy,
         stack_from_left: boolean,
     ): [Entity, Fork.Fork] | null {
@@ -322,12 +322,12 @@ export class Forest extends Ecs.World {
     }
 
     /** Assigns the callback to trigger when a window starts being tiled */
-    connect_on_attach(callback: (window: Entity) => void): this {
+    connect_on_attach(callback: (window: WindowId) => void): this {
         this.on_attach = callback;
         return this;
     }
 
-    connect_on_detach(callback: (child: Entity) => void): this {
+    connect_on_detach(callback: (child: WindowId) => void): this {
         this.on_detach = callback;
         return this;
     }
@@ -364,7 +364,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Create a new top level fork */
-    create_toplevel(window: Entity, area: Mtk.Rectangle, id: MonitorWorkspaceID): [Entity, Fork.Fork] {
+    create_toplevel(window: WindowId, area: Mtk.Rectangle, id: MonitorWorkspaceID): [Entity, Fork.Fork] {
         const manager = global.workspace_manager;
         const workspace = manager.get_workspace_by_index(id[1]) ?? manager.get_active_workspace();
         const [entity, fork] = this.create_fork(Node.Node.window(window), null, area, new Fork.Root(id[0], workspace));
@@ -382,7 +382,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Detaches an entity from the a fork, re-arranging the fork's tree as necessary */
-    detach(ext: Ext, fork_entity: Entity, window: Entity): [Entity, Fork.Fork] | null {
+    detach(ext: Ext, fork_entity: Entity, window: WindowId): [Entity, Fork.Fork] | null {
         const fork = this.forks.get(fork_entity);
         if (!fork) return null;
 
@@ -551,7 +551,7 @@ export class Forest extends Ecs.World {
         let largest_window = null;
         let largest_size = 0;
 
-        const window_compare = (entity: Entity) => {
+        const window_compare = (entity: WindowId) => {
             const window = ext.windows.get(entity);
             if (window && window.is_tilable()) {
                 const rect = window.rect();
@@ -575,7 +575,7 @@ export class Forest extends Ecs.World {
         ext: Ext,
         fork_e: Entity,
         fork_c: Fork.Fork,
-        win_e: Entity,
+        win_e: WindowId,
         movement: movement.Movement,
         crect: Mtk.Rectangle,
     ) {
@@ -588,12 +588,12 @@ export class Forest extends Ecs.World {
     }
 
     /** Higher order function which forwards record events to our record method. */
-    on_record(): (entity: Entity, parent: Entity, rect: Mtk.Rectangle) => void {
+    on_record(): (entity: WindowId, parent: Entity, rect: Mtk.Rectangle) => void {
         return (e, p, a) => this.record(e, p, a);
     }
 
     /** Records window movements which have been queued. */
-    private record(entity: Entity, parent: Entity, rect: Mtk.Rectangle) {
+    private record(entity: WindowId, parent: Entity, rect: Mtk.Rectangle) {
         this.requested.set(entity, {
             parent: parent,
             rect: rect,
@@ -785,7 +785,7 @@ export class Forest extends Ecs.World {
                 return fork.detached ? 'Missing Fork' : this.display_fork(ext, fork.entity, fork, scope + 1);
             case Node.NodeKind.STACK:
                 const lone = branch.lone_window();
-                if (lone) {
+                if (lone !== null) {
                     const window = ext.windows.get(lone);
                     const area = window ? geom.fmt(window.rect()) : 'unknown area';
                     const parent = ext.auto_tiler?.attached.get(lone);

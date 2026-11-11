@@ -118,7 +118,7 @@ export class GnomeExceptions {
         const at = ext.auto_tiler;
         if (!at) return;
 
-        for (const [entity, window] of ext.windows.iter()) {
+        for (const [entity, window] of ext.windows.entries()) {
             const attachment = at.attached.get(entity);
             if (window.is_tilable()) {
                 if (!attachment) {
