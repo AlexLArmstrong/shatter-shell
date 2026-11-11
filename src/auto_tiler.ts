@@ -2,7 +2,6 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
-import type { Entity } from './ecs.js';
 import type { Ext } from './extension.js';
 import type { Forest, MoveBy, MoveByCursor } from './forest.js';
 import type { Fork } from './fork.js';
@@ -10,7 +9,6 @@ import type { MutterWindow } from './gnome/mutter_window.js';
 
 import * as geom from './core/geom.js';
 import * as WorkspaceEvents from './core/workspace_events.js';
-import * as ecs from './ecs.js';
 import * as lib from './lib.js';
 import * as node from './node.js';
 import { Result, Ok, Err } from './result.js';
@@ -31,7 +29,7 @@ export class Attachments {
     constructor(private readonly forest: Forest) {}
 
     /** The fork that holds the window's leaf, if it's tiled */
-    get(window: WindowId): Entity | null {
+    get(window: WindowId): Fork | null {
         return this.forest.fork_of(window);
     }
 
@@ -41,7 +39,7 @@ export class Attachments {
     }
 
     /** Every tiled window, with the fork that holds its leaf */
-    iter(): Generator<[WindowId, Entity], void> {
+    iter(): Generator<[WindowId, Fork], void> {
         return this.forest.tiled();
     }
 }
@@ -69,8 +67,8 @@ export class AutoTiler {
 
         if (!a_ent || !b_ent || !a_win || !b_win) return;
 
-        const a_fork = this.forest.forks.get(a_ent),
-            b_fork = this.forest.forks.get(b_ent);
+        const a_fork = a_ent,
+            b_fork = b_ent;
 
         if (!a_fork || !b_fork) return;
 
@@ -143,7 +141,7 @@ export class AutoTiler {
             rect.height -= ext.sizes.gap_outer * 2;
         }
 
-        const [, fork] = this.forest.create_toplevel(win.entity, rect.copy(), workspace_id);
+        const fork = this.forest.create_toplevel(win.entity, rect.copy(), workspace_id);
         this.forest.on_attach(win.entity);
         fork.smart_gapped = smart_gaps;
         win.smart_gapped = smart_gaps;
@@ -162,7 +160,7 @@ export class AutoTiler {
         const attached = this.forest.attach_window(ext, attachee.entity, attacher.entity, move_by, stack_from_left);
 
         if (attached) {
-            const [, fork] = attached;
+            const fork = attached;
             if (fork.is_toplevel && fork.smart_gapped && fork.right) {
                 fork.smart_gapped = false;
                 const rect = ext.monitor_work_area(fork.monitor);
@@ -223,7 +221,7 @@ export class AutoTiler {
 
     /** Destroy all widgets owned by this object. Call before dropping. */
     destroy(ext: Ext) {
-        for (const [fent] of this.forest.toplevels()) {
+        for (const fent of this.forest.toplevels()) {
             for (const node of this.forest.iter(fent)) {
                 if (node.is_leaf()) {
                     for (const window of node.inner.entities) {
@@ -267,7 +265,7 @@ export class AutoTiler {
                     if (this.forest.find_toplevel([fork.monitor, lib.workspaceID(event.to.index())]) === null) {
                         fork.root.workspace = event.to;
                     } else {
-                        for (const branch of Array.from(this.forest.iter(fork.entity))) {
+                        for (const branch of Array.from(this.forest.iter(fork))) {
                             if (!branch.is_leaf()) continue;
                             for (const entity of Array.from(branch.inner.entities)) {
                                 const window = ext.windows.get(entity);
@@ -298,9 +296,9 @@ export class AutoTiler {
         }
 
         const trees: Array<TreeState> = [];
-        for (const [, fork] of this.forest.toplevels()) {
+        for (const fork of this.forest.toplevels()) {
             const windows: Array<WindowState> = [];
-            for (const branch of this.forest.iter(fork.entity)) {
+            for (const branch of this.forest.iter(fork)) {
                 if (!branch.is_leaf()) continue;
 
                 for (const entity of branch.inner.entities) {
@@ -338,7 +336,7 @@ export class AutoTiler {
             const reflow_fork = this.forest.detach(ext, prev_fork, win);
 
             if (reflow_fork) {
-                const fork = reflow_fork[1];
+                const fork = reflow_fork;
                 if (fork.is_toplevel && ext.settings.get_smart_gaps() && fork.right === null) {
                     const rect = ext.monitor_work_area(fork.monitor);
                     fork.set_area(rect);
@@ -372,7 +370,7 @@ export class AutoTiler {
 
         if (fork_entity) {
             const cursor = lib.cursor_rect();
-            const fork = this.forest.forks.get(fork_entity);
+            const fork = fork_entity;
 
             if (fork) {
                 const left = fork.left.lone_window();
@@ -405,7 +403,7 @@ export class AutoTiler {
     find_stack(entity: WindowId): [Fork, node.Node<node.NodeStack>, boolean] | null {
         const att = this.attached.get(entity);
         if (att) {
-            const fork = this.forest.forks.get(att);
+            const fork = att;
             if (fork) {
                 if (fork.left.is_in_stack(entity)) {
                     return [fork, fork.left, true];
@@ -423,7 +421,7 @@ export class AutoTiler {
         const entity = this.attached.get(window);
         if (entity === null) return null;
 
-        const fork = this.forest.forks.get(entity);
+        const fork = entity;
 
         return fork;
     }
@@ -588,7 +586,7 @@ export class AutoTiler {
         if (!fork_entity) return;
 
         ext.register_fn(() => {
-            const fork = this.forest.forks.get(fork_entity);
+            const fork = fork_entity;
             if (fork) this.tile(ext, fork, fork.area);
         });
     }
@@ -638,7 +636,7 @@ export class AutoTiler {
         const fork_entity = this.attached.get(focused.entity);
 
         if (fork_entity) {
-            const fork = this.forest.forks.get(fork_entity);
+            const fork = fork_entity;
             if (fork) {
                 this.unstack(ext, fork, focused, true);
             }
@@ -690,7 +688,7 @@ export class AutoTiler {
         const entity = this.attached.get(window.entity);
         if (!entity) return;
 
-        const fork = this.forest.forks.get(entity);
+        const fork = entity;
         if (!fork) return;
 
         const leaf = fork.left.is_window(window.entity)
@@ -714,11 +712,11 @@ export class AutoTiler {
         if (stack.rect) container.update_positions(stack.rect);
     }
 
-    windows_are_siblings(a: WindowId, b: WindowId): Entity | null {
+    windows_are_siblings(a: WindowId, b: WindowId): Fork | null {
         const a_parent = this.attached.get(a);
         const b_parent = this.attached.get(b);
 
-        if (a_parent !== null && null !== b_parent && ecs.entity_eq(a_parent, b_parent)) {
+        if (a_parent !== null && a_parent === b_parent) {
             return a_parent;
         }
 
@@ -773,7 +771,7 @@ export class AutoTiler {
             return Err(`window is not attached to the tree`);
         }
 
-        const fork = this.forest.forks.get(fork_entity);
+        const fork = fork_entity;
         if (!fork) {
             return Err("window's fork attachment does not exist");
         }
@@ -791,9 +789,7 @@ export class AutoTiler {
                 child_fork.rebalance_orientation();
                 this.forest.measure(ext, child_fork, child_fork.area);
             } else {
-                Log.error(
-                    `toggle_orientation: Fork(${child_fork.entity}) does not exist to have its orientation toggled`,
-                );
+                Log.error(`toggle_orientation: Fork(${child_fork.id}) does not exist to have its orientation toggled`);
             }
         }
 

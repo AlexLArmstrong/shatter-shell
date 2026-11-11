@@ -78,7 +78,7 @@ export class GnomeSizes {
             return;
         }
 
-        for (const [, fork] of ext.auto_tiler.forest.toplevels()) {
+        for (const fork of ext.auto_tiler.forest.toplevels()) {
             ext.auto_tiler.tile(ext, fork, fork.area);
         }
     }

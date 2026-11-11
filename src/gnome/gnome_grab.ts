@@ -244,15 +244,11 @@ export class GnomeGrab {
         const at = ext.auto_tiler;
         if (!at) return;
 
-        const fork_entity = at.attached.get(win.entity);
-        if (!fork_entity) {
+        const fork = at.attached.get(win.entity);
+        if (!fork) {
             Log.error(`no fork entity found`);
             return;
         }
-
-        const forest = at.forest;
-        const fork = forest.forks.get(fork_entity);
-        if (!fork) return;
 
         const crect = win.rect();
         if (win.stack !== null) {
@@ -261,17 +257,17 @@ export class GnomeGrab {
             crect.y -= tab_dimension;
         }
 
-        const top_level = forest.find_toplevel(ext.workspace_id());
-        if (top_level) geom.clamp(crect, forest.forks.get(top_level)!.area);
+        const top_level = at.forest.find_toplevel(ext.workspace_id());
+        if (top_level) geom.clamp(crect, top_level.area);
 
         const neighbour_rect = (side: EdgeSide) => ext.focus_selector.toward(ext, side, win)?.rect() ?? null;
         const valid = movement_is_valid(movement, win.rect(), neighbour_rect);
 
         if (valid) {
-            forest.resize(ext, fork_entity, fork, win.entity, movement, crect);
-            forest.arrange(ext);
+            at.forest.resize(ext, fork, win.entity, movement, crect);
+            at.forest.arrange(ext);
         } else {
-            forest.tile(ext, fork, fork.area);
+            at.forest.tile(ext, fork, fork.area);
         }
     }
 }

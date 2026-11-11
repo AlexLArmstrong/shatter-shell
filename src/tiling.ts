@@ -179,12 +179,12 @@ export class Tiler {
         const new_fork = forest.create_fork(left, right, fork.area, fork.root);
 
         if (is_left) {
-            fork.left = Node.Node.fork(new_fork[1]);
+            fork.left = Node.Node.fork(new_fork);
         } else {
-            fork.right = Node.Node.fork(new_fork[1]);
+            fork.right = Node.Node.fork(new_fork);
         }
 
-        return new_fork[1];
+        return new_fork;
     }
 
     move(
@@ -416,7 +416,7 @@ export class Tiler {
         if (ext.auto_tiler && this.window !== null) {
             const entity = ext.auto_tiler.attached.get(this.window);
             if (entity) {
-                const fork = ext.auto_tiler.forest.forks.get(entity);
+                const fork = entity;
                 const window = ext.windows.get(this.window);
 
                 if (!fork || !window) return;
@@ -427,7 +427,7 @@ export class Tiler {
 
                 if (!toplevel) return;
 
-                const topfork = ext.auto_tiler.forest.forks.get(toplevel);
+                const topfork = toplevel;
 
                 if (!topfork) return;
 
@@ -446,7 +446,7 @@ export class Tiler {
                 ) => {
                     if (func(toparea, crect, mov) || crect.equal(last)) return;
 
-                    ext.auto_tiler!.forest.resize(ext, entity, fork, this.window!, calculate(last, crect), crect);
+                    ext.auto_tiler!.forest.resize(ext, fork, this.window!, calculate(last, crect), crect);
                     last = crect.copy();
                 };
 
@@ -553,7 +553,7 @@ export class Tiler {
                 } else {
                     const parent = at.windows_are_siblings(focused.entity, move_to.entity);
                     if (parent) {
-                        const fork = at.forest.forks.get(parent);
+                        const fork = parent;
                         if (fork) {
                             if (!fork.right) {
                                 Log.error('move_auto: detected as sibling, but fork lacks right branch');

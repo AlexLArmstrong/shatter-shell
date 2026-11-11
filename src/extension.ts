@@ -586,7 +586,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.auto_tiler) {
             const entity = this.auto_tiler.attached.get(win);
             if (entity) {
-                const fork = this.auto_tiler.forest.forks.get(entity);
+                const fork = entity;
                 if (fork?.right && fork.right.is_window(win)) {
                     const entity = fork.right.inner.entities[0]!;
 
@@ -686,7 +686,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 + `  stack: ${win.stack},\n`;
 
             if (this.auto_tiler) {
-                msg += `  fork: (${this.auto_tiler.attached.get(win.entity)}),\n`;
+                msg += `  fork: (${this.auto_tiler.attached.get(win.entity)?.id}),\n`;
             }
 
             Log.debug(msg + '}');
@@ -775,7 +775,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 if (this.auto_tiler) {
                     const fork_ent = this.auto_tiler.attached.get(win.entity);
                     if (fork_ent) {
-                        const fork = this.auto_tiler.forest.forks.get(fork_ent);
+                        const fork = fork_ent;
                         if (fork) this.auto_tiler.tile(this, fork, fork.area);
                     }
                 }
@@ -798,7 +798,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 const attached = this.auto_tiler.attached.get(win.entity);
                 if (!attached) return;
 
-                const fork = this.auto_tiler.forest.forks.get(attached);
+                const fork = attached;
                 if (!fork) return;
 
                 let attachment: boolean | number;
@@ -817,8 +817,9 @@ export class Ext extends Ecs.System<ExtEvent> {
 
                     const tiler = this.auto_tiler;
 
-                    const fork = tiler.forest.forks.get(entity);
-                    if (fork) {
+                    // The fork may have left the tree while the window was minimized
+                    const fork = entity;
+                    if (!fork.detached) {
                         if (typeof attachment === 'boolean') {
                             tiler.forest.attach_fork(this, fork, win.entity, attachment);
                             tiler.tile(this, fork, fork.area);
@@ -1360,7 +1361,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             );
         };
 
-        function mark_for_reassignment(ext: Ext, fork: Ecs.Entity) {
+        function mark_for_reassignment(ext: Ext, fork: Fork) {
             for (const leaf of forest.iter(fork)) {
                 if (!leaf.is_leaf()) continue;
 
@@ -1431,7 +1432,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
                 for (const migration of migrations) {
                     if (migration.moved) migration.tree.workspace = 0;
-                    mark_for_reassignment(this, migration.tree.entity);
+                    mark_for_reassignment(this, migration.tree);
                 }
 
                 apply_migrations(migrations, unchanged_monitors(changes));
@@ -1516,8 +1517,7 @@ export class Ext extends Ecs.System<ExtEvent> {
      * renumbers workspaces or monitors.
      */
     placement(win: Window.MutterWindow): MonitorWorkspaceID {
-        const entity = this.auto_tiler?.attached.get(win.entity);
-        const fork = entity ? this.auto_tiler?.forest.forks.get(entity) : null;
+        const fork = this.auto_tiler?.attached.get(win.entity) ?? null;
         return fork ? [fork.monitor, fork.workspace] : this.workspace_id(win);
     }
 

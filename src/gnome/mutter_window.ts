@@ -1,6 +1,6 @@
 import type { WindowHandle } from '../core/window_handle.js';
-import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
+import type { Fork } from '../fork.js';
 
 import * as focus from '../focus.js';
 import * as lib from '../lib.js';
@@ -61,7 +61,7 @@ export class MutterWindow implements WindowHandle {
     grab: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
-    was_attached_to?: [Entity, boolean | number];
+    was_attached_to?: [Fork, boolean | number];
     destroying: boolean = false;
 
     // Awaiting reassignment after a display update
