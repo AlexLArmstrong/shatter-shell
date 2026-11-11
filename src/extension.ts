@@ -1,6 +1,7 @@
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import type { ExtEvent } from './events.js';
+import type { TreeEnv } from './forest.js';
 import type { Indicator } from './panel_settings.js';
 
 import * as auto_tiler from './auto_tiler.js';
@@ -12,9 +13,11 @@ import * as Executor from './executor.js';
 import * as exec from './executor.js';
 import * as Focus from './focus.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
+import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
 import * as mutter from './gnome/mutter_window.js';
+import { MutterWorkspaces } from './gnome/mutter_workspaces.js';
 import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
 import * as PanelSettings from './panel_settings.js';
@@ -126,6 +129,9 @@ export class Ext {
     /** Connects GNOME's windows to {@link windows} */
     readonly gnome_windows = new GnomeWindows(this);
 
+    /** Lays out the tree and moves its windows in GNOME */
+    readonly gnome_layout = new GnomeLayout(this);
+
     /** A display config update is triggered on a workspace addition */
     ignore_display_update: boolean = false;
 
@@ -156,6 +162,18 @@ export class Ext {
     /** Draws the tab bars of the tree's tabbed leaves again */
     readonly tab_bars: TabBars = {
         update: leaf => this.auto_tiler?.update_stack(this, leaf),
+    };
+
+    /** What the tree needs from the extension */
+    readonly tree_env: TreeEnv = {
+        workspaces: new MutterWorkspaces(),
+        tabs: this.tab_bars,
+        sizes: this.sizes,
+        has_window: window => this.windows.has(window),
+        has_focus: window => this.windows.get(window)?.handle.meta.has_focus() ?? false,
+        primary_monitor: () => monitorID(global.display.get_primary_monitor()),
+        active_workspace: () => global.workspace_manager.get_active_workspace(),
+        warn: message => Log.warn(message),
     };
 
     /** The settings that decide which windows may be tiled */
@@ -842,7 +860,7 @@ export class Ext {
                         ? workspace_on(monitor, claimed, monitor => this.find_unused_workspace(monitor)[0])
                         : fork.workspace;
 
-                    forest.migrate(this, fork, work_area, monitor, workspace);
+                    this.gnome_layout.migrate(forest, fork, work_area, monitor, workspace);
                     fork.set_ratio(fork.length() / 2);
 
                     return true;

@@ -445,14 +445,14 @@ export class Tiler {
                 ) => {
                     if (func(toparea, crect, mov) || crect.equal(last)) return;
 
-                    ext.auto_tiler!.forest.resize(ext, fork, this.window!, calculate(last, crect), crect);
+                    ext.gnome_layout.resize(ext.auto_tiler!.forest, fork, this.window!, calculate(last, crect), crect);
                     last = crect.copy();
                 };
 
                 resize(mov1, callback);
                 resize(mov2, callback);
 
-                ext.auto_tiler.forest.arrange(ext);
+                ext.gnome_layout.arrange(ext.auto_tiler.forest);
 
                 ext.register_fn(() => ext.set_overlay(window.handle.rect()));
             }

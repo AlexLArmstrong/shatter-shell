@@ -55,6 +55,30 @@ export class AutoTiler {
         this.attached = new Attachments(forest);
     }
 
+    /** Finds the largest tilable window on a monitor + workspace. */
+    private largest_window_on(ext: Ext, fork: Fork): Window<MutterWindow> | null {
+        let largest_window = null;
+        let largest_size = 0;
+
+        const window_compare = (entity: WindowId) => {
+            const window = ext.windows.get(entity);
+            if (window && window.is_tilable(ext.rules)) {
+                const rect = window.handle.rect();
+                const size = rect.width * rect.height;
+                if (size > largest_size) {
+                    largest_size = size;
+                    largest_window = window;
+                }
+            }
+        };
+
+        for (const node of this.forest.iter(fork)) {
+            if (node.is_leaf()) window_compare(node.inner.entities[0]!);
+        }
+
+        return largest_window;
+    }
+
     /** Swap window associations in the auto-tiler
      *
      * Call this when a window has swapped positions with another, so that we
@@ -159,7 +183,7 @@ export class AutoTiler {
         move_by: MoveBy,
         stack_from_left: boolean = true,
     ): boolean {
-        const attached = this.forest.attach_window(ext, attachee.entity, attacher.entity, move_by, stack_from_left);
+        const attached = this.forest.attach_window(attachee.entity, attacher.entity, move_by, stack_from_left);
 
         if (attached) {
             const fork = attached;
@@ -191,7 +215,7 @@ export class AutoTiler {
         const toplevel = this.forest.find_toplevel(id);
 
         if (toplevel) {
-            const onto = this.forest.largest_window_on(ext, toplevel);
+            const onto = this.largest_window_on(ext, toplevel);
             if (onto) {
                 if (this.attach_to_window(ext, onto, win, { auto: 0 })) {
                     return;
@@ -335,7 +359,7 @@ export class AutoTiler {
 
         const prev_fork = this.attached.get(win);
         if (prev_fork) {
-            const reflow_fork = this.forest.detach(ext, prev_fork, win);
+            const reflow_fork = this.forest.detach(prev_fork, win);
 
             if (reflow_fork) {
                 const fork = reflow_fork;
@@ -432,7 +456,7 @@ export class AutoTiler {
         const workspace_id: MonitorWorkspaceID = [monitor, workspace];
         const toplevel = this.forest.find_toplevel(workspace_id);
         if (toplevel) {
-            return this.forest.largest_window_on(ext, toplevel);
+            return this.largest_window_on(ext, toplevel);
         }
 
         return null;
@@ -600,7 +624,7 @@ export class AutoTiler {
     }
 
     tile(ext: Ext, fork: Fork, area: Rect) {
-        this.forest.tile(ext, fork, area);
+        ext.gnome_layout.tile(this.forest, fork, area);
     }
 
     toggle_floating(ext: Ext) {
@@ -654,21 +678,21 @@ export class AutoTiler {
     unstack(ext: Ext, fork: Fork, win: Window<MutterWindow>, toggled: boolean = false) {
         if (toggled && fork.left.is_window(win.entity)) {
             this.add_tabs(ext, fork, fork.left);
-            fork.measure(this.forest.layout(ext), fork.area);
+            fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
         } else if (fork.left.is_in_stack(win.entity)) {
             // Only a stack of one window loses its tabs
             if (fork.left.inner.entities.length === 1) {
                 this.remove_tabs(fork.left);
-                fork.measure(this.forest.layout(ext), fork.area);
+                fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
                 if (!fork.right) this.forest.reassign_to_parent(fork, fork.left);
             }
         } else if (toggled && fork.right && fork.right.is_window(win.entity)) {
             this.add_tabs(ext, fork, fork.right);
-            fork.measure(this.forest.layout(ext), fork.area);
+            fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
         } else if (fork.right && fork.right.is_in_stack(win.entity)) {
             if (fork.right.inner.entities.length === 1) {
                 this.remove_tabs(fork.right);
-                fork.measure(this.forest.layout(ext), fork.area);
+                fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
             }
         }
 
@@ -707,7 +731,7 @@ export class AutoTiler {
         if (!leaf) return;
 
         this.add_tabs(ext, fork, leaf);
-        fork.measure(this.forest.layout(ext), fork.area);
+        fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
     }
 
     /** Draws a stack again from the tree, and places its tab bar if it has been measured */
@@ -792,7 +816,7 @@ export class AutoTiler {
         if (!fork.right) return Ok(void 0);
 
         fork.toggle_orientation();
-        this.forest.measure(ext, fork, fork.area);
+        ext.gnome_layout.measure(this.forest, fork, fork.area);
 
         for (const child of this.forest.iter(fork_entity)) {
             if (child.inner.kind != NodeKind.FORK) continue;
@@ -800,13 +824,13 @@ export class AutoTiler {
             const child_fork = child.inner.fork;
             if (!child_fork.detached) {
                 child_fork.rebalance_orientation();
-                this.forest.measure(ext, child_fork, child_fork.area);
+                ext.gnome_layout.measure(this.forest, child_fork, child_fork.area);
             } else {
                 Log.error(`toggle_orientation: Fork(${child_fork.id}) does not exist to have its orientation toggled`);
             }
         }
 
-        this.forest.arrange(ext);
+        ext.gnome_layout.arrange(this.forest);
 
         return Ok(void 0);
     }

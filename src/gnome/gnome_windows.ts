@@ -474,7 +474,7 @@ export class GnomeWindows {
                     const fork = entity;
                     if (!fork.detached) {
                         if (typeof attachment === 'boolean') {
-                            tiler.forest.attach_fork(this.ext, fork, win.entity, attachment);
+                            tiler.forest.attach_fork(fork, win.entity, attachment);
                             tiler.tile(this.ext, fork, fork.area);
                             return;
                         } else {

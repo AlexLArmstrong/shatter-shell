@@ -265,10 +265,10 @@ export class GnomeGrab {
         const valid = movement_is_valid(movement, win.handle.rect(), neighbour_rect);
 
         if (valid) {
-            at.forest.resize(ext, fork, win.entity, movement, crect);
-            at.forest.arrange(ext);
+            ext.gnome_layout.resize(at.forest, fork, win.entity, movement, crect);
+            ext.gnome_layout.arrange(at.forest);
         } else {
-            at.forest.tile(ext, fork, fork.area);
+            ext.gnome_layout.tile(at.forest, fork, fork.area);
         }
     }
 }
