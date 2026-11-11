@@ -43,6 +43,10 @@ export interface WindowHandle {
 
     /** Whether the window belongs to another one, as dialogs do */
     is_transient(): boolean;
+
+    is_maximized(): boolean;
+
+    is_minimized(): boolean;
 }
 
 /** A window's smallest and largest [width, height], each only if the window says */

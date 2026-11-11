@@ -164,6 +164,16 @@ export function nearest_side(
     return nearest;
 }
 
+/** Whether `inner` lies wholly within `outer` */
+export function contains_rect(outer: Rect, inner: Rect): boolean {
+    return (
+        inner.x >= outer.x
+        && inner.y >= outer.y
+        && inner.x + inner.width <= outer.x + outer.width
+        && inner.y + inner.height <= outer.y + outer.height
+    );
+}
+
 /** The part of `area` that a window dropped at `side` of it would take: half of it, or all of it at the center */
 export function overlay_area(area: Rect, side: Side): Rect {
     const { x, y, width, height } = area;

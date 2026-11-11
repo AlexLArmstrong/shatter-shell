@@ -12,6 +12,10 @@ export class FakeWindow implements WindowHandle {
     normal = true;
     skips = false;
     transient = false;
+    maximized = false;
+    minimized = false;
+    monitor = 0;
+    workspace = 0;
 
     constructor(
         readonly entity: number,
@@ -23,11 +27,11 @@ export class FakeWindow implements WindowHandle {
     }
 
     monitor_id() {
-        return 0;
+        return this.monitor;
     }
 
     workspace_id() {
-        return 0;
+        return this.workspace;
     }
 
     name() {
@@ -60,5 +64,13 @@ export class FakeWindow implements WindowHandle {
 
     is_transient() {
         return this.transient;
+    }
+
+    is_maximized() {
+        return this.maximized;
+    }
+
+    is_minimized() {
+        return this.minimized;
     }
 }

@@ -359,6 +359,10 @@ export class MutterWindow implements WindowHandle {
     }
 
     /** Whether the window is maximized horizontally or vertically (not necessarily both). */
+    is_minimized(): boolean {
+        return this.meta.minimized;
+    }
+
     is_maximized(): boolean {
         return this.meta.maximized_horizontally || this.meta.maximized_vertically;
     }

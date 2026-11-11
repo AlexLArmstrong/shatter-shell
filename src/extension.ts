@@ -624,27 +624,18 @@ export class Ext {
         // to be focused is also a window in the same stack
         if (this.auto_tiler && stack !== null) {
             const stack_object = this.auto_tiler.forest.stacks.get(stack);
-            const prev = this.focus_history.current;
-            if (stack_object && prev !== null) {
-                const prev_window = this.windows.get(prev);
-                if (prev_window) {
-                    if (prev_window.handle.stack !== stack) {
-                        this.focus_history.restart_from(stack_object.active);
-                        this.windows.get(stack_object.active)?.handle.request_activate();
-                    }
-                }
-            } else if (
-                !stack_object
-                && prev !== null
-                && this.windows.has(prev)
-                && stack_node?.kind === node.NodeKind.STACK
-            ) {
-                // The stack dissolved, leaving just this window
-                const remaining = stack_node.entities[0];
-                if (remaining !== undefined && remaining !== win && remaining !== prev) {
-                    this.focus_history.restart_from(remaining);
-                    this.windows.get(remaining)?.handle.request_activate();
-                }
+            const remaining = stack_node?.kind === node.NodeKind.STACK ? (stack_node.entities[0] ?? null) : null;
+            const next = this.windows.focus_after_stack_close(
+                win,
+                stack,
+                this.focus_history.current,
+                stack_object?.active ?? null,
+                remaining,
+            );
+
+            if (next !== null) {
+                this.focus_history.restart_from(next);
+                this.windows.get(next)?.handle.request_activate();
             }
         }
 
@@ -668,30 +659,25 @@ export class Ext {
             ext?.auto_tiler?.forest.stacks.get(win.handle.stack)?.activate(win.entity);
         }
 
-        this.unmaximize_workspace(win);
+        if (this.auto_tiler) {
+            for (const other of this.windows.to_unmaximize(win, this.rules)) other.handle.meta.unmaximize();
+        }
 
         this.show_border_on_focused();
 
         const previous = this.focus_history.previous;
         if (this.auto_tiler && win.is_tilable(this.rules) && previous !== null) {
             const prev = this.windows.get(previous);
-            const is_attached = this.auto_tiler.attached.contains(previous);
 
-            if (
-                prev
-                && prev !== win
-                && is_attached
-                && prev.handle.actor_exists()
-                && prev.handle.name() !== win.handle.name()
-                && prev.handle.workspace_id() === win.handle.workspace_id()
-            ) {
-                if (prev.handle.rect().contains_rect(win.handle.rect())) {
-                    if (prev.handle.is_maximized()) {
+            if (prev && this.auto_tiler.attached.contains(previous)) {
+                switch (this.windows.previous_focus(win, prev, prev.handle.actor_exists())) {
+                    case 'unmaximize':
                         prev.handle.meta.unmaximize();
-                    }
-                } else if (prev.handle.stack != null) {
-                    prev.handle.meta.unmaximize();
-                    this.auto_tiler.forest.stacks.get(prev.handle.stack)?.restack();
+                        break;
+                    case 'unmaximize_and_restack':
+                        prev.handle.meta.unmaximize();
+                        if (prev.handle.stack !== null) this.auto_tiler.forest.stacks.get(prev.handle.stack)?.restack();
+                        break;
                 }
             }
         }
@@ -757,31 +743,6 @@ export class Ext {
         }
 
         return false;
-    }
-
-    /** Unmaximize any maximized windows on the same workspace. */
-    unmaximize_workspace(win: Window<mutter.MutterWindow>) {
-        if (this.auto_tiler) {
-            if (!win.is_tilable(this.rules)) {
-                return;
-            }
-
-            const mon = win.handle.monitor_id();
-            const work = win.handle.workspace_id();
-
-            for (const compare of this.windows.values()) {
-                const is_same_space = compare.handle.monitor_id() === mon && compare.handle.workspace_id() === work;
-
-                if (
-                    is_same_space
-                    && !compare.floating
-                    && compare.handle.is_maximized()
-                    && win.entity !== compare.entity
-                ) {
-                    compare.handle.meta.unmaximize();
-                }
-            }
-        }
     }
 
     /** Handle window maximization notifications */
@@ -1100,11 +1061,7 @@ export class Ext {
 
                     const refocus_tiled_window = () => {
                         // Re-focus a window that was unfocused.
-                        let window: Window<mutter.MutterWindow> | null = null;
-                        for (const entity of this.focus_history.recent()) {
-                            window = this.windows.get(entity) ?? null;
-                            if (window) break;
-                        }
+                        const window = this.windows.refocus_target(this.focus_history);
 
                         if (
                             window
@@ -1122,29 +1079,29 @@ export class Ext {
                     // Note: Fixes Intellij IDE windows.
                     this.register_fn(() => {
                         const meta_window = global.display.get_focus_window() as Meta.Window | null;
+                        const focused =
+                            meta_window === null
+                                ? null
+                                : (this.get_window(meta_window) ?? {
+                                      override_redirect: meta_window.is_override_redirect(),
+                                      desktop: meta_window.window_type === Meta.WindowType.DESKTOP,
+                                  });
 
-                        if (meta_window) {
-                            const shell_window = this.get_window(meta_window);
-
-                            if (shell_window) {
-                                // Avoid re-focusing a window that's already focused.
-                                if (
-                                    !this.focus_history.is_current(shell_window.entity)
-                                    && !shell_window.handle.meta.minimized
-                                ) {
-                                    this.on_focused(shell_window);
-                                }
-                            } else if (!meta_window.is_override_redirect()) {
-                                // Prevent focusing desktop extension in auto-tiler mode
-                                if (this.auto_tiler && meta_window.window_type === Meta.WindowType.DESKTOP) {
-                                    refocus_tiled_window();
-                                } else {
-                                    // This section fixes Steam's sub-menus.
-                                    meta_window.activate(global.get_current_time());
-                                }
-                            }
-                        } else if (this.auto_tiler) {
-                            refocus_tiled_window();
+                        const change = this.windows.focus_changed(
+                            focused,
+                            this.auto_tiler !== null,
+                            this.focus_history,
+                        );
+                        switch (change.kind) {
+                            case 'focused':
+                                this.on_focused(change.window);
+                                break;
+                            case 'refocus':
+                                refocus_tiled_window();
+                                break;
+                            case 'activate':
+                                meta_window?.activate(global.get_current_time());
+                                break;
                         }
                     });
                 }),
