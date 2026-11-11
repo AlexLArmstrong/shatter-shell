@@ -2,72 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import type { Fork } from '../src/core/fork.js';
-import type { Rect } from '../src/core/geom.js';
-import type { NodeStack } from '../src/core/node.js';
 
-import { Forest, type TabBar, type TreeEnv } from '../src/core/forest.js';
+import { Forest } from '../src/core/forest.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
-import { LayoutSizes } from '../src/core/layout_sizes.js';
-import { Movement } from '../src/core/movement.js';
 import { NodeKind, stack_remove } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
 import { Direction } from '../src/core/placement.js';
-import { resize } from '../src/core/resize.js';
-
-/** A tab bar that remembers what it was asked */
-class FakeTabBar implements TabBar {
-    activated: Array<number> = [];
-    destroyed = false;
-    activate(window: number) {
-        this.activated.push(window);
-    }
-    destroy() {
-        this.destroyed = true;
-    }
-}
-
-const at = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height });
-
-/** The environment of a forest, with workspaces A and B, of which A is active */
-function env_of(windows: Array<number>, focused: number | null = null) {
-    const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }];
-    /** The work area of every monitor, and whether smart gaps are on, which a test can change */
-    const screen = { work_area: at(0, 0, 1600, 900), smart_gaps: false, workspaces_only_on_primary: false };
-    const updated: Array<NodeStack> = [];
-    const warnings: Array<string> = [];
-    const env: TreeEnv = {
-        workspaces: {
-            index_of: w => workspaces.indexOf(w),
-            at: i => workspaces[i] ?? null,
-            count: () => workspaces.length,
-            append: () => workspaces.push({ name: `${workspaces.length}` }),
-        },
-        tabs: { update: leaf => updated.push(leaf) },
-        sizes: new LayoutSizes(1),
-        has_window: window => windows.includes(window),
-        has_focus: window => window === focused,
-        primary_monitor: () => monitorID(0),
-        work_area: () => screen.work_area,
-        smart_gaps: () => screen.smart_gaps,
-        workspaces_only_on_primary: () => screen.workspaces_only_on_primary,
-        active_workspace: () => workspaces[0]!,
-        warn: message => warnings.push(message),
-    };
-    return { env, updated, warnings, workspaces, screen };
-}
-
-const AUTO = { auto: 0 } as const;
-
-/** A forest with one tree of window 1, on monitor 0 and workspace 0, and what it attached and detached */
-function forest_with_one(windows: Array<number> = [1, 2, 3, 4], focused: number | null = null) {
-    const { env, updated, warnings } = env_of(windows, focused);
-    const forest = new Forest<FakeTabBar>(env);
-    const attached: Array<number> = [];
-    const detached: Array<number> = [];
-    forest.connect_on_attach(w => attached.push(w)).connect_on_detach(w => detached.push(w));
-    const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
-    return { forest, top, attached, detached, updated, warnings };
-}
+import { AUTO, at, env_of, FakeTabBar, forest_with_one } from './fake_tree.js';
 
 describe('Forest', () => {
     test('a new tree has one window, on its monitor and workspace', () => {
@@ -203,74 +144,6 @@ describe('Forest', () => {
         });
     });
 
-    describe('tabs', () => {
-        const layout = (forest: Forest<FakeTabBar>) =>
-            forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
-
-        test('toggling a lone window gives its leaf tabs and a tab bar', () => {
-            const { forest, top } = forest_with_one();
-            forest.attach_window(1, 2, AUTO, false);
-            const bars: Array<FakeTabBar> = [];
-
-            forest.tabs.unstack(layout(forest), top, 1, true, () => {
-                const bar = new FakeTabBar();
-                bars.push(bar);
-                return bar;
-            });
-
-            const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.STACK);
-            assert.equal(leaf.tabbed, true);
-            assert.equal(forest.view_of(leaf), bars[0]);
-            assert.equal(forest.requested.get(1)?.rect.y, 20);
-        });
-
-        test('toggling a stack of only that window takes its tabs and tab bar', () => {
-            const { forest, top } = forest_with_one();
-            forest.attach_window(1, 2, AUTO, false);
-            const bar = new FakeTabBar();
-            forest.tabs.unstack(layout(forest), top, 1, true, () => bar);
-
-            forest.tabs.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
-
-            const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.STACK);
-            assert.equal(leaf.tabbed, false);
-            assert.equal(bar.destroyed, true);
-        });
-
-        test('a stack of several windows keeps its tabs', () => {
-            const { forest, top } = forest_with_one();
-            forest.attach_window(1, 2, AUTO, false);
-            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
-            forest.attach_window(1, 3, AUTO, true);
-
-            forest.tabs.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
-
-            const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.STACK);
-            assert.equal(leaf.tabbed, true);
-            assert.deepEqual(leaf.entities, [1, 3]);
-        });
-
-        test('create_stack gives a window that is not stacked tabs, and leaves others alone', () => {
-            const { forest, top } = forest_with_one();
-            forest.attach_window(1, 2, AUTO, false);
-            let made = 0;
-            const make = () => {
-                made += 1;
-                return new FakeTabBar();
-            };
-
-            forest.tabs.create_stack(layout(forest), 2, make);
-            forest.tabs.create_stack(layout(forest), 2, make);
-            forest.tabs.create_stack(layout(forest), 9, make);
-
-            assert.equal(made, 1);
-            assert.equal(top.right?.inner.kind === NodeKind.STACK && top.right.inner.tabbed, true);
-        });
-    });
-
     test('iter walks every branch of the tree below a fork', () => {
         const { forest, top } = forest_with_one();
         forest.attach_window(1, 2, AUTO, false);
@@ -292,17 +165,6 @@ describe('Forest', () => {
         assert.deepEqual(forest.requested.get(1)?.rect, at(0, 0, 500, 500));
         assert.equal(forest.requested.get(2)?.parent, top);
         assert.deepEqual(forest.stack_updates, []);
-    });
-
-    test('resizing a window grows its side of the fork', () => {
-        const { forest, top } = forest_with_one();
-        forest.attach_window(1, 2, AUTO, false);
-        const layout = forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });
-
-        resize(forest, layout, top, 1, Movement.GROW | Movement.RIGHT, at(0, 0, 600, 500));
-
-        assert.equal(top.length_left, 600);
-        assert.equal(forest.requested.get(1)?.rect.width, 608);
     });
 
     describe('looking up the fork of a window or a fork', () => {
@@ -438,138 +300,6 @@ describe('Forest', () => {
         });
     });
 
-    describe('moving and fitting trees', () => {
-        const layout = (forest: Forest<FakeTabBar>) =>
-            forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });
-
-        /** A forest with workspaces A, B and C, and a tree of one window on each workspace in `trees` */
-        function forest_of(trees: Array<[monitor: number, workspace: number]>) {
-            const { env, workspaces, screen } = env_of([1, 2, 3, 4]);
-            workspaces.push({ name: 'C' });
-            const forest = new Forest<FakeTabBar>(env);
-            const forks = trees.map(([m, w], i) =>
-                forest.create_toplevel(i + 1, at(0, 0, 1000, 500), [monitorID(m), workspaceID(w)]),
-            );
-            return { forest, forks, workspaces, screen };
-        }
-
-        test('a tree moving to a monitor takes its lowest workspace without a tree that stays', () => {
-            const { forest, forks } = forest_of([
-                [0, 0],
-                [0, 2],
-            ]);
-            assert.equal(forest.trees.unused_workspace(monitorID(0), new Set()), 1);
-            // A tree that is moving leaves its workspace
-            assert.equal(forest.trees.unused_workspace(monitorID(0), new Set([forks[0]!])), 0);
-            // Trees on other monitors don't count
-            assert.equal(forest.trees.unused_workspace(monitorID(1), new Set()), 0);
-        });
-
-        test('when the free workspace is the last one, or there is none, a new one is added after the last', () => {
-            const { forest, workspaces } = forest_of([
-                [0, 0],
-                [0, 1],
-            ]);
-            assert.equal(forest.trees.unused_workspace(monitorID(0), new Set()), 3);
-            assert.equal(workspaces.length, 4);
-        });
-
-        test('a moved tree is on its new monitor and workspace, in the outer area, split in half', () => {
-            const { forest, forks } = forest_of([[0, 0]]);
-            const top = forks[0]!;
-            forest.attach_window(1, 2, AUTO, false);
-            top.set_ratio(700);
-
-            forest.trees.move_tree(layout(forest), top, monitorID(1), workspaceID(2), at(2000, 0, 1600, 900));
-
-            assert.equal(top.monitor, 1);
-            assert.equal(top.workspace, 2);
-            assert.equal(top.on_primary_display, false);
-            assert.deepEqual(top.area, new LayoutSizes(1).outer_area(at(2000, 0, 1600, 900)));
-            assert.equal(top.length_left, top.length() / 2);
-            assert.equal(forest.requested.get(2)?.parent, top);
-        });
-
-        test('with smart gaps, a tree of one window fills the work area, and with two, the outer area', () => {
-            const { forest, forks, screen } = forest_of([[0, 0]]);
-            const top = forks[0]!;
-            screen.smart_gaps = true;
-
-            forest.trees.fit(layout(forest), top);
-            assert.equal(top.smart_gapped, true);
-            assert.deepEqual(top.area, screen.work_area);
-
-            forest.attach_window(1, 2, AUTO, false);
-            forest.trees.fit(layout(forest), top);
-            assert.equal(top.smart_gapped, false);
-            assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
-        });
-
-        test('with smart gaps, a new tree has no outer gaps until a second window joins, and again when it leaves', () => {
-            const { forest, screen } = forest_of([]);
-            screen.smart_gaps = true;
-            const outer = new LayoutSizes(1).outer_area(screen.work_area);
-
-            const top = forest.trees.add_tree(1, [monitorID(0), workspaceID(0)]);
-            assert.equal(top.smart_gapped, true);
-            assert.deepEqual(top.area, screen.work_area);
-
-            forest.attach_window(1, 2, AUTO, false);
-            assert.equal(top.smart_gapped, false);
-            assert.deepEqual(top.area, outer);
-
-            forest.detach(top, 2);
-            assert.equal(top.smart_gapped, true);
-            assert.deepEqual(top.area, screen.work_area);
-        });
-
-        test('without smart gaps, a new tree is in the outer area', () => {
-            const { forest, screen } = forest_of([]);
-            const top = forest.trees.add_tree(1, [monitorID(0), workspaceID(0)]);
-            assert.equal(top.smart_gapped, false);
-            assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
-        });
-
-        test('a bigger outer gap moves every tree in from its edges, by the change on each side', () => {
-            const { forest, forks } = forest_of([
-                [0, 0],
-                [0, 1],
-            ]);
-            forest.trees.move_in(8);
-            for (const fork of forks) assert.deepEqual(fork.area, at(8, 8, 984, 484));
-        });
-
-        test('a bigger outer gap leaves a smart-gapped tree where it is', () => {
-            const { forest, forks } = forest_of([[0, 0]]);
-            const top = forks[0]!;
-            top.smart_gapped = true;
-            const before = { ...top.area };
-
-            forest.trees.move_in(8);
-            assert.deepEqual(top.area, before);
-        });
-
-        test('the trees that smart gaps change are those of one window', () => {
-            const { forest, forks } = forest_of([
-                [0, 0],
-                [0, 1],
-            ]);
-            forest.attach_window(1, 3, AUTO, false);
-            assert.deepEqual([...forest.trees.lone_trees()], [forks[1]]);
-        });
-
-        test('fitting a tree keeps the ratio of its top fork', () => {
-            const { forest, forks } = forest_of([[0, 0]]);
-            const top = forks[0]!;
-            forest.attach_window(1, 2, AUTO, false);
-            top.prev_ratio = 0.25;
-
-            forest.trees.fit(layout(forest), top);
-
-            assert.equal(top.length_left, Math.round(0.25 * top.length()));
-        });
-    });
-
     describe('auto-tiling decisions', () => {
         const layout = (forest: Forest<FakeTabBar>) =>
             forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
@@ -616,40 +346,6 @@ describe('Forest', () => {
             assert.equal(forest.bar_of(1), null);
         });
 
-        test('a new window goes beside the largest tilable window of the tree there, or into a new tree', () => {
-            const { forest } = forest_with_one();
-            forest.attach_window(1, 2, AUTO, false);
-            const sizes = new Map([
-                [1, 100],
-                [2, 300],
-            ]);
-            const size_of = (w: number) => sizes.get(w) ?? null;
-
-            assert.deepEqual(forest.trees.tile_target([monitorID(0), workspaceID(0)], size_of), {
-                id: [0, 0],
-                onto: 2,
-            });
-            sizes.delete(2);
-            assert.equal(forest.trees.tile_target([monitorID(0), workspaceID(0)], size_of).onto, 1);
-            assert.equal(forest.trees.tile_target([monitorID(0), workspaceID(1)], size_of).onto, null);
-        });
-
-        test('with workspaces only on the primary monitor, another monitor has its tree on its first workspace', () => {
-            const { env, screen } = env_of([1, 2]);
-            const forest = new Forest<FakeTabBar>(env);
-            forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(1), workspaceID(0)]);
-            screen.workspaces_only_on_primary = true;
-
-            assert.deepEqual(
-                forest.trees.tile_target([monitorID(1), workspaceID(1)], () => 1),
-                { id: [1, 0], onto: 1 },
-            );
-            assert.deepEqual(
-                forest.trees.tile_target([monitorID(0), workspaceID(1)], () => 1),
-                { id: [0, 1], onto: null },
-            );
-        });
-
         test('swapping two windows swaps them in the tree, and a stacked one stands for its active tab', () => {
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
@@ -690,124 +386,6 @@ describe('Forest', () => {
             );
             assert.equal(bars.length, 1);
             assert.equal([...forest.stacks.values()].length, 0);
-        });
-
-        describe('settle', () => {
-            test('a window that moved on its own is tiled where it is now', () => {
-                const { forest, top } = forest_with_one();
-                forest.attach_window(1, 2, AUTO, false);
-                // Two workspaces on, as one on would fit a workspace inserted before the tree
-                const a = { name: 'A' };
-                const c = { name: 'C' };
-                const retiled: Array<number> = [];
-
-                forest.trees.settle(
-                    [
-                        {
-                            fork: top,
-                            index: 0,
-                            windows: [
-                                { window: 1, workspace: a, index: 0 },
-                                { window: 2, workspace: c, index: 2 },
-                            ],
-                        },
-                    ],
-                    w => retiled.push(w),
-                );
-
-                assert.deepEqual(retiled, [2]);
-            });
-
-            test("a tree whose workspace was removed moves whole where its windows went, if there's no tree there", () => {
-                const { env, workspaces } = env_of([1, 2]);
-                const forest = new Forest<FakeTabBar>(env);
-                const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
-                const a = workspaces[0]!;
-                workspaces.splice(1, 1);
-                const retiled: Array<number> = [];
-
-                forest.trees.settle([{ fork: top, index: -1, windows: [{ window: 1, workspace: a, index: 0 }] }], w =>
-                    retiled.push(w),
-                );
-
-                assert.equal(top.workspace, 0);
-                assert.deepEqual(retiled, []);
-            });
-
-            test('and its windows are tiled there one by one, if a tree is there already', () => {
-                const { env, workspaces } = env_of([1, 2]);
-                const forest = new Forest<FakeTabBar>(env);
-                forest.create_toplevel(2, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
-                const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
-                const a = workspaces[0]!;
-                workspaces.splice(1, 1);
-                const retiled: Array<number> = [];
-
-                forest.trees.settle(
-                    [
-                        {
-                            fork: top,
-                            index: -1,
-                            windows: [{ window: 1, workspace: a, index: 0 }],
-                        },
-                    ],
-                    w => retiled.push(w),
-                );
-
-                assert.deepEqual(retiled, [1]);
-            });
-        });
-    });
-
-    describe('keyboard moves out of stacks', () => {
-        const layout = (forest: Forest<FakeTabBar>) =>
-            forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
-
-        test('a window that leaves a stack of a lone tree takes the empty side, and they line up its way', () => {
-            const { forest, top } = forest_with_one();
-            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
-            forest.attach_window(1, 2, AUTO, false);
-
-            assert.equal(forest.tabs.move_in_stack(top, true, 2, Direction.Down, false), true);
-
-            assert.equal(top.right?.lone_window(), 2);
-            assert.equal(top.orientation, Orientation.VERTICAL);
-            assert.equal(forest.fork_of(2), top);
-            assert.deepEqual(top.left.is_leaf() && top.left.inner.entities, [1]);
-        });
-
-        test('one that leaves a stack beside another window gets a new fork with the stack', () => {
-            const { env } = env_of([1, 2, 3]);
-            const forest = new Forest<FakeTabBar>(env);
-            const top = forest.create_toplevel(3, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
-            forest.attach_window(3, 1, AUTO, false);
-            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
-            forest.attach_window(1, 2, AUTO, true);
-
-            assert.equal(forest.tabs.move_in_stack(top, false, 2, Direction.Up, false), true);
-
-            const split = forest.fork_of(2)!;
-            assert.notEqual(split, top);
-            assert.equal(forest.parent_of(split), top);
-            assert.equal(split.left.lone_window(), 2);
-            assert.equal(split.orientation, Orientation.VERTICAL);
-            assert.equal(forest.fork_of(1), split);
-            assert.equal(forest.fork_of(3), top);
-        });
-
-        test('left and right move its tab, and it leaves at the end, or when told to', () => {
-            const { forest, top } = forest_with_one();
-            forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());
-            forest.attach_window(1, 2, AUTO, true);
-            const leaf = top.left.is_leaf() ? top.left.inner : null;
-            assert.deepEqual(leaf?.entities, [1, 2]);
-
-            assert.equal(forest.tabs.move_in_stack(top, true, 2, Direction.Left, false), false);
-            assert.deepEqual(leaf?.entities, [2, 1]);
-
-            assert.equal(forest.tabs.move_in_stack(top, true, 2, Direction.Right, true), true);
-            assert.deepEqual(leaf?.entities, [1]);
-            assert.equal(top.right?.lone_window(), 2);
         });
     });
 });
