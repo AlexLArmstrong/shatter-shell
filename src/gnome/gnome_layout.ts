@@ -113,7 +113,7 @@ export class GnomeLayout {
         for (const window of windows) this.gnome_windows.size_signals_unblock(window);
     }
 
-    /** Fits a tree to a work area, as {@link Forest.fit} does, and moves its windows there */
+    /** Fits a tree to a work area, as {@link Trees.fit} does, and moves its windows there */
     fit(forest: Forest, branch: Branch) {
         Trees.fit(forest, this.layout(forest), branch);
 

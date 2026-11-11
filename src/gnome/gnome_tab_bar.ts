@@ -142,7 +142,7 @@ export class GnomeTabBar implements TabBar {
      * and hides the others. Only what differs from the last time is changed, so a retile with no
      * change to the leaf leaves its windows alone. Windows that left are released.
      *
-     * GnomeForest.update_stack calls this whenever the leaf changes, before the change returns.
+     * update calls this whenever the leaf changes, before the change returns.
      */
     sync() {
         if (!this.widgets) return;

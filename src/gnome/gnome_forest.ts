@@ -271,7 +271,7 @@ export class GnomeForest {
         return false;
     }
 
-    /** Tiles a window on a monitor and workspace, where {@link Forest.tile_target} says */
+    /** Tiles a window on a monitor and workspace, where {@link Trees.tile_target} says */
     attach_to_workspace(win: Window<MutterWindow>, id: MonitorWorkspaceID) {
         const target = Trees.tile_target(this.forest, id, this.size_of());
         const onto = target.onto === null ? undefined : this.windows.get(target.onto);
@@ -486,7 +486,7 @@ export class GnomeForest {
     }
 
     /**
-     * Moves the focused window of a stack in a direction, as {@link Forest.move_in_stack} does, or takes
+     * Moves the focused window of a stack in a direction, as {@link Tabs.move_in_stack} does, or takes
      * the tabs away from a stack of one window
      */
     move_from_stack(
@@ -510,7 +510,6 @@ export class GnomeForest {
             this.follow(focused);
         }
 
-        if (direction === Direction.Left || direction === Direction.Right) leaf.bar?.update();
         this.dissolve_single_stack(leaf);
     }
 

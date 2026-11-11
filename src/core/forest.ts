@@ -301,7 +301,7 @@ export class Forest {
 
         // The branch which has been modified, and requires rebalancing
         let reflow_branch: Branch.Branch | null = null,
-            // Stack detachments, however, need not rebalance the branch
+            // A window that only leaves a stack needs no rebalance of the branch
             stack_detach = false;
 
         const parent = this.parent_of(branch);
