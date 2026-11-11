@@ -1,10 +1,10 @@
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
+import type { Forest, MoveBy, MoveByCursor } from './core/forest.js';
 import type { Fork } from './core/fork.js';
 import type { Window } from './core/window.js';
 import type { Ext } from './extension.js';
-import type { Forest, MoveBy, MoveByCursor } from './forest.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 
 import * as geom from './core/geom.js';
@@ -28,7 +28,7 @@ import { Log } from './log.js';
  * disagree with it, and nothing needs to keep it up to date.
  */
 export class Attachments {
-    constructor(private readonly forest: Forest) {}
+    constructor(private readonly forest: Forest<Stack>) {}
 
     /** The fork that holds the window's leaf, if it's tiled */
     get(window: WindowId): Fork | null {
@@ -47,10 +47,10 @@ export class Attachments {
 }
 
 export class AutoTiler {
-    forest: Forest;
+    forest: Forest<Stack>;
     readonly attached: Attachments;
 
-    constructor(forest: Forest) {
+    constructor(forest: Forest<Stack>) {
         this.forest = forest;
         this.attached = new Attachments(forest);
     }

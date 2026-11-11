@@ -1,7 +1,7 @@
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import type { TreeEnv } from './core/forest.js';
 import type { ExtEvent } from './events.js';
-import type { TreeEnv } from './forest.js';
 import type { Indicator } from './panel_settings.js';
 
 import * as auto_tiler from './auto_tiler.js';

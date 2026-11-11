@@ -1,13 +1,12 @@
-import type { LayoutSizes } from './core/layout_sizes.js';
-import type { Stack } from './stack.js';
+import type { LayoutSizes } from './layout_sizes.js';
 
 import * as arena from './arena.js';
-import * as Fork from './core/fork.js';
-import * as geom from './core/geom.js';
-import { contains_rect, type Rect } from './core/geom.js';
-import * as movement from './core/movement.js';
-import * as Node from './core/node.js';
-import { Orientation } from './core/orientation.js';
+import * as Fork from './fork.js';
+import * as geom from './geom.js';
+import { contains_rect, type Rect } from './geom.js';
+import * as movement from './movement.js';
+import * as Node from './node.js';
+import { Orientation } from './orientation.js';
 
 const { Arena } = arena;
 const { Movement } = movement;
@@ -62,7 +61,14 @@ export interface TreeEnv {
     warn(message: string): void;
 }
 
-export class Forest {
+/** The widget that draws the tab bar of a tabbed leaf */
+export interface TabBar {
+    /** Shows the tab of this window as the active one */
+    activate(window: WindowId): void;
+    destroy(): void;
+}
+
+export class Forest<S extends TabBar = TabBar> {
     constructor(private readonly env: TreeEnv) {}
 
     /** Stores window positions that have been requested. */
@@ -75,7 +81,7 @@ export class Forest {
     forks: Set<Fork.Fork> = new Set();
 
     /** The tab bars of the leaves that have tabs, by NodeStack.idx */
-    stacks: arena.Arena<Stack> = new Arena();
+    stacks: arena.Arena<S> = new Arena();
 
     /**
      * The fork that holds this fork, if any. It's looked up in the tree rather than stored, so that it
@@ -113,7 +119,7 @@ export class Forest {
     }
 
     /** The Stack that draws a leaf, which only one with tabs has */
-    view_of(leaf: Node.NodeStack): Stack | null {
+    view_of(leaf: Node.NodeStack): S | null {
         return leaf.idx === null ? null : this.stacks.get(leaf.idx);
     }
 
