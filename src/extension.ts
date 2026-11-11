@@ -1,4 +1,10 @@
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
+import St from 'gi://St';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { TreeEnv } from './core/forest.js';
 import type { Indicator } from './panel_settings.js';
@@ -16,28 +22,19 @@ import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
 import { GnomeWorkspaces } from './gnome/gnome_workspaces.js';
+import { MutterDesktop } from './gnome/mutter_desktop.js';
 import * as mutter from './gnome/mutter_window.js';
 import { MutterWorkspaces } from './gnome/mutter_workspaces.js';
 import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
-
-const display = global.display;
-const wom = global.workspace_manager;
-
-import GLib from 'gi://GLib';
-import GObject from 'gi://GObject';
-import Meta from 'gi://Meta';
-import Mtk from 'gi://Mtk';
-import St from 'gi://St';
-const { cursor_rect } = Lib;
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const { layoutManager, overview, panel, screenShield } = Main;
 import type { Misc } from '@girs/gnome-shell';
 
 import type { Rect } from './core/geom.js';
 import type { TabBars } from './core/node.js';
+import type { TilingRules } from './core/window.js';
 
 import { FocusHistory } from './core/focus_history.js';
 import * as geom from './core/geom.js';
@@ -45,12 +42,11 @@ import { Grab } from './core/grab.js';
 import { LayoutSizes } from './core/layout_sizes.js';
 import { Monitors } from './core/monitors.js';
 import { Signals } from './core/signals.js';
-import { type TilingRules, Window } from './core/window.js';
 import { Windows } from './core/windows.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
 import { Log } from './log.js';
 import { get_current_path } from './paths.js';
-const { monitorID, workspaceID } = Lib;
+const { monitorID } = Lib;
 
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 
@@ -86,6 +82,8 @@ export class Ext {
 
     /** Opens the floating exceptions, and applies them to the windows */
     readonly gnome_exceptions: GnomeExceptions;
+    /** Where the user is, and what the monitors leave for windows */
+    readonly desktop = new MutterDesktop();
 
     /** The window that the user is grabbing, if any */
     readonly grab = new Grab();
@@ -137,7 +135,7 @@ export class Ext {
         has_window: window => this.windows.has(window),
         has_focus: window => this.windows.get(window)?.handle.meta.has_focus() ?? false,
         primary_monitor: () => monitorID(global.display.get_primary_monitor()),
-        work_area: monitor => this.monitor_work_area(monitor),
+        work_area: monitor => this.desktop.work_area(monitor),
         smart_gaps: () => this.settings.get_smart_gaps(),
         workspaces_only_on_primary: () => this.settings.get_workspaces_only_on_primary(),
         active_workspace: () => global.workspace_manager.get_active_workspace(),
@@ -191,22 +189,9 @@ export class Ext {
 
     // Extension methods
 
-    active_monitor(): MonitorID {
-        return monitorID(display.get_current_monitor());
-    }
-
-    active_workspace(): WorkspaceID {
-        const id = wom.get_active_workspace_index();
-        return workspaceID(id);
-    }
-
     exit_modes() {
         this.gnome_tiling_mode.exit();
         this.overlay.visible = false;
-    }
-
-    monitor_work_area(monitor: MonitorID): Mtk.Rectangle {
-        return wom.get_active_workspace().get_work_area_for_monitor(monitor);
     }
 
     on_overview_shown() {
@@ -319,68 +304,6 @@ export class Ext {
 
         this.gnome_tiling_mode.queue.stop();
     }
-
-    // Snaps all windows to the window grid
-    snap_windows() {
-        for (const window of this.windows.values()) {
-            if (window.is_tilable(this.rules)) this.gnome_tiling_mode.snap(window);
-        }
-    }
-
-    /** Switch to a workspace by its index */
-    switch_to_workspace(id: WorkspaceID) {
-        this.workspace_by_id(id)?.activate(global.get_current_time());
-    }
-
-    /** Calls a function once windows are no longer queued for movement. */
-    when_movements_empty(func: () => void) {
-        if (this.movements.size === 0) {
-            return func();
-        }
-        const source = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
-            if (this.movements.size === 0) {
-                func();
-                this.timeouts.delete(source);
-                return GLib.SOURCE_REMOVE;
-            } else {
-                return GLib.SOURCE_CONTINUE;
-            }
-        });
-        this.timeouts.add(source);
-    }
-
-    cursor_status(): [Mtk.Rectangle, MonitorID] {
-        const cursor = cursor_rect();
-        const monitor = monitorID(display.get_monitor_index_for_rect(cursor));
-        return [cursor, monitor];
-    }
-
-    /** Fetch a workspace by its index */
-    workspace_by_id(id: WorkspaceID): Meta.Workspace | null {
-        return wom.get_workspace_by_index(id);
-    }
-
-    /**
-     * Where the window belongs. For a tiled window, that's its tree's monitor and workspace, which are
-     * our own record and only change when we move the tree. For any other window, it's where mutter has
-     * it now. There's no copy of where a window was last seen, which would go stale whenever mutter
-     * renumbers workspaces or monitors.
-     */
-    placement(win: Window<mutter.MutterWindow>): MonitorWorkspaceID {
-        const fork = this.gnome_forest?.forest.fork_of(win.entity) ?? null;
-        return fork ? [fork.monitor, fork.workspace] : this.workspace_id(win);
-    }
-
-    workspace_id(window: Window<mutter.MutterWindow> | null = null): MonitorWorkspaceID {
-        const id: MonitorWorkspaceID = window
-            ? [window.handle.monitor_id(), window.handle.workspace_id()]
-            : [this.active_monitor(), this.active_workspace()];
-
-        if (id[0] < 0) id[0] = monitorID(0);
-        if (id[1] < 0) id[1] = 0;
-
-        return id;
-    }
 }
 
 let ext: Ext | null = null;
@@ -399,7 +322,7 @@ export default class ShatterShellExtension extends Extension {
             ext = new Ext(this, config);
 
             ext.register_fn(() => {
-                if (ext?.gnome_forest) ext.snap_windows();
+                if (ext?.gnome_forest) ext.gnome_tiling_mode.snap_all();
             });
         } else {
             ext.extension = this;

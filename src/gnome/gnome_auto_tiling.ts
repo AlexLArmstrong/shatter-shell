@@ -66,7 +66,7 @@ export class GnomeAutoTiling {
         const { ext, settings } = this;
         settings.set_edge_tiling(false);
 
-        const original = ext.active_workspace();
+        const original = ext.desktop.active_workspace();
 
         const gnome_forest = this.create();
         ext.gnome_forest = gnome_forest;
@@ -79,6 +79,6 @@ export class GnomeAutoTiling {
             }
         }
 
-        ext.register_fn(() => ext.switch_to_workspace(original));
+        ext.register_fn(() => ext.desktop.switch_to(original));
     }
 }

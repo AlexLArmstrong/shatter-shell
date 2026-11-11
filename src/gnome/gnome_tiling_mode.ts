@@ -4,6 +4,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { NodeStack } from '../core/node.js';
 import type { Ext } from '../extension.js';
 
+import { place_of, placement } from '../core/desktop.js';
 import { Fork } from '../core/fork.js';
 import { copy_rect, type Rect, rects_equal } from '../core/geom.js';
 import { grid_cell, grid_change, nearest_monitor, resize_step, resize_steps, window_or_monitor } from '../core/grid.js';
@@ -198,7 +199,7 @@ export class GnomeTilingMode {
         const window = this.ext.windows.get(this.window);
         if (!fork || !window) return;
 
-        const tree = gnome_forest.forest.find_toplevel(this.ext.workspace_id(window));
+        const tree = gnome_forest.forest.find_toplevel(place_of(window.handle));
         if (!tree) return;
 
         // The frame before the last resize
@@ -229,7 +230,9 @@ export class GnomeTilingMode {
         if (this.window !== null) {
             const window = this.ext.windows.get(this.window);
             if (window) {
-                const monitor = this.ext.monitor_work_area(this.ext.placement(window)[0]);
+                const monitor = this.ext.desktop.work_area(
+                    placement(this.ext.gnome_forest?.forest.fork_of(window.entity) ?? null, window.handle)[0],
+                );
                 const rect = this.rect(monitor);
 
                 if (rect) {
@@ -274,7 +277,7 @@ export class GnomeTilingMode {
             case 'monitor':
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
-                gnome_forest.attach_to_workspace(focused, [monitor!, this.ext.active_workspace()]);
+                gnome_forest.attach_to_workspace(focused, [monitor!, this.ext.desktop.active_workspace()]);
                 break;
             case 'into_stack': {
                 const [stack_fork, branch] = stack!;
@@ -492,9 +495,16 @@ export class GnomeTilingMode {
         }
     }
 
+    /** Snaps every window that may be tiled to the grid */
+    snap_all() {
+        for (const window of this.ext.windows.values()) {
+            if (window.is_tilable(this.ext.rules)) this.snap(window);
+        }
+    }
+
     snap(win: Window<mutter.MutterWindow>) {
         const cell = grid_cell(
-            this.ext.monitor_work_area(win.handle.monitor_id()),
+            this.ext.desktop.work_area(win.handle.monitor_id()),
             this.ext.sizes.column_size,
             this.ext.sizes.row_size,
         );

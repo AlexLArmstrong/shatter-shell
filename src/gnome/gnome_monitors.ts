@@ -12,6 +12,7 @@ import type { Monitors } from '../core/monitors.js';
 import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
 
+import { placement } from '../core/desktop.js';
 import { Migrations } from '../core/migrations.js';
 import { monitors_have_areas, work_area_known } from '../core/monitors.js';
 import * as exec from '../executor.js';
@@ -109,7 +110,7 @@ export class GnomeMonitors {
         for (const mon of Main.layoutManager.monitors) {
             const monitor = lib.monitorID(mon.index);
             const area = new Mtk.Rectangle({ x: mon.x, y: mon.y, width: mon.width, height: mon.height });
-            monitors.set(monitor, { area, ws: ext.monitor_work_area(monitor) });
+            monitors.set(monitor, { area, ws: ext.desktop.work_area(monitor) });
         }
 
         const update = this.monitors.update(primary, monitors, () => this.placements());
@@ -169,7 +170,7 @@ export class GnomeMonitors {
 
         return (
             monitors_have_areas(areas)
-            && work_area_known(display.get_monitor_geometry(primary), this.ext.monitor_work_area(primary))
+            && work_area_known(display.get_monitor_geometry(primary), this.ext.desktop.work_area(primary))
         );
     }
 
@@ -179,7 +180,7 @@ export class GnomeMonitors {
         for (const [entity, w] of ext.windows.entries()) {
             if (!w.handle.actor_exists() || !ext.gnome_forest?.forest.is_tiled(entity)) continue;
 
-            yield [ext.placement(w)[0], w.handle.monitor_id()];
+            yield [placement(ext.gnome_forest?.forest.fork_of(w.entity) ?? null, w.handle)[0], w.handle.monitor_id()];
         }
     }
 

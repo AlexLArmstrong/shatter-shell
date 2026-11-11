@@ -8,6 +8,8 @@ import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
 import type { MutterWindow } from './mutter_window.js';
 
+import { place_of } from '../core/desktop.js';
+
 /**
  * The GNOME side of the workspaces: it connects to mutter's signals about them, and carries out what
  * the extension decides when the user switches workspace, a window moves to another one, or one is
@@ -45,7 +47,7 @@ export class GnomeWorkspaces {
             this.restack();
 
             const focused = ext.gnome_windows.get_focused_window();
-            const workspace = ext.active_workspace();
+            const workspace = ext.desktop.active_workspace();
             const window = ext.windows.to_activate(
                 workspace,
                 focused?.handle.same_workspace() ? focused : null,
@@ -78,7 +80,7 @@ export class GnomeWorkspaces {
         if (move.tree === 'settle') {
             this.schedule_changes();
         } else if (move.tree === 'tile') {
-            ext.gnome_forest.attach_to_workspace(window, ext.workspace_id(window));
+            ext.gnome_forest.attach_to_workspace(window, place_of(window.handle));
         }
 
         if (move.unminimize) {

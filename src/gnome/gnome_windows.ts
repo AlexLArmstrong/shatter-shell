@@ -11,6 +11,7 @@ import type { Rect } from '../core/geom.js';
 import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
 
+import { here, place_of, placement } from '../core/desktop.js';
 import * as geom from '../core/geom.js';
 import * as node from '../core/node.js';
 import { Window } from '../core/window.js';
@@ -201,6 +202,24 @@ export class GnomeWindows {
         }
     }
 
+    /** Calls a function once no window is queued to move any more */
+    private when_moved(func: () => void) {
+        const { ext } = this;
+        if (ext.movements.size === 0) {
+            func();
+            return;
+        }
+
+        const source = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
+            if (ext.movements.size !== 0) return GLib.SOURCE_CONTINUE;
+
+            func();
+            ext.timeouts.delete(source);
+            return GLib.SOURCE_REMOVE;
+        });
+        ext.timeouts.add(source);
+    }
+
     /** Runs `react` from the main loop, once it's idle, if the window is still there by then */
     private later(win: Window<mutter.MutterWindow>, react: () => void) {
         this.ext.register_fn(() => {
@@ -384,7 +403,7 @@ export class GnomeWindows {
     /** Triggered when a window has been focused */
     on_focused(win: Window<mutter.MutterWindow>) {
         // Track history of focused windows, but do not permit duplicates.
-        this.ext.focus_history.focused(win.entity, this.ext.active_workspace());
+        this.ext.focus_history.focused(win.entity, this.ext.desktop.active_workspace());
 
         this.size_signals_unblock(win);
 
@@ -471,11 +490,11 @@ export class GnomeWindows {
     }
 
     maximized_on_active_display(): boolean {
-        const aws = this.ext.workspace_id();
+        const aws = here(this.ext.desktop);
         for (const window of this.ext.windows.values()) {
             if (!window.handle.actor_exists()) continue;
 
-            const wws = this.ext.workspace_id(window);
+            const wws = place_of(window.handle);
             if (aws[0] === wws[0] && aws[1] === wws[1]) {
                 if (window.handle.is_maximized()) return true;
             }
@@ -580,7 +599,10 @@ export class GnomeWindows {
     ) {
         const actual_monitor = win.handle.monitor_id();
         const actual_workspace = win.handle.workspace_id();
-        const [expected_monitor, expected_workspace] = this.ext.placement(win);
+        const [expected_monitor, expected_workspace] = placement(
+            this.ext.gnome_forest?.forest.fork_of(win.entity) ?? null,
+            win.handle,
+        );
 
         if (expected_monitor != actual_monitor || actual_workspace != expected_workspace) {
             func(expected_monitor, actual_monitor, actual_workspace);
@@ -644,7 +666,7 @@ export class GnomeWindows {
         this.ext.windows.add(win);
 
         const grab_focus = () => {
-            this.ext.when_movements_empty(() => {
+            this.when_moved(() => {
                 const window = this.ext.windows.get(entity);
                 if (window) this.ext.register_fn(() => window.handle.request_activate(false));
             });

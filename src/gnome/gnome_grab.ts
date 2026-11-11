@@ -12,6 +12,7 @@ import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
 import type { MutterWindow } from './mutter_window.js';
 
+import { here, placement } from '../core/desktop.js';
 import * as geom from '../core/geom.js';
 import { GrabKind } from '../core/grab.js';
 import { movement_is_valid } from '../core/movement.js';
@@ -114,7 +115,7 @@ export class GnomeGrab {
 
         if (!preview) return;
 
-        const workspace = ext.active_workspace();
+        const workspace = ext.desktop.active_workspace();
         this.preview_timer = GLib.timeout_add(GLib.PRIORITY_LOW, 200, () => this.preview(win, workspace));
     }
 
@@ -129,7 +130,7 @@ export class GnomeGrab {
             return GLib.SOURCE_REMOVE;
         }
 
-        const [cursor, monitor] = ext.cursor_status();
+        const [cursor, monitor] = ext.desktop.pointer();
 
         // The tiled window under the pointer, or else the window's sibling in its fork
         let attach_to: Window<MutterWindow> | null = null;
@@ -153,7 +154,7 @@ export class GnomeGrab {
 
         const empty_area =
             gnome_forest.largest_on_workspace(monitor, workspace) === null
-                ? ext.sizes.outer_area(ext.monitor_work_area(monitor))
+                ? ext.sizes.outer_area(ext.desktop.work_area(monitor))
                 : null;
 
         const target: Target | null = attach_to && {
@@ -198,7 +199,7 @@ export class GnomeGrab {
         ext.gnome_windows.size_signals_unblock(win);
 
         const pointer = lib.cursor_rect();
-        const monitor = ext.placement(win)[0];
+        const monitor = placement(ext.gnome_forest?.forest.fork_of(win.entity) ?? null, win.handle)[0];
 
         const outcome = this.grab.end(win.handle, {
             kind: op === undefined ? GrabKind.Overview : lib.is_resize_op(op) ? GrabKind.Resize : GrabKind.Move,
@@ -255,7 +256,7 @@ export class GnomeGrab {
             crect.y -= tab_dimension;
         }
 
-        const top_level = gnome_forest.forest.find_toplevel(ext.workspace_id());
+        const top_level = gnome_forest.forest.find_toplevel(here(ext.desktop));
         if (top_level) geom.clamp(crect, top_level.area);
 
         const valid = movement_is_valid(movement, win.handle.rect(), side => {

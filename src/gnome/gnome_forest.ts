@@ -16,6 +16,7 @@ import { Stack } from '../stack.js';
 
 type TreeState = WorkspaceEvents.TreeState<Fork, WindowId, Meta.Workspace>;
 type WindowState = WorkspaceEvents.WindowState<WindowId, Meta.Workspace>;
+import { place_of } from '../core/desktop.js';
 import { Log } from '../log.js';
 
 /**
@@ -100,7 +101,7 @@ export class GnomeForest {
         this.detach_window(win.entity);
         if (!result.ok) {
             Log.debug(`attach to workspace: ${result.why}`);
-            this.attach_to_workspace(win, this.ext.workspace_id(win));
+            this.attach_to_workspace(win, place_of(win.handle));
         } else {
             Log.debug(`attaching to window ${win.entity}`);
             this.attach_to_window(result.value, win, { auto: 0 });
@@ -163,7 +164,7 @@ export class GnomeForest {
         if (window.is_tilable(this.ext.rules)) {
             window.ignore_detach = true;
             this.detach_window(window.entity);
-            this.attach_to_workspace(window, this.ext.workspace_id(window));
+            this.attach_to_workspace(window, place_of(window.handle));
         } else {
             this.detach_window(window.entity);
         }
@@ -212,8 +213,8 @@ export class GnomeForest {
      * - If no window is present, tile onto the monitor
      */
     on_drop(win: Window<MutterWindow>, via_overview: boolean = false) {
-        const [cursor, monitor] = this.ext.cursor_status();
-        const workspace = this.ext.active_workspace();
+        const [cursor, monitor] = this.ext.desktop.pointer();
+        const workspace = this.ext.desktop.active_workspace();
 
         let under_pointer: Window<MutterWindow> | null = null;
         for (const found of this.ext.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
