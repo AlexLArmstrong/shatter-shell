@@ -32,4 +32,60 @@ export class Window<H extends WindowHandle = WindowHandle> {
     get entity(): number {
         return this.handle.entity;
     }
+
+    /**
+     * Whether the window may be tiled, as far as what it is goes. Being minimized, maximized or
+     * fullscreen for now doesn't count.
+     *
+     * The user's choice wins. Otherwise only normal windows that can be resized to a size that leaves
+     * room for others, that aren't transient or a drop-down terminal, that have a class, and that the
+     * floating exceptions don't mention, are tiled.
+     */
+    is_tilable(rules: TilingRules): boolean {
+        if (this.force_tile) return true;
+        if (this.floating) return false;
+
+        const handle = this.handle;
+
+        // Quake-style terminals such as Tilix's quake mode
+        if (handle.role() === 'quake') return false;
+
+        const { min, max } = handle.size_limits();
+
+        if (min && max) {
+            const allows_resize = max[0] > min[0] && max[1] > min[1];
+            if (!allows_resize) return false;
+        }
+
+        // Some windows have a very big minimum size, leaving insufficient space for neighbouring
+        // windows, such as Steam and Winboat at certain scalings
+        if (min) {
+            const [width, height] = rules.oversized();
+            if ((width > 0 && min[0] > width) || (height > 0 && min[1] > height)) return false;
+        }
+
+        let wm_class = handle.wm_class();
+        if (wm_class !== null && !wm_class.trim().length) {
+            wm_class = handle.name();
+        }
+
+        return (
+            handle.is_normal()
+            && !handle.skips_taskbar()
+            // Transient windows are most likely dialogs
+            && !handle.is_transient()
+            // If a window lacks a class, it's probably a web browser dialog
+            && wm_class !== null
+            && !rules.shall_float(wm_class, handle.title())
+        );
+    }
+}
+
+/** The settings that decide which windows may be tiled */
+export interface TilingRules {
+    /** The minimum [width, height] above which a window is too big to tile, where 0 means no limit */
+    oversized(): [number, number];
+
+    /** Whether the floating exceptions say that windows of this class and title float */
+    shall_float(wm_class: string, title: string): boolean;
 }

@@ -56,7 +56,7 @@ import {
     workspace_on,
 } from './core/monitor_changes.js';
 import { Signals } from './core/signals.js';
-import { Window } from './core/window.js';
+import { type TilingRules, Window } from './core/window.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
@@ -151,6 +151,12 @@ export class Ext {
     private readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
 
     private size_requests: Map<GObject.Object, SignalID> = new Map();
+
+    /** The settings that decide which windows may be tiled */
+    readonly rules: TilingRules = {
+        oversized: () => [this.settings.get_oversized_window_width(), this.settings.get_oversized_window_height()],
+        shall_float: (wm_class, title) => this.conf.window_shall_float(wm_class, title),
+    };
 
     /** The movements that have been queued for windows */
     movements: Map<WindowId, Rect> = new Map();
@@ -666,7 +672,7 @@ export class Ext {
         this.show_border_on_focused();
 
         const previous = this.focus_history.previous;
-        if (this.auto_tiler && win.handle.is_tilable() && previous !== null) {
+        if (this.auto_tiler && win.is_tilable(this.rules) && previous !== null) {
             const prev = this.windows.get(previous);
             const is_attached = this.auto_tiler.attached.contains(previous);
 
@@ -755,7 +761,7 @@ export class Ext {
     /** Unmaximize any maximized windows on the same workspace. */
     unmaximize_workspace(win: Window<mutter.MutterWindow>) {
         if (this.auto_tiler) {
-            if (!win.handle.is_tilable()) {
+            if (!win.is_tilable(this.rules)) {
                 return;
             }
 
@@ -917,7 +923,7 @@ export class Ext {
         if (this.auto_tiler && !win.floating) {
             if (this.auto_tiler.attached.contains(win.entity)) {
                 this.schedule_workspace_changes();
-            } else if (win.handle.is_tilable()) {
+            } else if (win.is_tilable(this.rules)) {
                 this.auto_tiler.attach_to_workspace(this, win, this.workspace_id(win));
             }
 
@@ -1256,7 +1262,7 @@ export class Ext {
     // Snaps all windows to the window grid
     snap_windows() {
         for (const window of this.windows.values()) {
-            if (window.handle.is_tilable()) this.tiler.snap(this, window);
+            if (window.is_tilable(this.rules)) this.tiler.snap(this, window);
         }
     }
 
@@ -1501,7 +1507,7 @@ export class Ext {
             });
         };
 
-        if (this.auto_tiler && !win.handle.meta.minimized && win.handle.is_tilable()) {
+        if (this.auto_tiler && !win.handle.meta.minimized && win.is_tilable(this.rules)) {
             const id = actor.connect('first-frame', () => {
                 this.auto_tiler?.auto_tile(this, win, this.init);
                 grab_focus();
@@ -1523,7 +1529,7 @@ export class Ext {
                 || window.handle.workspace_id() != workspace
             )
                 continue;
-            if (window.handle.is_tilable() && window.handle.rect().contains_rect(cursor)) yield window;
+            if (window.is_tilable(this.rules) && window.handle.rect().contains_rect(cursor)) yield window;
         }
     }
 

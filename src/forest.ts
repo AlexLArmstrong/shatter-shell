@@ -538,7 +538,7 @@ export class Forest {
 
         const window_compare = (entity: WindowId) => {
             const window = ext.windows.get(entity);
-            if (window && window.handle.is_tilable()) {
+            if (window && window.is_tilable(ext.rules)) {
                 const rect = window.handle.rect();
                 const size = rect.width * rect.height;
                 if (size > largest_size) {

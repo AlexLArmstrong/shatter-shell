@@ -22,4 +22,31 @@ export interface WindowHandle {
 
     /** The tab bar of the stack that the window is in, if it has one */
     readonly stack: number | null;
+
+    /** The name of the window's app */
+    name(): string;
+
+    title(): string;
+
+    wm_class(): string | null;
+
+    /** The window's role, such as 'quake' for a drop-down terminal */
+    role(): string | null;
+
+    /** The smallest and largest size that the window allows, where it says */
+    size_limits(): SizeLimits;
+
+    /** Whether the window is a normal window, rather than a dialog, menu or the like */
+    is_normal(): boolean;
+
+    skips_taskbar(): boolean;
+
+    /** Whether the window belongs to another one, as dialogs do */
+    is_transient(): boolean;
+}
+
+/** A window's smallest and largest [width, height], each only if the window says */
+export interface SizeLimits {
+    min: [number, number] | null;
+    max: [number, number] | null;
 }

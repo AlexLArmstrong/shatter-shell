@@ -204,7 +204,7 @@ export class Tiler {
             ext.register_fn(() => win.handle.request_activate(true));
         };
 
-        if (ext.auto_tiler && win.handle.is_tilable()) {
+        if (ext.auto_tiler && win.is_tilable(ext.rules)) {
             if (this.queue.length === 2) return;
             this.queue.send(() => {
                 const focused = ext.get_focused_window();

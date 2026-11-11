@@ -319,7 +319,7 @@ export class AutoTiler {
 
     /** Takes a window out of its tree, and tiles it on the workspace where mutter has it now */
     private retile_on_its_workspace(ext: Ext, window: Window<MutterWindow>) {
-        if (window.handle.is_tilable()) {
+        if (window.is_tilable(ext.rules)) {
             window.ignore_detach = true;
             this.detach_window(ext, window.entity);
             this.attach_to_workspace(ext, window, ext.workspace_id(window));
@@ -755,7 +755,7 @@ export class AutoTiler {
             return Err('tiled window and attach window are the same window');
         }
 
-        if (!onto.handle.is_tilable()) {
+        if (!onto.is_tilable(ext.rules)) {
             return Err('focused window is not tilable');
         }
 

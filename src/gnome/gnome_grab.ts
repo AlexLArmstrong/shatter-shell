@@ -98,7 +98,7 @@ export class GnomeGrab {
         if (!win) return;
 
         win.handle.grab = true;
-        if (!win.handle.is_tilable()) return;
+        if (!win.is_tilable(ext.rules)) return;
 
         this.cancel();
 
@@ -188,7 +188,7 @@ export class GnomeGrab {
             win.handle.grab = false;
         }
 
-        if (win !== null && win.handle.is_tilable()) this.drop(win, op);
+        if (win !== null && win.is_tilable(this.ext.rules)) this.drop(win, op);
 
         this.cancel();
     }

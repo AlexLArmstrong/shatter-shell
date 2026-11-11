@@ -1,5 +1,5 @@
 import type { Window } from '../core/window.js';
-import type { WindowHandle } from '../core/window_handle.js';
+import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 import type { Ext } from '../extension.js';
 import type { Fork } from '../fork.js';
 
@@ -369,56 +369,32 @@ export class MutterWindow implements WindowHandle {
         return this.meta.maximized_vertically && !this.meta.maximized_horizontally;
     }
 
-    /**
-     * Whether this window is tilable.
-     *
-     * The returned value is not expected to change often.
-     * Temporary properties like minimized, maximized, and fullscreen are
-     * not included here.
-     */
-    is_tilable(): boolean {
-        const managed = this.managed();
-        if (managed?.force_tile) return true;
-        if (managed?.floating) return false;
+    /** The window's role, such as 'quake' for a drop-down terminal */
+    role(): string | null {
+        return this.meta.get_role();
+    }
 
-        // Quake-style terminals such as Tilix's quake mode.
-        if (this.meta.get_role() === 'quake') return false;
-
+    /** The smallest and largest size that the window allows, where it says */
+    size_limits(): SizeLimits {
         const [max_known, max_width, max_height] = this.meta.get_max_size();
         const [min_known, min_width, min_height] = this.meta.get_min_size();
+        return {
+            min: min_known ? [min_width, min_height] : null,
+            max: max_known ? [max_width, max_height] : null,
+        };
+    }
 
-        if (max_known && min_known) {
-            const allows_resize = max_width > min_width && max_height > min_height;
-            if (!allows_resize) return false;
-        }
+    /** Whether the window is a normal window, rather than a dialog, menu or the like */
+    is_normal(): boolean {
+        return this.meta.window_type == Meta.WindowType.NORMAL;
+    }
 
-        if (min_known) {
-            // Some windows have a very big minimum size, leaving insufficient space for neighbouring windows.
-            // Exclude these oversized windows. Some examples are Steam and Winboat at certain scalings.
-            const oversized_window_width = this.ext.settings.get_oversized_window_width();
-            const oversized_window_height = this.ext.settings.get_oversized_window_height();
-            const is_oversized =
-                (oversized_window_width > 0 && min_width > oversized_window_width)
-                || (oversized_window_height > 0 && min_height > oversized_window_height);
-            if (is_oversized) return false;
-        }
+    skips_taskbar(): boolean {
+        return this.meta.is_skip_taskbar();
+    }
 
-        let wm_class = this.meta.get_wm_class();
-        if (wm_class !== null && !wm_class.trim().length) {
-            wm_class = this.name();
-        }
-
-        return (
-            // Only normal windows will be considered for tiling
-            this.meta.window_type == Meta.WindowType.NORMAL
-            && !this.meta.is_skip_taskbar()
-            // Transient windows are most likely dialogs
-            && !this.is_transient()
-            // If a window lacks a class, it's probably a web browser dialog
-            && wm_class !== null
-            // Floating window exclusions from config
-            && !this.ext.conf.window_shall_float(wm_class, this.title())
-        );
+    wm_class(): string | null {
+        return this.meta.get_wm_class();
     }
 
     is_transient(): boolean {
@@ -714,12 +690,12 @@ export class MutterWindow implements WindowHandle {
 
     was_tilable: boolean = false;
     reconsider_tiling(update_auto_tiler: boolean = true) {
-        const is_tilable = this.is_tilable();
-        if (this.was_tilable == is_tilable) return;
-        this.was_tilable = is_tilable;
-
         const managed = this.managed();
         if (!managed) return;
+
+        const is_tilable = managed.is_tilable(this.ext.rules);
+        if (this.was_tilable == is_tilable) return;
+        this.was_tilable = is_tilable;
 
         if (is_tilable) {
             this.ext.connect_tilable_window_signals(managed);

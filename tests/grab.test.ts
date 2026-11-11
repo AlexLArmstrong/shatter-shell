@@ -2,28 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import type { Rect } from '../src/core/geom.js';
-import type { WindowHandle } from '../src/core/window_handle.js';
 
 import { type Drop, Grab, GrabKind, type Target } from '../src/core/grab.js';
 import { Movement } from '../src/core/movement.js';
-
-/** A window whose frame the test moves */
-class FakeWindow implements WindowHandle {
-    readonly stack = null;
-    constructor(
-        readonly entity: number,
-        public frame: Rect,
-    ) {}
-    rect(): Rect {
-        return { ...this.frame };
-    }
-    monitor_id() {
-        return 0;
-    }
-    workspace_id() {
-        return 0;
-    }
-}
+import { FakeWindow } from './fake_window.js';
 
 const at = (x: number, y: number, width = 100, height = 100): Rect => ({ x, y, width, height });
 
