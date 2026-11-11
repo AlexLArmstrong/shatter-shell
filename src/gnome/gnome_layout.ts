@@ -17,6 +17,7 @@ import type { GnomeOverlay } from './gnome_overlay.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MutterWindow } from './mutter_window.js';
 
+import { resize } from '../core/resize.js';
 import { Log } from '../log.js';
 import { type Stack, TAB_HEIGHT_UNSCALED } from '../stack.js';
 
@@ -57,7 +58,7 @@ export class GnomeLayout {
 
     /** Resizes the tree around a window that the user resized by `movement` to `rect` */
     resize(forest: Forest<Stack>, fork: Fork, window: WindowId, movement: Movement, rect: Rect) {
-        forest.resize(this.layout(forest), fork, window, movement, rect);
+        resize(forest, this.layout(forest), fork, window, movement, rect);
     }
 
     /** Moves every window to where the tree put it, and places the tab bars that need it */

@@ -12,6 +12,7 @@ import { Movement } from '../src/core/movement.js';
 import { NodeKind, stack_remove } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
 import { Direction } from '../src/core/placement.js';
+import { resize } from '../src/core/resize.js';
 
 /** A tab bar that remembers what it was asked */
 class FakeTabBar implements TabBar {
@@ -298,7 +299,7 @@ describe('Forest', () => {
         forest.attach_window(1, 2, AUTO, false);
         const layout = forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });
 
-        forest.resize(layout, top, 1, Movement.GROW | Movement.RIGHT, at(0, 0, 600, 500));
+        resize(forest, layout, top, 1, Movement.GROW | Movement.RIGHT, at(0, 0, 600, 500));
 
         assert.equal(top.length_left, 600);
         assert.equal(forest.requested.get(1)?.rect.width, 608);
