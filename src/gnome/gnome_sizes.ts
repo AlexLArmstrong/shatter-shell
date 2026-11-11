@@ -5,8 +5,8 @@ import type { LayoutSizes } from '../core/layout_sizes.js';
 import type { Windows } from '../core/windows.js';
 import type { ExtensionSettings } from '../settings.js';
 import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
+import type { GnomeGrid } from './gnome_grid.js';
 import type { GnomeLayout } from './gnome_layout.js';
-import type { GnomeTilingMode } from './gnome_tiling_mode.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MutterWindow } from './mutter_window.js';
 import type { ShellSignals } from './shell_signals.js';
@@ -25,7 +25,7 @@ export class GnomeSizes {
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_layout: GnomeLayout,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
-        private readonly gnome_tiling_mode: GnomeTilingMode,
+        private readonly gnome_grid: GnomeGrid,
     ) {}
 
     /** Reads the sizes from the settings, as the extension starts */
@@ -112,9 +112,9 @@ export class GnomeSizes {
 
     /** Snaps the windows that are snapped to the grid to it again */
     private snap_again() {
-        for (const entity of this.gnome_tiling_mode.snapped) {
+        for (const entity of this.gnome_grid.snapped) {
             const window = this.windows.get(entity);
-            if (window) this.gnome_tiling_mode.snap(window);
+            if (window) this.gnome_grid.snap(window);
         }
     }
 }

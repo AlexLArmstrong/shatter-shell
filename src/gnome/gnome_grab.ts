@@ -11,9 +11,9 @@ import type { Windows } from '../core/windows.js';
 import type { ExtensionSettings } from '../settings.js';
 import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
 import type { GnomeFocus } from './gnome_focus.js';
+import type { GnomeGrid } from './gnome_grid.js';
 import type { GnomeLayout } from './gnome_layout.js';
 import type { GnomeOverlay } from './gnome_overlay.js';
-import type { GnomeTilingMode } from './gnome_tiling_mode.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MainLoop } from './main_loop.js';
 import type { MutterDesktop } from './mutter_desktop.js';
@@ -52,7 +52,7 @@ export class GnomeGrab {
         private readonly gnome_layout: GnomeLayout,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
         private readonly gnome_focus: GnomeFocus,
-        private readonly gnome_tiling_mode: GnomeTilingMode,
+        private readonly gnome_grid: GnomeGrid,
         private readonly grab: Grab,
     ) {}
 
@@ -257,7 +257,7 @@ export class GnomeGrab {
                 this.resize(win, outcome.movement);
                 break;
             case 'snap':
-                this.gnome_tiling_mode.snap(win);
+                this.gnome_grid.snap(win);
                 break;
         }
     }

@@ -203,3 +203,34 @@ export function resize_step(rect: Rect, step: Rect, area: Rect): Rect {
         height: clamped.height - (clamped.y - moved.y),
     };
 }
+
+/** The cells that the keyboard moves a window that isn't tiled by, in a direction, as [dx, dy, dwidth, dheight] */
+export function grid_move_cells(direction: Direction): [number, number, number, number] {
+    switch (direction) {
+        case Direction.Left:
+            return [-1, 0, 0, 0];
+        case Direction.Down:
+            return [0, 1, 0, 0];
+        case Direction.Up:
+            return [0, -1, 0, 0];
+        case Direction.Right:
+            return [1, 0, 0, 0];
+    }
+}
+
+/**
+ * The cells that the keyboard resizes a window that isn't tiled by, in a direction: down and right
+ * grow it, up and left shrink it, as [dx, dy, dwidth, dheight]
+ */
+export function grid_resize_cells(direction: Direction): [number, number, number, number] {
+    switch (direction) {
+        case Direction.Down:
+            return [0, 0, 0, 1];
+        case Direction.Left:
+            return [0, 0, -1, 0];
+        case Direction.Up:
+            return [0, 0, 0, -1];
+        case Direction.Right:
+            return [0, 0, 1, 0];
+    }
+}

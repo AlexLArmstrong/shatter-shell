@@ -25,7 +25,7 @@ export class Ext {
 
     constructor(private readonly parts: Parts) {
         parts.main_loop.later(() => {
-            if (parts.gnome_auto_tiling.gnome_forest) parts.gnome_tiling_mode.snap_all();
+            if (parts.gnome_auto_tiling.gnome_forest) parts.gnome_grid.snap_all();
         });
     }
 

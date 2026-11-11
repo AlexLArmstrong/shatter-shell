@@ -6,6 +6,8 @@ import type { Rect } from '../src/core/geom.js';
 import {
     grid_cell,
     grid_change,
+    grid_move_cells,
+    grid_resize_cells,
     nearest_monitor,
     resize_step,
     resize_steps,
@@ -91,5 +93,14 @@ describe('resize steps', () => {
         assert.deepEqual(resize_step(at(100, 100, 200, 200), at(0, 0, 64, 0), area), at(100, 100, 264, 200));
         assert.deepEqual(resize_step(at(10, 100, 200, 200), at(-64, 0, 64, 0), area), at(0, 100, 156, 200));
         assert.deepEqual(resize_step(at(900, 100, 100, 200), at(0, 0, 64, 0), area), at(900, 100, 100, 200));
+    });
+});
+
+describe('grid_move_cells and grid_resize_cells', () => {
+    test('move one cell that way, and grow down and right or shrink up and left', () => {
+        assert.deepEqual(grid_move_cells(Direction.Left), [-1, 0, 0, 0]);
+        assert.deepEqual(grid_move_cells(Direction.Down), [0, 1, 0, 0]);
+        assert.deepEqual(grid_resize_cells(Direction.Right), [0, 0, 1, 0]);
+        assert.deepEqual(grid_resize_cells(Direction.Up), [0, 0, 0, -1]);
     });
 });

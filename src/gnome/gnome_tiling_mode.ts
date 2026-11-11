@@ -1,5 +1,4 @@
 import Mtk from 'gi://Mtk';
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { LayoutSizes } from '../core/layout_sizes.js';
 import type { TabBars } from '../core/node.js';
@@ -18,7 +17,16 @@ import type { MutterWindow } from './mutter_window.js';
 import { place_of, placement } from '../core/desktop.js';
 import { Events } from '../core/events.js';
 import { copy_rect, type Rect, rects_equal } from '../core/geom.js';
-import { grid_cell, grid_change, nearest_monitor, resize_step, resize_steps, window_or_monitor } from '../core/grid.js';
+import {
+    grid_cell,
+    grid_change,
+    grid_move_cells,
+    grid_resize_cells,
+    nearest_monitor,
+    resize_step,
+    resize_steps,
+    window_or_monitor,
+} from '../core/grid.js';
 import { calculate } from '../core/movement.js';
 import * as Node from '../core/node.js';
 import { Direction, keyboard_move } from '../core/placement.js';
@@ -26,6 +34,7 @@ import { Window } from '../core/window.js';
 import * as exec from '../executor.js';
 import * as Lib from '../lib.js';
 import { Log } from '../log.js';
+import { work_areas } from './gnome_grid.js';
 import * as mutter from './mutter_window.js';
 const { monitorID } = Lib;
 
@@ -47,9 +56,6 @@ export class GnomeTilingMode {
 
     queue: exec.ChannelExecutor<() => void> = new exec.ChannelExecutor();
 
-    /** The windows that are snapped to the grid */
-    readonly snapped = new Set<WindowId>();
-
     constructor(
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
@@ -66,18 +72,18 @@ export class GnomeTilingMode {
     ) {
         this.mode_bindings = {
             'management-orientation': () => this.toggle_orientation(),
-            'tile-move-left': () => this.move_left(),
-            'tile-move-down': () => this.move_down(),
-            'tile-move-up': () => this.move_up(),
-            'tile-move-right': () => this.move_right(),
+            'tile-move-left': () => this.move_toward(Direction.Left),
+            'tile-move-down': () => this.move_toward(Direction.Down),
+            'tile-move-up': () => this.move_toward(Direction.Up),
+            'tile-move-right': () => this.move_toward(Direction.Right),
             'tile-resize-left': () => this.resize(Direction.Left),
             'tile-resize-down': () => this.resize(Direction.Down),
             'tile-resize-up': () => this.resize(Direction.Up),
             'tile-resize-right': () => this.resize(Direction.Right),
-            'tile-swap-left': () => this.swap_left(),
-            'tile-swap-down': () => this.swap_down(),
-            'tile-swap-up': () => this.swap_up(),
-            'tile-swap-right': () => this.swap_right(),
+            'tile-swap-left': () => this.swap_toward(Direction.Left),
+            'tile-swap-down': () => this.swap_toward(Direction.Down),
+            'tile-swap-up': () => this.swap_toward(Direction.Up),
+            'tile-swap-right': () => this.swap_toward(Direction.Right),
             'tile-accept': () => this.accept(),
             'tile-reject': () => this.exit(),
             'toggle-stacking': () => this.toggle_stacking(),
@@ -321,46 +327,6 @@ export class GnomeTilingMode {
         this.overlay_watch(focused);
     }
 
-    move_left(window?: WindowId) {
-        this.move(
-            window ?? this.tiling_mode.window,
-            -1,
-            0,
-            0,
-            0,
-            Direction.Left,
-            this.window_or_monitor(Direction.Left),
-        );
-    }
-
-    move_down(window?: WindowId) {
-        this.move(
-            window ?? this.tiling_mode.window,
-            0,
-            1,
-            0,
-            0,
-            Direction.Down,
-            this.window_or_monitor(Direction.Down),
-        );
-    }
-
-    move_up(window?: WindowId) {
-        this.move(window ?? this.tiling_mode.window, 0, -1, 0, 0, Direction.Up, this.window_or_monitor(Direction.Up));
-    }
-
-    move_right(window?: WindowId) {
-        this.move(
-            window ?? this.tiling_mode.window,
-            1,
-            0,
-            0,
-            0,
-            Direction.Right,
-            this.window_or_monitor(Direction.Right),
-        );
-    }
-
     resize(direction: Direction) {
         if (this.tiling_mode.window === null) return;
         this.tiling_mode.resizing = true;
@@ -368,22 +334,7 @@ export class GnomeTilingMode {
         if (this.gnome_auto_tiling.gnome_forest && !this.windows.get(this.tiling_mode.window)?.floating) {
             this.resize_auto(direction);
         } else {
-            let array: [number, number, number, number];
-            switch (direction) {
-                case Direction.Down:
-                    array = [0, 0, 0, 1];
-                    break;
-                case Direction.Left:
-                    array = [0, 0, -1, 0];
-                    break;
-                case Direction.Up:
-                    array = [0, 0, 0, -1];
-                    break;
-                default:
-                    array = [0, 0, 1, 0];
-            }
-
-            const [x, y, w, h] = array;
+            const [x, y, w, h] = grid_resize_cells(direction);
 
             this.swap_window = null;
             this.rect_by_active_area((_monitor, rect) => {
@@ -401,39 +352,19 @@ export class GnomeTilingMode {
         }
     }
 
-    swap_left() {
-        if (this.swap_window !== null) {
-            const window = this.windows.get(this.swap_window);
-            if (window) this.swap(this.gnome_focus.toward(Direction.Left, window));
-        } else {
-            this.swap(this.gnome_focus.toward(Direction.Left, null));
-        }
+    /** Moves the window being tiled, or `window`, in a direction: in its tree, or on the grid */
+    move_toward(direction: Direction, window?: WindowId) {
+        const [dx, dy, dw, dh] = grid_move_cells(direction);
+        this.move(window ?? this.tiling_mode.window, dx, dy, dw, dh, direction, this.window_or_monitor(direction));
     }
 
-    swap_down() {
+    /** Picks the window to swap with in a direction, from the one picked so far, or the focused one */
+    swap_toward(direction: Direction) {
         if (this.swap_window !== null) {
             const window = this.windows.get(this.swap_window);
-            if (window) this.swap(this.gnome_focus.toward(Direction.Down, window));
+            if (window) this.swap(this.gnome_focus.toward(direction, window));
         } else {
-            this.swap(this.gnome_focus.toward(Direction.Down, null));
-        }
-    }
-
-    swap_up() {
-        if (this.swap_window !== null) {
-            const window = this.windows.get(this.swap_window);
-            if (window) this.swap(this.gnome_focus.toward(Direction.Up, window));
-        } else {
-            this.swap(this.gnome_focus.toward(Direction.Up, null));
-        }
-    }
-
-    swap_right() {
-        if (this.swap_window !== null) {
-            const window = this.windows.get(this.swap_window);
-            if (window) this.swap(this.gnome_focus.toward(Direction.Right, window));
-        } else {
-            this.swap(this.gnome_focus.toward(Direction.Right, null));
+            this.swap(this.gnome_focus.toward(direction, null));
         }
     }
 
@@ -514,32 +445,6 @@ export class GnomeTilingMode {
             this.events.emit('exited');
         }
     }
-
-    /** Snaps every window that may be tiled to the grid */
-    snap_all() {
-        for (const window of this.windows.values()) {
-            if (window.is_tilable(this.rules)) this.snap(window);
-        }
-    }
-
-    snap(win: Window<mutter.MutterWindow>) {
-        const cell = grid_cell(
-            this.desktop.work_area(win.handle.monitor_id()),
-            this.sizes.column_size,
-            this.sizes.row_size,
-        );
-        const rect = win.handle.rect();
-
-        win.handle.move(grid_change(rect, cell, [0, 0, 0, 0], work_areas()) ?? rect);
-
-        this.snapped.add(win.entity);
-    }
-}
-
-/** The work area of every monitor, on the active workspace */
-function work_areas(): Array<Rect> {
-    const workspace = global.workspace_manager.get_active_workspace();
-    return Main.layoutManager.monitors.map((_mon, i: number) => workspace.get_work_area_for_monitor(i));
 }
 
 /** The monitor nearest to the window's in a direction, with its work area */

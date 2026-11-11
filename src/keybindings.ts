@@ -54,13 +54,17 @@ export class Keybindings {
 
             'toggle-stacking-global': () => gnome_auto_tiling.gnome_forest?.toggle_stacking(),
 
-            'tile-move-left-global': () => gnome_tiling_mode.move_left(gnome_windows.get_focused_window()?.entity),
+            'tile-move-left-global': () =>
+                gnome_tiling_mode.move_toward(Direction.Left, gnome_windows.get_focused_window()?.entity),
 
-            'tile-move-down-global': () => gnome_tiling_mode.move_down(gnome_windows.get_focused_window()?.entity),
+            'tile-move-down-global': () =>
+                gnome_tiling_mode.move_toward(Direction.Down, gnome_windows.get_focused_window()?.entity),
 
-            'tile-move-up-global': () => gnome_tiling_mode.move_up(gnome_windows.get_focused_window()?.entity),
+            'tile-move-up-global': () =>
+                gnome_tiling_mode.move_toward(Direction.Up, gnome_windows.get_focused_window()?.entity),
 
-            'tile-move-right-global': () => gnome_tiling_mode.move_right(gnome_windows.get_focused_window()?.entity),
+            'tile-move-right-global': () =>
+                gnome_tiling_mode.move_toward(Direction.Right, gnome_windows.get_focused_window()?.entity),
         };
 
         gnome_tiling_mode.events.on('entered', () => {

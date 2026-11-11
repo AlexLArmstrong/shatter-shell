@@ -22,6 +22,7 @@ import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeFocus } from './gnome/gnome_focus.js';
 import { GnomeForest } from './gnome/gnome_forest.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
+import { GnomeGrid } from './gnome/gnome_grid.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
 import { GnomeOverlay } from './gnome/gnome_overlay.js';
@@ -51,6 +52,7 @@ export interface Parts {
     readonly gnome_auto_tiling: GnomeAutoTiling;
     readonly gnome_monitors: GnomeMonitors;
     readonly gnome_tiling_mode: GnomeTilingMode;
+    readonly gnome_grid: GnomeGrid;
     readonly gnome_grab: GnomeGrab;
     readonly gnome_sizes: GnomeSizes;
     readonly gnome_workspaces: GnomeWorkspaces;
@@ -167,6 +169,7 @@ export function build_parts(conf: Config): Parts {
         gnome_auto_tiling,
         monitors,
     );
+    const gnome_grid = new GnomeGrid(rules, desktop, windows, sizes);
     const gnome_tiling_mode = new GnomeTilingMode(
         rules,
         main_loop,
@@ -202,7 +205,7 @@ export function build_parts(conf: Config): Parts {
         gnome_layout,
         gnome_auto_tiling,
         gnome_focus,
-        gnome_tiling_mode,
+        gnome_grid,
         grab,
     );
     const gnome_sizes = new GnomeSizes(
@@ -213,7 +216,7 @@ export function build_parts(conf: Config): Parts {
         gnome_windows,
         gnome_layout,
         gnome_auto_tiling,
-        gnome_tiling_mode,
+        gnome_grid,
     );
     const gnome_workspaces = new GnomeWorkspaces(
         rules,
@@ -258,6 +261,7 @@ export function build_parts(conf: Config): Parts {
         gnome_auto_tiling,
         gnome_monitors,
         gnome_tiling_mode,
+        gnome_grid,
         gnome_grab,
         gnome_sizes,
         gnome_workspaces,
