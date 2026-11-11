@@ -8,6 +8,7 @@ import type { Fork } from './fork.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 
 import * as geom from './core/geom.js';
+import { copy_rect, type Rect } from './core/geom.js';
 import { Orientation } from './core/orientation.js';
 import * as WorkspaceEvents from './core/workspace_events.js';
 import * as lib from './lib.js';
@@ -174,7 +175,7 @@ export class AutoTiler {
                 fork.set_area(rect);
             }
 
-            this.tile(ext, fork, fork.area.copy());
+            this.tile(ext, fork, copy_rect(fork.area));
             return true;
         }
 
@@ -514,7 +515,7 @@ export class AutoTiler {
 
         const is_sibling = this.windows_are_siblings(win.entity, attach_to.entity);
 
-        const attach_area: Mtk.Rectangle =
+        const attach_area: Rect =
             (win.handle.stack === null && attach_to.handle.stack === null && is_sibling)
             || (win.handle.stack === null && is_sibling)
                 ? fork.area
@@ -598,7 +599,7 @@ export class AutoTiler {
         });
     }
 
-    tile(ext: Ext, fork: Fork, area: Mtk.Rectangle) {
+    tile(ext: Ext, fork: Fork, area: Rect) {
         this.forest.tile(ext, fork, area);
     }
 
@@ -815,7 +816,7 @@ export class AutoTiler {
  *
  * A null indicates that the window should be stacked
  */
-export function cursor_placement(ext: Ext, area: Mtk.Rectangle, cursor: Mtk.Rectangle): MoveByCursor | null {
+export function cursor_placement(ext: Ext, area: Rect, cursor: Mtk.Rectangle): MoveByCursor | null {
     const { LEFT, RIGHT, TOP, BOTTOM } = geom.Side;
     const { HORIZONTAL, VERTICAL } = Orientation;
 

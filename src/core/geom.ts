@@ -164,6 +164,16 @@ export function nearest_side(
     return nearest;
 }
 
+/** A copy of a rectangle, as a plain object */
+export function copy_rect({ x, y, width, height }: Rect): Rect {
+    return { x, y, width, height };
+}
+
+/** Whether two rectangles are the same */
+export function rects_equal(a: Rect, b: Rect): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
 /** Whether `inner` lies wholly within `outer` */
 export function contains_rect(outer: Rect, inner: Rect): boolean {
     return (

@@ -430,7 +430,7 @@ export class Tiler {
 
                 if (!topfork) return;
 
-                const toparea = topfork.area;
+                const toparea = new Mtk.Rectangle(topfork.area);
 
                 const before = window.handle.rect();
 

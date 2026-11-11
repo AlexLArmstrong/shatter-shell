@@ -1,3 +1,4 @@
+import type { Rect } from '../core/geom.js';
 import type { Window } from '../core/window.js';
 import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 import type { Ext } from '../extension.js';
@@ -420,7 +421,7 @@ export class MutterWindow implements WindowHandle {
         return this.meta.get_transient_for() !== null;
     }
 
-    move(rect: Mtk.Rectangle, on_complete?: () => void) {
+    move(rect: Rect, on_complete?: () => void) {
         if (!this.same_workspace() && this.is_maximized()) {
             return;
         }
