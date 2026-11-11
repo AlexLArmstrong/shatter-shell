@@ -12,6 +12,7 @@ import * as Focus from './focus.js';
 import { Fork } from './fork.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
+import { GnomeWindows } from './gnome/gnome_windows.js';
 import * as mutter from './gnome/mutter_window.js';
 import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
@@ -23,19 +24,17 @@ import * as Tiling from './tiling.js';
 import * as utils from './utils.js';
 
 const display = global.display;
-const wim = global.window_manager;
 const wom = global.workspace_manager;
 
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 const { GlobalEvent, WindowEventType } = Events;
 const { cursor_rect } = Lib;
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-const { layoutManager, modalActorFocusStack, overview, panel, screenShield } = Main;
+const { layoutManager, overview, panel, screenShield } = Main;
 import type { Misc } from '@girs/gnome-shell';
 
 import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
@@ -123,6 +122,8 @@ export class Ext {
 
     /** Reads the gaps and the scale factor, and lays the trees out again when they change */
     readonly gnome_sizes = new GnomeSizes(this);
+    /** Connects GNOME's windows to {@link windows} */
+    readonly gnome_windows = new GnomeWindows(this);
 
     /** A display config update is triggered on a workspace addition */
     ignore_display_update: boolean = false;
@@ -150,8 +151,6 @@ export class Ext {
 
     /** The signals connected to global objects, which are disconnected when the extension is disabled */
     private readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
-
-    private size_requests: Map<GObject.Object, SignalID> = new Map();
 
     /** The settings that decide which windows may be tiled */
     readonly rules: TilingRules = {
@@ -248,12 +247,12 @@ export class Ext {
                 switch (event.event) {
                     case WindowEventType.Maximize:
                         this.gnome_grab.cancel();
-                        this.on_maximize(win);
+                        this.gnome_windows.on_maximize(win);
                         break;
 
                     case WindowEventType.Minimize:
                         this.gnome_grab.cancel();
-                        this.on_minimize(win);
+                        this.gnome_windows.on_minimize(win);
                         break;
 
                     case WindowEventType.Size:
@@ -294,7 +293,7 @@ export class Ext {
                 const actor = event.window.get_compositor_private<Meta.WindowActor | null>();
                 if (!actor) return;
 
-                this.on_window_create(event.window, actor);
+                this.gnome_windows.on_window_create(event.window, actor);
                 break;
 
             /** Stateless global events */
@@ -319,98 +318,9 @@ export class Ext {
         return monitorID(display.get_current_monitor());
     }
 
-    active_window_list(): Array<Window<mutter.MutterWindow>> {
-        const workspace = wom.get_active_workspace();
-        return this.tab_list(Meta.TabList.NORMAL_ALL, workspace);
-    }
-
     active_workspace(): WorkspaceID {
         const id = wom.get_active_workspace_index();
         return workspaceID(id);
-    }
-
-    /** Connects to a window signal and records it in the window's signals and tilable signals. */
-    connect_meta(
-        win: Window<mutter.MutterWindow>,
-        signal: keyof Meta.Window.SignalSignatures,
-        callback: () => void,
-    ): number {
-        const id = win.handle.meta.connect(signal, () => {
-            if (win.handle.actor_exists()) callback();
-        });
-
-        win.handle.signals.push(id);
-        win.handle.tilable_signals.push(id);
-
-        return id;
-    }
-
-    /**
-     * Connects an event that only calls `func` if the window isn't {@link MutterWindow.blocked}.
-     *
-     * See also {@link size_signals_block} and {@link size_signals_unblock}.
-     */
-    connect_size_signal(
-        win: Window<mutter.MutterWindow>,
-        signal: keyof Meta.Window.SignalSignatures,
-        func: () => void,
-    ): number {
-        return this.connect_meta(win, signal, () => {
-            if (!win.blocked) func();
-        });
-    }
-
-    /**
-     * Connects the relevant signals on every known window,
-     * used when the extension is re-enabled.
-     */
-    reconnect_each_windows_signals() {
-        for (const window of this.windows.values()) {
-            this.disconnect_tilable_window_signals(window);
-            window.handle.bind_window_events();
-            window.handle.was_tilable = false;
-            window.handle.reconsider_tiling(false);
-        }
-    }
-
-    connect_tilable_window_signals(win: Window<mutter.MutterWindow>) {
-        const debounce_size_event = () => {
-            const old = this.size_requests.get(win.handle.meta) ?? 0;
-            if (old) {
-                GLib.source_remove(old);
-            }
-
-            const new_s = GLib.timeout_add(GLib.PRIORITY_LOW, 150, () => {
-                this.register(Events.window_event(win, WindowEventType.Size));
-                this.size_requests.delete(win.handle.meta);
-                return GLib.SOURCE_REMOVE;
-            });
-            this.size_requests.set(win.handle.meta, new_s);
-        };
-
-        this.connect_meta(win, 'workspace-changed', () => {
-            this.register(Events.window_event(win, WindowEventType.Workspace));
-        });
-        this.connect_meta(win, 'notify::main-monitor', () => {
-            this.register(Events.window_event(win, WindowEventType.Workspace));
-        });
-
-        this.connect_size_signal(win, 'size-changed', debounce_size_event);
-        this.connect_size_signal(win, 'position-changed', debounce_size_event);
-
-        this.connect_size_signal(win, 'notify::minimized', () => {
-            this.register(Events.window_event(win, WindowEventType.Minimize));
-        });
-    }
-
-    disconnect_tilable_window_signals(win: Window<mutter.MutterWindow>) {
-        for (const signal of win.handle.tilable_signals) {
-            win.handle.meta.disconnect(signal);
-
-            const i = win.handle.signals.indexOf(signal);
-            if (i !== -1) win.handle.signals.splice(i, 1);
-        }
-        win.handle.tilable_signals = [];
     }
 
     exit_modes() {
@@ -465,11 +375,6 @@ export class Ext {
         this.focus_selector.up(this, null)?.handle.request_activate();
     }
 
-    get_focused_window(): Window<mutter.MutterWindow> | null {
-        const meta = display.get_focus_window() as Meta.Window | null;
-        return meta ? this.get_window(meta) : null;
-    }
-
     stack_select(select: (id: number, stack: stack.Stack) => WindowId | null | undefined, focus_shift: () => void) {
         const switched = this.stack_switch(stack => {
             const stack_con = this.auto_tiler?.forest.view_of(stack);
@@ -499,17 +404,11 @@ export class Ext {
     stack_switch(apply: (stack: node.NodeStack) => boolean): boolean {
         if (!this.auto_tiler) return false;
 
-        const window = this.get_focused_window();
+        const window = this.gnome_windows.get_focused_window();
         if (!window) return false;
 
         const node = this.auto_tiler.find_stack(window.entity);
         return node ? apply(node[1].inner) : false;
-    }
-
-    /** Fetches the window component from the entity associated with the metacity window metadata. */
-    get_window(meta: Meta.Window): Window<mutter.MutterWindow> | null {
-        const entity = this.window_entity(meta);
-        return entity === null ? null : (this.windows.get(entity) ?? null);
     }
 
     injections_add() {
@@ -550,12 +449,12 @@ export class Ext {
             this.restack();
 
             const activate_window = (window: Window<mutter.MutterWindow>) => {
-                this.on_focused(window);
+                this.gnome_windows.on_focused(window);
                 window.handle.request_activate(true);
                 this.focus_history.restart_from(window.entity);
             };
 
-            const focused = this.get_focused_window();
+            const focused = this.gnome_windows.get_focused_window();
             if (focused && focused.handle.same_workspace()) {
                 activate_window(focused);
                 return;
@@ -576,7 +475,7 @@ export class Ext {
             const workspace = wom.get_workspace_by_index(workspace_id);
             if (workspace) {
                 for (const win of workspace.list_windows()) {
-                    const window = this.get_window(win);
+                    const window = this.gnome_windows.get_window(win);
                     if (window && !window.handle.meta.minimized) {
                         activate_window(window);
                         return;
@@ -586,289 +485,9 @@ export class Ext {
         });
     }
 
-    on_destroy(win: WindowId) {
-        // Exit tiling adjustment mode on window destroy.
-        if (this.tiler.window !== null && win == this.tiler.window) this.tiler.exit(this);
-
-        this.focus_history.forget(win);
-
-        const window = this.windows.get(win);
-        if (!window) return;
-
-        const stack = window.handle.stack;
-
-        window.handle.destroying = true;
-
-        // Disconnect all signals on this window
-        for (const signal of window.handle.signals) window.handle.meta.disconnect(signal);
-        window.handle.signals = [];
-        window.handle.tilable_signals = [];
-
-        if (this.auto_tiler) {
-            const entity = this.auto_tiler.attached.get(win);
-            if (entity) {
-                const fork = entity;
-                if (fork?.right && fork.right.is_window(win)) {
-                    const entity = fork.right.inner.entities[0]!;
-
-                    this.windows.get(entity)?.handle.request_activate();
-                }
-            }
-        }
-
-        const stack_node = this.auto_tiler?.find_stack(win)?.[1].inner;
-
-        if (this.auto_tiler) this.auto_tiler.detach_window(this, win);
-
-        // If destroyed window belonged to a stack, ensure that the next window
-        // to be focused is also a window in the same stack
-        if (this.auto_tiler && stack !== null) {
-            const stack_object = this.auto_tiler.forest.stacks.get(stack);
-            const remaining = stack_node?.kind === node.NodeKind.STACK ? (stack_node.entities[0] ?? null) : null;
-            const next = this.windows.focus_after_stack_close(
-                win,
-                stack,
-                this.focus_history.current,
-                stack_object?.active ?? null,
-                remaining,
-            );
-
-            if (next !== null) {
-                this.focus_history.restart_from(next);
-                this.windows.get(next)?.handle.request_activate();
-            }
-        }
-
-        this.movements.delete(win);
-        this.windows.delete(win);
-    }
-
-    /** Triggered when a window has been focused */
-    on_focused(win: Window<mutter.MutterWindow>) {
-        // Track history of focused windows, but do not permit duplicates.
-        this.focus_history.focused(win.entity, this.active_workspace());
-
-        this.size_signals_unblock(win);
-
-        if (this.gnome_exceptions.picking) {
-            this.gnome_exceptions.add(win);
-        }
-
-        // Update the active tab in the stack.
-        if (null !== this.auto_tiler && null !== win.handle.stack) {
-            ext?.auto_tiler?.forest.stacks.get(win.handle.stack)?.activate(win.entity);
-        }
-
-        if (this.auto_tiler) {
-            for (const other of this.windows.to_unmaximize(win, this.rules)) other.handle.meta.unmaximize();
-        }
-
-        this.show_border_on_focused();
-
-        const previous = this.focus_history.previous;
-        if (this.auto_tiler && win.is_tilable(this.rules) && previous !== null) {
-            const prev = this.windows.get(previous);
-
-            if (prev && this.auto_tiler.attached.contains(previous)) {
-                switch (this.windows.previous_focus(win, prev, prev.handle.actor_exists())) {
-                    case 'unmaximize':
-                        prev.handle.meta.unmaximize();
-                        break;
-                    case 'unmaximize_and_restack':
-                        prev.handle.meta.unmaximize();
-                        if (prev.handle.stack !== null) this.auto_tiler.forest.stacks.get(prev.handle.stack)?.restack();
-                        break;
-                }
-            }
-        }
-
-        if (this.conf.log_on_focus) {
-            let msg =
-                `focused Window(${win.entity}) {\n`
-                + `  class: "${win.handle.meta.get_wm_class()}",\n`
-                + `  monitor: ${win.handle.monitor_id()},\n`
-                + `  name: ${win.handle.name()},\n`
-                + `  rect: ${geom.fmt(win.handle.rect())},\n`
-                + `  workspace: ${win.handle.workspace_id()},\n`
-                + `  stack: ${win.handle.stack},\n`;
-
-            if (this.auto_tiler) {
-                msg += `  fork: (${this.auto_tiler.attached.get(win.entity)?.id}),\n`;
-            }
-
-            Log.debug(msg + '}');
-        }
-    }
-
-    /** Remembers where a window was before it was first tiled, to put it back there when it's untiled */
-    on_tile_attach(window: WindowId) {
-        const w = this.windows.get(window);
-        if (w && w.prev_rect === null) {
-            w.prev_rect = w.handle.meta.get_frame_rect();
-        }
-    }
-
-    on_tile_detach(win: WindowId) {
-        if (!this.settings.get_untile_reset_windows()) return;
-        const window = this.windows.get(win);
-        if (window?.prev_rect && !window.ignore_detach) {
-            this.register(Events.window_move(this, window, window.prev_rect));
-            window.prev_rect = null;
-        }
-    }
-
-    show_border_on_focused() {
-        const focus = this.get_focused_window();
-        for (const win of this.windows.values()) {
-            if (win != focus) win.handle.hide_border();
-        }
-        if (focus) focus.handle.show_border();
-    }
-
-    hide_all_borders() {
-        for (const win of this.windows.values()) {
-            win.handle.hide_border();
-        }
-    }
-
-    maximized_on_active_display(): boolean {
-        const aws = this.workspace_id();
-        for (const window of this.windows.values()) {
-            if (!window.handle.actor_exists()) continue;
-
-            const wws = this.workspace_id(window);
-            if (aws[0] === wws[0] && aws[1] === wws[1]) {
-                if (window.handle.is_maximized()) return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** Handle window maximization notifications */
-    on_maximize(win: Window<mutter.MutterWindow>) {
-        if (win.handle.is_maximized()) {
-            // Raise maximized to top so stacks won't appear over them.
-            const actor = win.handle.meta.get_compositor_private<Meta.WindowActor | null>();
-            if (actor) global.window_group.set_child_above_sibling(actor, null);
-
-            this.on_monitor_changed(win, () => {
-                win.ignore_detach = true;
-                this.auto_tiler?.detach_window(this, win.entity);
-            });
-        } else {
-            // Retile on unmaximize after waiting for other events to complete, such as animations
-            this.register_fn(() => {
-                if (this.auto_tiler) {
-                    const fork_ent = this.auto_tiler.attached.get(win.entity);
-                    if (fork_ent) {
-                        const fork = fork_ent;
-                        if (fork) this.auto_tiler.tile(this, fork, fork.area);
-                    }
-                }
-            });
-        }
-    }
-
-    /** Handle window minimization notifications */
-    on_minimize(win: Window<mutter.MutterWindow>) {
-        if (this.get_focused_window() == win && this.settings.get_active_hint()) {
-            if (win.handle.meta.minimized) {
-                win.handle.hide_border();
-            } else {
-                this.show_border_on_focused();
-            }
-        }
-
-        if (this.auto_tiler) {
-            if (win.handle.meta.minimized) {
-                const attached = this.auto_tiler.attached.get(win.entity);
-                if (!attached) return;
-
-                const fork = attached;
-                if (!fork) return;
-
-                let attachment: boolean | number;
-                if (win.handle.stack !== null) {
-                    attachment = win.handle.stack;
-                } else {
-                    attachment = fork.left.is_window(win.entity);
-                }
-
-                win.handle.was_attached_to = [attached, attachment];
-                this.auto_tiler.detach_window(this, win.entity);
-            } else if (!win.floating) {
-                if (win.handle.was_attached_to) {
-                    const [entity, attachment] = win.handle.was_attached_to;
-                    delete win.handle.was_attached_to;
-
-                    const tiler = this.auto_tiler;
-
-                    // The fork may have left the tree while the window was minimized
-                    const fork = entity;
-                    if (!fork.detached) {
-                        if (typeof attachment === 'boolean') {
-                            tiler.forest.attach_fork(this, fork, win.entity, attachment);
-                            tiler.tile(this, fork, fork.area);
-                            return;
-                        } else {
-                            const stack = tiler.forest.stacks.get(attachment);
-                            if (stack) {
-                                const stack_info = tiler.find_stack(stack.active);
-                                if (stack_info) {
-                                    const stack_node: node.NodeStack = stack_info[1].inner;
-
-                                    tiler.forest.on_attach(win.entity);
-                                    node.stack_insert(this, stack_node, win.entity, true);
-                                    stack.activate(win.entity);
-                                    tiler.tile(this, fork, fork.area);
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                this.auto_tiler.auto_tile(this, win, false);
-            }
-        }
-    }
-
-    /** Handles the event of a window moving from one monitor to another. */
-    on_monitor_changed(
-        win: Window<mutter.MutterWindow>,
-        func: (exp_mon: MonitorID | null, act_mon: MonitorID, act_work: WorkspaceID) => void,
-    ) {
-        const actual_monitor = win.handle.monitor_id();
-        const actual_workspace = win.handle.workspace_id();
-        const [expected_monitor, expected_workspace] = this.placement(win);
-
-        if (expected_monitor != actual_monitor || actual_workspace != expected_workspace) {
-            func(expected_monitor, actual_monitor, actual_workspace);
-        }
-    }
-
     on_overview_shown() {
         this.exit_modes();
         this.gnome_grab.cancel();
-    }
-
-    on_window_create(window: Meta.Window, actor: Meta.WindowActor) {
-        const win = this.get_window(window);
-        if (!win) return;
-
-        actor.connect('destroy', () => {
-            if (win.handle.border) {
-                win.handle.border.destroy();
-                win.handle.border = null;
-            }
-
-            this.on_destroy(win.entity);
-
-            return false;
-        });
-
-        win.handle.reconsider_tiling(false);
     }
 
     on_workspace_added(_number: number) {
@@ -890,9 +509,9 @@ export class Ext {
             }
 
             if (win.handle.meta.minimized) {
-                this.size_signals_block(win);
+                this.gnome_windows.size_signals_block(win);
                 win.handle.meta.unminimize();
-                this.size_signals_unblock(win);
+                this.gnome_windows.size_signals_unblock(win);
             }
         }
     }
@@ -982,25 +601,8 @@ export class Ext {
             }),
         );
 
-        this.signals.connect(wim, () =>
-            wim.connect('size-change', (_, actor, event) => {
-                if (!this.auto_tiler) return;
-
-                const meta = actor.get_meta_window();
-                if (!meta) return;
-                const win = this.get_window(meta);
-                if (!win) return;
-
-                if (event === Meta.SizeChange.MAXIMIZE || event === Meta.SizeChange.UNMAXIMIZE) {
-                    this.register(Events.window_event(win, WindowEventType.Maximize));
-                } else {
-                    this.register(Events.window_event(win, WindowEventType.Fullscreen));
-                }
-            }),
-        );
-
         this.signals.connect(this.settings.ext, settings =>
-            settings.connect('changed::active-hint', () => this.show_border_on_focused()),
+            settings.connect('changed::active-hint', () => this.gnome_windows.show_border_on_focused()),
         );
 
         this.gnome_sizes.attach(this.signals);
@@ -1038,9 +640,9 @@ export class Ext {
 
         this.signals.connect(overview, () =>
             overview.connect('hiding', () => {
-                const window = this.get_focused_window();
+                const window = this.gnome_windows.get_focused_window();
                 if (window) {
-                    this.on_focused(window);
+                    this.gnome_windows.on_focused(window);
                 }
                 this.register(Events.global(GlobalEvent.OverviewHidden));
             }),
@@ -1050,84 +652,18 @@ export class Ext {
         this.register_fn(() => {
             if (screenShield?.locked) this.update_display_configuration(false);
 
-            this.signals.connect(display, () =>
-                display.connect('notify::focus-window', () => {
-                    // Disallow refocus if a modal window is active
-                    if (Main.modalCount !== 0 && modalActorFocusStack.length) {
-                        const { actor } = modalActorFocusStack[0]!;
-                        if (!('style_class' in actor)) return;
-                        if (actor.style_class !== 'switcher-popup') return;
-                    }
+            this.gnome_windows.attach_focus(this.signals);
 
-                    const refocus_tiled_window = () => {
-                        // Re-focus a window that was unfocused.
-                        const window = this.windows.refocus_target(this.focus_history);
-
-                        if (
-                            window
-                            && window.handle.same_monitor()
-                            && window.handle.same_workspace()
-                            && !window.handle.meta.minimized
-                        ) {
-                            window.handle.request_activate(false);
-                        } else {
-                            this.hide_all_borders();
-                        }
-                    };
-
-                    // Delay in case the focused window was not focused yet.
-                    // Note: Fixes Intellij IDE windows.
-                    this.register_fn(() => {
-                        const meta_window = global.display.get_focus_window() as Meta.Window | null;
-                        const focused =
-                            meta_window === null
-                                ? null
-                                : (this.get_window(meta_window) ?? {
-                                      override_redirect: meta_window.is_override_redirect(),
-                                      desktop: meta_window.window_type === Meta.WindowType.DESKTOP,
-                                  });
-
-                        const change = this.windows.focus_changed(
-                            focused,
-                            this.auto_tiler !== null,
-                            this.focus_history,
-                        );
-                        switch (change.kind) {
-                            case 'focused':
-                                this.on_focused(change.window);
-                                break;
-                            case 'refocus':
-                                refocus_tiled_window();
-                                break;
-                            case 'activate':
-                                meta_window?.activate(global.get_current_time());
-                                break;
-                        }
-                    });
-                }),
-            );
-
-            const window = this.get_focused_window();
+            const window = this.gnome_windows.get_focused_window();
             if (window) {
-                this.on_focused(window);
+                this.gnome_windows.on_focused(window);
             }
 
             return false;
         });
 
-        this.signals.connect(display, () =>
-            display.connect('window-created', (_, window) => {
-                this.register({ tag: 'window_create', window });
-            }),
-        );
-
         this.gnome_grab.attach(this.signals);
-
-        this.signals.connect(wim, () =>
-            wim.connect('switch-workspace', () => {
-                this.hide_all_borders();
-            }),
-        );
+        this.gnome_windows.attach(this.signals);
 
         this.signals.connect(workspace_manager, () =>
             workspace_manager.connect('active-workspace-changed', () => {
@@ -1147,14 +683,6 @@ export class Ext {
             }),
         );
 
-        // Bind show desktop and remove the active hint
-        this.signals.connect(workspace_manager, () =>
-            workspace_manager.connect('showing-desktop-changed', () => {
-                this.hide_all_borders();
-                this.focus_history.clear();
-            }),
-        );
-
         // Modes
 
         this.gnome_auto_tiling.restore();
@@ -1162,31 +690,20 @@ export class Ext {
         // Post-init
 
         if (this.init) {
-            for (const window of this.tab_list(Meta.TabList.NORMAL, null)) {
+            for (const window of this.gnome_windows.tab_list(Meta.TabList.NORMAL, null)) {
                 this.register({ tag: 'window_create', window: window.handle.meta });
             }
 
             this.register_fn(() => (this.init = false));
         } else {
-            this.reconnect_each_windows_signals();
+            this.gnome_windows.reconnect_each_windows_signals();
         }
     }
 
     signals_remove() {
         this.signals.disconnect_all();
 
-        for (const win of this.windows.values()) {
-            for (const signal of win.handle.signals) win.handle.meta.disconnect(signal);
-            win.handle.signals = [];
-            win.handle.tilable_signals = [];
-        }
-
-        for (const win of this.windows.values()) win.handle.unwatch_shows();
-
-        for (const [_meta, tag] of this.size_requests) {
-            GLib.source_remove(tag);
-        }
-        this.size_requests.clear();
+        this.gnome_windows.detach();
 
         for (const tag of this.timeouts) {
             GLib.source_remove(tag);
@@ -1209,14 +726,6 @@ export class Ext {
         this.tiler.queue.stop();
     }
 
-    size_signals_block(win: Window<mutter.MutterWindow>) {
-        win.blocked = true;
-    }
-
-    size_signals_unblock(win: Window<mutter.MutterWindow>) {
-        win.blocked = false;
-    }
-
     // Snaps all windows to the window grid
     snap_windows() {
         for (const window of this.windows.values()) {
@@ -1227,19 +736,6 @@ export class Ext {
     /** Switch to a workspace by its index */
     switch_to_workspace(id: WorkspaceID) {
         this.workspace_by_id(id)?.activate(global.get_current_time());
-    }
-
-    tab_list(tablist: Meta.TabList, workspace: Meta.Workspace | null): Array<Window<mutter.MutterWindow>> {
-        const windows = display.get_tab_list(tablist, workspace);
-
-        const matched = [];
-
-        for (const window of windows) {
-            const win = this.get_window(window);
-            if (win) matched.push(win);
-        }
-
-        return matched;
     }
 
     /** Calls a function once windows are no longer queued for movement. */
@@ -1433,56 +929,6 @@ export class Ext {
         });
     }
 
-    /** Fetches the window entity which is associated with the metacity window metadata. */
-    window_entity(meta: Meta.Window): WindowId | null {
-        const entity = meta.get_stable_sequence();
-        if (this.windows.has(entity)) return entity;
-
-        // If not found, create a new entity with a MutterWindow component.
-        const actor = meta.get_compositor_private<Meta.WindowActor | null>();
-        if (!actor) return null;
-
-        if (!Windows.admits(mutter.window_kind(meta))) return null;
-
-        const window_app = mutter.window_tracker.get_window_app(meta) as Shell.App | null;
-        if (!window_app) return null;
-
-        const win = new Window(new mutter.MutterWindow(entity, meta, window_app, this));
-        this.windows.add(win);
-
-        const grab_focus = () => {
-            this.when_movements_empty(() => {
-                const window = this.windows.get(entity);
-                if (window) this.register_fn(() => window.handle.request_activate(false));
-            });
-        };
-
-        if (this.auto_tiler && !win.handle.meta.minimized && win.is_tilable(this.rules)) {
-            const id = actor.connect('first-frame', () => {
-                this.auto_tiler?.auto_tile(this, win, this.init);
-                grab_focus();
-                actor.disconnect(id);
-            });
-        } else {
-            grab_focus();
-        }
-
-        return entity;
-    }
-
-    /** Returns the tilable window(s) that the mouse pointer is currently hovering above. */
-    *windows_at_pointer(cursor: Mtk.Rectangle, monitor: MonitorID, workspace: WorkspaceID) {
-        for (const window of this.windows.values()) {
-            if (
-                !window.handle.actor_exists()
-                || window.handle.monitor_id() != monitor
-                || window.handle.workspace_id() != workspace
-            )
-                continue;
-            if (window.is_tilable(this.rules) && window.handle.rect().contains_rect(cursor)) yield window;
-        }
-    }
-
     cursor_status(): [Mtk.Rectangle, MonitorID] {
         const cursor = cursor_rect();
         const monitor = monitorID(display.get_monitor_index_for_rect(cursor));
@@ -1580,7 +1026,7 @@ export default class ShatterShellExtension extends Extension {
             ext.injections_remove();
             ext.signals_remove();
             ext.exit_modes();
-            ext.hide_all_borders();
+            ext.gnome_windows.hide_all_borders();
 
             layoutManager.removeChrome(ext.overlay);
 

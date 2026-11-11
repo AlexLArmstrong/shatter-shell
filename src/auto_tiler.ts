@@ -238,7 +238,7 @@ export class AutoTiler {
         this.forest.stacks.truncate(0);
         for (const stack of stacks) stack.destroy();
 
-        ext.show_border_on_focused();
+        ext.gnome_windows.show_border_on_focused();
     }
 
     /**
@@ -468,7 +468,7 @@ export class AutoTiler {
         }
 
         let attach_to = null;
-        for (const found of ext.windows_at_pointer(cursor, monitor, workspace)) {
+        for (const found of ext.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
             if (found != win && this.attached.contains(found.entity)) {
                 attach_to = found;
                 break;
@@ -603,7 +603,7 @@ export class AutoTiler {
     }
 
     toggle_floating(ext: Ext) {
-        const focused = ext.get_focused_window();
+        const focused = ext.gnome_windows.get_focused_window();
         if (!focused) return;
 
         if (focused.handle.was_tilable) {
@@ -631,7 +631,7 @@ export class AutoTiler {
     }
 
     toggle_stacking(ext: Ext, window?: Window<MutterWindow>) {
-        const focused = window ?? ext.get_focused_window();
+        const focused = window ?? ext.gnome_windows.get_focused_window();
         if (!focused) return;
 
         // Disable floating if floating is enabled

@@ -19,9 +19,9 @@ export class FocusSelector {
         direction: (a: Window<MutterWindow>, b: Array<Window<MutterWindow>>) => Array<Window<MutterWindow>>,
         window: Window<MutterWindow> | null,
     ): Window<MutterWindow> | null {
-        window = window ?? ext.get_focused_window();
+        window = window ?? ext.gnome_windows.get_focused_window();
         if (window) {
-            const window_list = ext.active_window_list();
+            const window_list = ext.gnome_windows.active_window_list();
             return select(direction, window, window_list);
         }
 

@@ -84,7 +84,7 @@ export class GnomeGrab {
         const grabbed = this.grab.window;
         if (grabbed !== null) {
             const window = ext.windows.get(grabbed);
-            if (window) ext.size_signals_unblock(window);
+            if (window) ext.gnome_windows.size_signals_unblock(window);
         }
 
         this.grab.cancel();
@@ -94,7 +94,7 @@ export class GnomeGrab {
         if (!meta) return;
 
         const { ext } = this;
-        const win = ext.get_window(meta);
+        const win = ext.gnome_windows.get_window(meta);
         if (!win) return;
 
         win.handle.grab = true;
@@ -109,7 +109,7 @@ export class GnomeGrab {
               : GrabKind.Move;
         const preview = this.grab.start(win.handle, kind, overview.visible);
 
-        ext.size_signals_block(win);
+        ext.gnome_windows.size_signals_block(win);
 
         if (!preview) return;
 
@@ -132,7 +132,7 @@ export class GnomeGrab {
 
         // The tiled window under the pointer, or else the window's sibling in its fork
         let attach_to: Window<MutterWindow> | null = null;
-        for (const found of ext.windows_at_pointer(cursor, monitor, workspace)) {
+        for (const found of ext.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
             if (found !== win && at.attached.contains(found.entity)) {
                 attach_to = found;
                 break;
@@ -182,7 +182,7 @@ export class GnomeGrab {
     }
 
     private ended(meta: Meta.Window, op?: number) {
-        const win = this.ext.get_window(meta);
+        const win = this.ext.gnome_windows.get_window(meta);
 
         if (win !== null) {
             win.handle.grab = false;
@@ -198,7 +198,7 @@ export class GnomeGrab {
         const { ext } = this;
         const at = ext.auto_tiler;
 
-        ext.size_signals_unblock(win);
+        ext.gnome_windows.size_signals_unblock(win);
 
         const pointer = lib.cursor_rect();
         const monitor = ext.placement(win)[0];
@@ -222,7 +222,7 @@ export class GnomeGrab {
                 Log.error(`grabbed entity is not the same as the one that was dropped`);
                 break;
             case 'minimized':
-                ext.on_minimize(win);
+                ext.gnome_windows.on_minimize(win);
                 break;
             case 'reflow':
                 at?.reflow(ext, win.entity);

@@ -806,9 +806,9 @@ function move_window(ext: Ext, window: Window<MutterWindow>, rect: Mtk.Rectangle
         return;
     }
 
-    ext.size_signals_block(window);
+    ext.gnome_windows.size_signals_block(window);
     window.handle.move(rect, () => {
         on_complete();
-        ext.size_signals_unblock(window);
+        ext.gnome_windows.size_signals_unblock(window);
     });
 }

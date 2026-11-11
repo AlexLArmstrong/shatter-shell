@@ -519,7 +519,7 @@ export class Stack {
         if (
             !window.handle.meta.is_fullscreen()
             && !window.handle.is_maximized()
-            && !this.ext.maximized_on_active_display()
+            && !this.ext.gnome_windows.maximized_on_active_display()
         ) {
             parent.set_child_above_sibling(this.widgets.tabs, actor);
         } else {
@@ -636,7 +636,7 @@ export class Stack {
     }
 
     private window_changed() {
-        this.ext.show_border_on_focused();
+        this.ext.gnome_windows.show_border_on_focused();
     }
 
     private window_exec(tab: Tab, entity: WindowId, func: (window: Window<MutterWindow>) => void) {

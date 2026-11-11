@@ -290,7 +290,7 @@ export class Fork {
                             const window = ext.windows.get(entity);
 
                             if (window) {
-                                ext.size_signals_block(window);
+                                ext.gnome_windows.size_signals_block(window);
                                 window.reassignment = false;
                                 window.handle.meta.change_workspace_by_index(workspace, true);
                                 blocked.push(window);
@@ -309,7 +309,7 @@ export class Fork {
             forest.arrange(ext);
 
             for (const window of blocked) {
-                ext.size_signals_unblock(window);
+                ext.gnome_windows.size_signals_unblock(window);
             }
         }
     }

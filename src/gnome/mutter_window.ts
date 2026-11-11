@@ -447,7 +447,7 @@ export class MutterWindow implements WindowHandle {
             if (on_complete) this.ext.register_fn(on_complete);
             if (meta.appears_focused) {
                 this.update_border_layout();
-                this.ext.show_border_on_focused();
+                this.ext.gnome_windows.show_border_on_focused();
             } else {
                 this.hide_border();
             }
@@ -511,7 +511,7 @@ export class MutterWindow implements WindowHandle {
             const permitted = () => {
                 return (
                     this.actor_exists()
-                    && this.ext.get_focused_window()?.handle === this
+                    && this.ext.gnome_windows.get_focused_window()?.handle === this
                     && !this.meta.is_fullscreen()
                     && (!this.is_single_max_screen() || this.is_snap_edge())
                     && !this.meta.minimized
@@ -717,12 +717,12 @@ export class MutterWindow implements WindowHandle {
         this.was_tilable = is_tilable;
 
         if (is_tilable) {
-            this.ext.connect_tilable_window_signals(managed);
+            this.ext.gnome_windows.connect_tilable_window_signals(managed);
             if (!this.meta.minimized) {
                 if (update_auto_tiler) this.ext.auto_tiler?.auto_tile(this.ext, managed, this.ext.init);
             }
         } else {
-            this.ext.disconnect_tilable_window_signals(managed);
+            this.ext.gnome_windows.disconnect_tilable_window_signals(managed);
             if (this.is_maximized() || this.meta.is_fullscreen()) {
                 // Retain tiled position for when the window is unmaximized.
             } else {
@@ -734,12 +734,12 @@ export class MutterWindow implements WindowHandle {
 
     private window_changed() {
         this.update_border_layout();
-        this.ext.show_border_on_focused();
+        this.ext.gnome_windows.show_border_on_focused();
     }
 
     private window_raised() {
         this.restack(RESTACK_STATE.RAISED);
-        this.ext.show_border_on_focused();
+        this.ext.gnome_windows.show_border_on_focused();
     }
 
     private workspace_changed() {
