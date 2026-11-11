@@ -26,6 +26,13 @@ export class GnomeExceptions {
         private readonly ext: Ext,
     ) {}
 
+    /** Adds an exception for the window that the user picked, once it's focused */
+    listen() {
+        this.ext.gnome_windows.events.on('focused', window => {
+            if (this.picking) this.add(window);
+        });
+    }
+
     /** Opens the dialog that lists the exceptions, in a process of its own */
     open() {
         const { ext } = this;

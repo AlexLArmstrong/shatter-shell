@@ -174,6 +174,13 @@ export class Ext {
 
         this.conf = conf;
         this.gnome_exceptions = new GnomeExceptions(conf, this);
+
+        // The parts above GnomeWindows listen to what happens to the windows, in this order
+        this.gnome_grab.listen();
+        this.gnome_exceptions.listen();
+        this.gnome_tiling_mode.listen();
+        this.gnome_workspaces.listen();
+        this.gnome_auto_tiling.listen();
     }
 
     // System interface

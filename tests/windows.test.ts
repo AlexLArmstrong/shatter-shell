@@ -195,27 +195,24 @@ describe('Windows', () => {
         test('focusing a managed window that is not focused yet, nor minimized', () => {
             const focused = window(1);
             const windows = windows_of(focused);
-            assert.deepEqual(windows.focus_changed(focused, true, history_of()), { kind: 'focused', window: focused });
-            assert.deepEqual(windows.focus_changed(focused, true, history_of(1)), { kind: 'none' });
+            assert.deepEqual(windows.focus_changed(focused, history_of()), { kind: 'focused', window: focused });
+            assert.deepEqual(windows.focus_changed(focused, history_of(1)), { kind: 'none' });
             focused.handle.minimized = true;
-            assert.deepEqual(windows.focus_changed(focused, true, history_of()), { kind: 'none' });
+            assert.deepEqual(windows.focus_changed(focused, history_of()), { kind: 'none' });
         });
 
-        test('losing the focus to nothing puts it back while tiling', () => {
+        test('the focus is lost to nothing, or to the desktop, which is activated unless it goes back', () => {
             const windows = windows_of();
-            assert.deepEqual(windows.focus_changed(null, true, history_of()), { kind: 'refocus' });
-            assert.deepEqual(windows.focus_changed(null, false, history_of()), { kind: 'none' });
+            assert.deepEqual(windows.focus_changed(null, history_of()), { kind: 'lost', activate: false });
+            assert.deepEqual(windows.focus_changed(unmanaged(false, true), history_of()), {
+                kind: 'lost',
+                activate: true,
+            });
         });
 
-        test('the desktop gives the focus back while tiling, other unmanaged windows are activated', () => {
-            const windows = windows_of();
-            assert.deepEqual(windows.focus_changed(unmanaged(false, true), true, history_of()), { kind: 'refocus' });
-            assert.deepEqual(windows.focus_changed(unmanaged(false, true), false, history_of()), { kind: 'activate' });
-            assert.deepEqual(windows.focus_changed(unmanaged(), true, history_of()), { kind: 'activate' });
-        });
-
-        test('popups that bypass the window manager are left alone', () => {
-            assert.deepEqual(windows_of().focus_changed(unmanaged(true), true, history_of()), { kind: 'none' });
+        test('other unmanaged windows are activated, but popups that bypass the window manager are left alone', () => {
+            assert.deepEqual(windows_of().focus_changed(unmanaged(), history_of()), { kind: 'activate' });
+            assert.deepEqual(windows_of().focus_changed(unmanaged(true), history_of()), { kind: 'none' });
         });
     });
 

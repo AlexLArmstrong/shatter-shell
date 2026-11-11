@@ -56,6 +56,13 @@ export class GnomeTilingMode {
         };
     }
 
+    /** Leaves the tiling mode when the window being tiled goes */
+    listen() {
+        this.ext.gnome_windows.events.on('destroyed', window => {
+            if (this.window === window.entity) this.exit();
+        });
+    }
+
     toggle_orientation() {
         const window = this.ext.gnome_windows.get_focused_window();
         if (window && this.ext.gnome_auto_tiling.gnome_forest) {

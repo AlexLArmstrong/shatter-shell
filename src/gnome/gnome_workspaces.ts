@@ -31,6 +31,11 @@ export class GnomeWorkspaces {
         signals.connect(manager, () => manager.connect('workspace-added', () => ext.gnome_monitors.skip_next_update()));
     }
 
+    /** Handles the windows that mutter moves to another workspace */
+    listen() {
+        this.ext.gnome_windows.events.on('moved_workspace', window => this.on_window_moved(window));
+    }
+
     /** Stops the pending update of the trees */
     cancel() {
         if (this.changes !== null) {

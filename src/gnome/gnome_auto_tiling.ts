@@ -1,8 +1,10 @@
 import type Meta from 'gi://Meta';
 
+import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
 import type { ExtensionSettings } from '../settings.js';
 import type { Stack } from '../stack.js';
+import type { MutterWindow } from './mutter_window.js';
 
 import { Forest } from '../core/forest.js';
 import { GnomeForest } from './gnome_forest.js';
@@ -20,14 +22,68 @@ export class GnomeAutoTiling {
         private readonly ext: Ext,
     ) {}
 
+    /** Has the auto-tiler, while there is one, react to what happens to the windows */
+    listen() {
+        const events = this.ext.gnome_windows.events;
+
+        events.on('created', (window, actor, focus) => this.on_created(window, actor, focus));
+        events.on('destroyed', (window, stack) => this.gnome_forest?.on_destroyed(window, stack));
+        events.on('focused', window => this.gnome_forest?.on_focused(window));
+        events.on('focus_lost', () => {
+            if (!this.gnome_forest) return false;
+
+            this.ext.gnome_windows.refocus();
+            return true;
+        });
+        events.on('maximized', window => this.gnome_forest?.on_maximized(window));
+        events.on('fullscreened', window => this.gnome_forest?.on_fullscreened(window));
+        events.on('resized', window => this.gnome_forest?.on_resized(window));
+        events.on('minimized', window => this.gnome_forest?.on_minimized(window));
+        events.on('tilable_changed', (window, tilable) => this.gnome_forest?.on_tilable_changed(window, tilable));
+    }
+
+    /**
+     * Tiles a new window that may be tiled, once mutter has drawn it, and focuses it then. It's tiled
+     * by the auto-tiler there is by then, if any.
+     */
+    private on_created(win: Window<MutterWindow>, actor: Meta.WindowActor, focus: () => void): boolean {
+        const { ext } = this;
+        if (!this.gnome_forest || win.handle.meta.minimized || !win.is_tilable(ext.rules)) return false;
+
+        const id = actor.connect('first-frame', () => {
+            this.gnome_forest?.auto_tile(win, ext.init);
+            focus();
+            actor.disconnect(id);
+        });
+        return true;
+    }
+
+    /** Remembers where a window was before it was first tiled, to put it back there when it's untiled */
+    private on_tile_attach(window: WindowId) {
+        const w = this.ext.windows.get(window);
+        if (w && w.prev_rect === null) {
+            w.prev_rect = w.handle.meta.get_frame_rect();
+        }
+    }
+
+    /** Puts an untiled window back where it was before it was tiled, if the settings ask for it */
+    private on_tile_detach(win: WindowId) {
+        if (!this.ext.settings.get_untile_reset_windows()) return;
+        const window = this.ext.windows.get(win);
+        if (window?.prev_rect && !window.ignore_detach) {
+            this.ext.gnome_windows.move_later(window, window.prev_rect);
+            window.prev_rect = null;
+        }
+    }
+
     /** An auto-tiler over a new, empty forest */
     private create(): GnomeForest {
         const { ext } = this;
         return new GnomeForest(
             ext,
             new Forest<Stack>(ext.tree_env)
-                .connect_on_attach(ext.gnome_windows.on_tile_attach.bind(ext.gnome_windows))
-                .connect_on_detach(ext.gnome_windows.on_tile_detach.bind(ext.gnome_windows)),
+                .connect_on_attach(window => this.on_tile_attach(window))
+                .connect_on_detach(window => this.on_tile_detach(window)),
         );
     }
 

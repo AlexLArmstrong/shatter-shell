@@ -709,28 +709,10 @@ export class MutterWindow implements WindowHandle {
     }
 
     was_tilable: boolean = false;
-    reconsider_tiling(update_auto_tiler: boolean = true) {
+    /** Looks again at whether the window may be tiled, as something about it changed */
+    private reconsider_tiling() {
         const managed = this.managed();
-        if (!managed) return;
-
-        const is_tilable = managed.is_tilable(this.ext.rules);
-        if (this.was_tilable == is_tilable) return;
-        this.was_tilable = is_tilable;
-
-        if (is_tilable) {
-            this.ext.gnome_windows.connect_tilable_window_signals(managed);
-            if (!this.meta.minimized) {
-                if (update_auto_tiler) this.ext.gnome_auto_tiling.gnome_forest?.auto_tile(managed, this.ext.init);
-            }
-        } else {
-            this.ext.gnome_windows.disconnect_tilable_window_signals(managed);
-            if (this.is_maximized() || this.meta.is_fullscreen()) {
-                // Retain tiled position for when the window is unmaximized.
-            } else {
-                // Untile window
-                if (update_auto_tiler) this.ext.gnome_auto_tiling.gnome_forest?.detach_window(this.entity);
-            }
-        }
+        if (managed) this.ext.gnome_windows.reconsider(managed);
     }
 
     private window_changed() {

@@ -16,7 +16,7 @@ import { Stack } from '../stack.js';
 
 type TreeState = WorkspaceEvents.TreeState<Fork, WindowId, Meta.Workspace>;
 type WindowState = WorkspaceEvents.WindowState<WindowId, Meta.Workspace>;
-import { place_of } from '../core/desktop.js';
+import { place_of, placement } from '../core/desktop.js';
 import { Log } from '../log.js';
 
 /**
@@ -25,10 +25,172 @@ import { Log } from '../log.js';
  * dropped, swapped or toggled, and lays the trees out on screen. It exists while auto-tiling is on.
  */
 export class GnomeForest {
+    /** Set once auto-tiling is switched off, so that work that was waiting for later is dropped */
+    private destroyed = false;
+
     constructor(
         private readonly ext: Ext,
         readonly forest: Forest<Stack>,
     ) {}
+
+    /** Lays the tree out again around a window that the user resized, unless it fills its monitor */
+    on_resized(win: Window<MutterWindow>) {
+        if (!win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) this.reflow(win.entity);
+    }
+
+    /** Hides the tab bar of a tiled window that went fullscreen, and shows it again when it's back */
+    on_fullscreened(win: Window<MutterWindow>) {
+        if (!this.forest.is_tiled(win.entity)) return;
+
+        const fullscreen = win.handle.meta.is_fullscreen();
+        if (!fullscreen) this.reflow(win.entity);
+        if (win.handle.stack !== null) this.forest.stacks.get(win.handle.stack)?.set_visible(!fullscreen);
+    }
+
+    /**
+     * Raises a maximized window above the tab bars, and untiles it if it was maximized onto another
+     * monitor or workspace. An unmaximized window's tree is laid out again, once its animation is over.
+     */
+    on_maximized(win: Window<MutterWindow>) {
+        if (win.handle.is_maximized()) {
+            // Raise maximized to top so stacks won't appear over them.
+            const actor = win.handle.meta.get_compositor_private<Meta.WindowActor | null>();
+            if (actor) global.window_group.set_child_above_sibling(actor, null);
+
+            const [monitor, workspace] = placement(this.forest.fork_of(win.entity), win.handle);
+            if (monitor !== win.handle.monitor_id() || workspace !== win.handle.workspace_id()) {
+                win.ignore_detach = true;
+                this.detach_window(win.entity);
+            }
+        } else {
+            // Retile on unmaximize after waiting for other events to complete, such as animations
+            this.ext.main_loop.later(() => {
+                if (this.destroyed) return;
+
+                const fork = this.forest.fork_of(win.entity);
+                if (fork) this.tile(fork, fork.area);
+            });
+        }
+    }
+
+    /**
+     * Untiles a window as it's minimized, remembering where it was, and tiles it there again when it's
+     * shown, if that fork is still in the tree, or anywhere otherwise
+     */
+    on_minimized(win: Window<MutterWindow>) {
+        if (win.handle.meta.minimized) {
+            const fork = this.forest.fork_of(win.entity);
+            if (!fork) return;
+
+            const attachment = win.handle.stack !== null ? win.handle.stack : fork.left.is_window(win.entity);
+            win.handle.was_attached_to = [fork, attachment];
+            this.detach_window(win.entity);
+            return;
+        }
+
+        if (win.floating) return;
+
+        if (win.handle.was_attached_to) {
+            const [fork, attachment] = win.handle.was_attached_to;
+            delete win.handle.was_attached_to;
+
+            // The fork may have left the tree while the window was minimized
+            if (!fork.detached) {
+                if (typeof attachment === 'boolean') {
+                    this.forest.attach_fork(fork, win.entity, attachment);
+                    this.tile(fork, fork.area);
+                    return;
+                }
+
+                const stack = this.forest.stacks.get(attachment);
+                const stack_info = stack ? this.forest.stack_of(stack.active) : null;
+                if (stack && stack_info) {
+                    this.forest.on_attach(win.entity);
+                    node.stack_insert(this.ext.tab_bars, stack_info[1].inner, win.entity, true);
+                    stack.activate(win.entity);
+                    this.tile(fork, fork.area);
+                    return;
+                }
+            }
+        }
+
+        this.auto_tile(win, false);
+    }
+
+    /**
+     * Shows the focused window's tab in its stack, unmaximizes the windows that would cover it, and
+     * deals with the window that was focused before, as {@link Windows.previous_focus} says
+     */
+    on_focused(win: Window<MutterWindow>) {
+        const { ext } = this;
+
+        if (win.handle.stack !== null) this.forest.stacks.get(win.handle.stack)?.activate(win.entity);
+
+        for (const other of ext.windows.to_unmaximize(win, ext.rules)) other.handle.meta.unmaximize();
+
+        const previous = ext.focus_history.previous;
+        if (!win.is_tilable(ext.rules) || previous === null) return;
+
+        const prev = ext.windows.get(previous);
+        if (!prev || !this.forest.is_tiled(previous)) return;
+
+        switch (ext.windows.previous_focus(win, prev, prev.handle.actor_exists())) {
+            case 'unmaximize':
+                prev.handle.meta.unmaximize();
+                break;
+            case 'unmaximize_and_restack':
+                prev.handle.meta.unmaximize();
+                if (prev.handle.stack !== null) this.forest.stacks.get(prev.handle.stack)?.restack();
+                break;
+        }
+    }
+
+    /**
+     * Focuses the window that takes a closed one's place: its sibling in the tree, or, for a window of a
+     * stack, a window of the same stack. Then the closed window leaves the tree.
+     */
+    on_destroyed(window: Window<MutterWindow>, stack: number | null) {
+        const { ext } = this;
+        const win = window.entity;
+
+        const fork = this.forest.fork_of(win);
+        if (fork?.right && fork.right.is_window(win)) {
+            ext.windows.get(fork.right.inner.entities[0]!)?.handle.request_activate();
+        }
+
+        const stack_node = this.forest.stack_of(win)?.[1].inner;
+
+        this.detach_window(win);
+
+        // If destroyed window belonged to a stack, ensure that the next window
+        // to be focused is also a window in the same stack
+        if (stack !== null) {
+            const stack_object = this.forest.stacks.get(stack);
+            const remaining = stack_node?.kind === node.NodeKind.STACK ? (stack_node.entities[0] ?? null) : null;
+            const next = ext.windows.focus_after_stack_close(
+                win,
+                stack,
+                ext.focus_history.current,
+                stack_object?.active ?? null,
+                remaining,
+            );
+
+            if (next !== null) {
+                ext.focus_history.restart_from(next);
+                ext.windows.get(next)?.handle.request_activate();
+            }
+        }
+    }
+
+    /** Tiles a window that may be tiled now, unless it's minimized, and untiles one that may not */
+    on_tilable_changed(win: Window<MutterWindow>, tilable: boolean) {
+        if (tilable) {
+            if (!win.handle.meta.minimized) this.auto_tile(win, this.ext.init);
+        } else if (!win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) {
+            // A maximized or fullscreen window keeps its place in the tree for when it's back
+            this.detach_window(win.entity);
+        }
+    }
 
     /** The size of a window, by which the largest window of a tree is found, or null if it may not be tiled */
     private size_of(): (window: WindowId) => number | null {
@@ -110,6 +272,7 @@ export class GnomeForest {
 
     /** Untiles every window and destroys the tab bars. Call before dropping. */
     destroy() {
+        this.destroyed = true;
         for (const bar of this.forest.release_all()) bar.destroy();
 
         this.ext.gnome_windows.show_border_on_focused();
@@ -339,7 +502,7 @@ export class GnomeForest {
         } else {
             this.auto_tile(focused, false);
         }
-        focused.handle.reconsider_tiling();
+        this.ext.gnome_windows.reconsider(focused);
 
         this.ext.main_loop.later(() => focused.handle.request_activate(true));
     }

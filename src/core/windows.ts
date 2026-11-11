@@ -35,8 +35,11 @@ export interface Unmanaged {
 export type FocusChange<H extends WindowHandle> =
     /** A managed window got the focus */
     | { kind: 'focused'; window: Window<H> }
-    /** The focus should go back to the window that had it before */
-    | { kind: 'refocus' }
+    /**
+     * The focus went to no window, or to the desktop. Auto-tiling puts it back on a window; otherwise
+     * the desktop is activated, if `activate` says so.
+     */
+    | { kind: 'lost'; activate: boolean }
     /** An unmanaged window got the focus, and gets activated, which menus such as Steam's need */
     | { kind: 'activate' }
     | { kind: 'none' };
@@ -174,16 +177,13 @@ export class Windows<H extends WindowHandle = WindowHandle> {
     }
 
     /**
-     * What it means that mutter focused `focused`: a managed window, a window that isn't managed, or
-     * nothing. Losing the focus to nothing, or to the desktop, puts it back on a tiled window while
-     * windows are tiled.
+     * What a change of the keyboard focus means. A managed window that wasn't focused before, and isn't
+     * minimized, got the focus. The focus going to no window, or to the desktop, is lost, and auto-tiling
+     * puts it back on a window; otherwise, the desktop is activated. Any other unmanaged window is
+     * activated, which menus such as Steam's need, unless it bypasses the window manager.
      */
-    focus_changed(
-        focused: Window<H> | Unmanaged | null,
-        tiling: boolean,
-        history: FocusHistory<number>,
-    ): FocusChange<H> {
-        if (focused === null) return tiling ? { kind: 'refocus' } : { kind: 'none' };
+    focus_changed(focused: Window<H> | Unmanaged | null, history: FocusHistory<number>): FocusChange<H> {
+        if (focused === null) return { kind: 'lost', activate: false };
 
         if (focused instanceof Window) {
             // Focusing the focused window again, or a minimized one, isn't a change
@@ -192,7 +192,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         }
 
         if (focused.override_redirect) return { kind: 'none' };
-        if (tiling && focused.desktop) return { kind: 'refocus' };
+        if (focused.desktop) return { kind: 'lost', activate: true };
         return { kind: 'activate' };
     }
 

@@ -11,9 +11,9 @@ import type { Rect } from '../core/geom.js';
 import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
 
-import { here, place_of, placement } from '../core/desktop.js';
+import { here, place_of } from '../core/desktop.js';
+import { Events } from '../core/events.js';
 import * as geom from '../core/geom.js';
-import * as node from '../core/node.js';
 import { Window } from '../core/window.js';
 import { Windows } from '../core/windows.js';
 import { Log } from '../log.js';
@@ -30,7 +30,40 @@ const { modalActorFocusStack } = Main;
  * focused, minimized, maximized or closed. It works on the tree through Ext until the tree has its
  * own service.
  */
+/**
+ * What happens to the managed windows, which the parts above GnomeWindows listen to, so that it
+ * doesn't need to know them
+ */
+export type WindowEvents = {
+    /**
+     * A window was added. A listener that takes over focuses it with `focus` itself, such as once it
+     * has tiled it, and otherwise it's focused once no window is queued to move any more.
+     */
+    created: [window: Window<mutter.MutterWindow>, actor: Meta.WindowActor, focus: () => void];
+    /** A window is going, while it's still in the tree. `stack` is its stack's tab bar, if it had one. */
+    destroyed: [window: Window<mutter.MutterWindow>, stack: number | null];
+    /** A window got the keyboard focus */
+    focused: [window: Window<mutter.MutterWindow>];
+    /** The focus went to no window, or to the desktop. A listener that takes over puts it back. */
+    focus_lost: [];
+    /** A window was maximized or unmaximized */
+    maximized: [window: Window<mutter.MutterWindow>];
+    /** A window went fullscreen, or left it */
+    fullscreened: [window: Window<mutter.MutterWindow>];
+    /** A tilable window was resized or moved, and has settled */
+    resized: [window: Window<mutter.MutterWindow>];
+    /** A tilable window was minimized or shown again */
+    minimized: [window: Window<mutter.MutterWindow>];
+    /** Mutter moved a tilable window to another workspace */
+    moved_workspace: [window: Window<mutter.MutterWindow>];
+    /** Whether a window may be tiled changed */
+    tilable_changed: [window: Window<mutter.MutterWindow>, tilable: boolean];
+};
+
 export class GnomeWindows {
+    /** What happens to the windows */
+    readonly events = new Events<WindowEvents>();
+
     private readonly size_requests: Map<GObject.Object, SignalID> = new Map();
 
     constructor(private readonly ext: Ext) {}
@@ -39,20 +72,15 @@ export class GnomeWindows {
     attach(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
         signals.connect(wim, () =>
             wim.connect('size-change', (_, actor, event) => {
-                if (!this.ext.gnome_auto_tiling.gnome_forest) return;
-
                 const meta = actor.get_meta_window();
                 if (!meta) return;
                 const win = this.get_window(meta);
                 if (!win) return;
 
                 if (event === Meta.SizeChange.MAXIMIZE || event === Meta.SizeChange.UNMAXIMIZE) {
-                    this.later(win, () => {
-                        this.ext.gnome_grab.cancel();
-                        this.on_maximize(win);
-                    });
+                    this.later(win, () => this.events.emit('maximized', win));
                 } else {
-                    this.later(win, () => this.on_fullscreen(win));
+                    this.later(win, () => this.events.emit('fullscreened', win));
                 }
             }),
         );
@@ -89,22 +117,6 @@ export class GnomeWindows {
                     if (actor.style_class !== 'switcher-popup') return;
                 }
 
-                const refocus_tiled_window = () => {
-                    // Re-focus a window that was unfocused.
-                    const window = this.ext.windows.refocus_target(this.ext.focus_history);
-
-                    if (
-                        window
-                        && window.handle.same_monitor()
-                        && window.handle.same_workspace()
-                        && !window.handle.meta.minimized
-                    ) {
-                        window.handle.request_activate(false);
-                    } else {
-                        this.hide_all_borders();
-                    }
-                };
-
                 // Delay in case the focused window was not focused yet.
                 // Note: Fixes Intellij IDE windows.
                 this.ext.main_loop.later(() => {
@@ -117,17 +129,15 @@ export class GnomeWindows {
                                   desktop: meta_window.window_type === Meta.WindowType.DESKTOP,
                               });
 
-                    const change = this.ext.windows.focus_changed(
-                        focused,
-                        this.ext.gnome_auto_tiling.gnome_forest !== null,
-                        this.ext.focus_history,
-                    );
+                    const change = this.ext.windows.focus_changed(focused, this.ext.focus_history);
                     switch (change.kind) {
                         case 'focused':
                             this.on_focused(change.window);
                             break;
-                        case 'refocus':
-                            refocus_tiled_window();
+                        case 'lost':
+                            if (!this.events.emit('focus_lost') && change.activate) {
+                                meta_window?.activate(global.get_current_time());
+                            }
                             break;
                         case 'activate':
                             meta_window?.activate(global.get_current_time());
@@ -136,6 +146,17 @@ export class GnomeWindows {
                 });
             }),
         );
+    }
+
+    /** Puts the focus back on the window that had it last, if it's shown where the user is */
+    refocus() {
+        const window = this.ext.windows.refocus_target(this.ext.focus_history);
+
+        if (window && window.handle.same_monitor() && window.handle.same_workspace() && !window.handle.meta.minimized) {
+            window.handle.request_activate(false);
+        } else {
+            this.hide_all_borders();
+        }
     }
 
     /** Disconnects from every window, and stops the pending size updates */
@@ -198,7 +219,7 @@ export class GnomeWindows {
             this.disconnect_tilable_window_signals(window);
             window.handle.bind_window_events();
             window.handle.was_tilable = false;
-            window.handle.reconsider_tiling(false);
+            this.reconsider(window, false);
         }
     }
 
@@ -245,18 +266,12 @@ export class GnomeWindows {
     move(window: Window<mutter.MutterWindow>) {
         const { ext } = this;
 
-        /** Validate that the window's actor still exists. */
+        // A window without its actor any more has gone
         if (!window.handle.actor_exists()) return;
 
         const movement = ext.movements.get(window.entity);
         if (!movement) return;
         ext.movements.delete(window.entity);
-
-        const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
-        if (!actor) {
-            ext.gnome_auto_tiling.gnome_forest?.detach_window(window.entity);
-            return;
-        }
 
         window.handle.settle();
         const { x, y, width, height } = movement;
@@ -270,25 +285,6 @@ export class GnomeWindows {
         }
     }
 
-    /** Lays the tree out again around a window that the user resized, unless it fills its monitor */
-    private on_resized(win: Window<mutter.MutterWindow>) {
-        const { ext } = this;
-        if (ext.gnome_auto_tiling.gnome_forest && !win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) {
-            ext.gnome_auto_tiling.gnome_forest.reflow(win.entity);
-        }
-    }
-
-    /** Hides the tab bar of a tiled window that went fullscreen, and shows it again when it's back */
-    private on_fullscreen(win: Window<mutter.MutterWindow>) {
-        const { ext } = this;
-        if (!ext.gnome_auto_tiling.gnome_forest?.forest.is_tiled(win.entity)) return;
-
-        const fullscreen = win.handle.meta.is_fullscreen();
-        if (!fullscreen) ext.gnome_auto_tiling.gnome_forest.reflow(win.entity);
-        if (win.handle.stack !== null)
-            ext.gnome_auto_tiling.gnome_forest.forest.stacks.get(win.handle.stack)?.set_visible(!fullscreen);
-    }
-
     connect_tilable_window_signals(win: Window<mutter.MutterWindow>) {
         const debounce_size_event = () => {
             const old = this.size_requests.get(win.handle.meta) ?? 0;
@@ -297,7 +293,7 @@ export class GnomeWindows {
             }
 
             const new_s = GLib.timeout_add(GLib.PRIORITY_LOW, 150, () => {
-                this.later(win, () => this.on_resized(win));
+                this.later(win, () => this.events.emit('resized', win));
                 this.size_requests.delete(win.handle.meta);
                 return GLib.SOURCE_REMOVE;
             });
@@ -305,20 +301,17 @@ export class GnomeWindows {
         };
 
         this.connect_meta(win, 'workspace-changed', () => {
-            this.later(win, () => this.ext.gnome_workspaces.on_window_moved(win));
+            this.later(win, () => this.events.emit('moved_workspace', win));
         });
         this.connect_meta(win, 'notify::main-monitor', () => {
-            this.later(win, () => this.ext.gnome_workspaces.on_window_moved(win));
+            this.later(win, () => this.events.emit('moved_workspace', win));
         });
 
         this.connect_size_signal(win, 'size-changed', debounce_size_event);
         this.connect_size_signal(win, 'position-changed', debounce_size_event);
 
         this.connect_size_signal(win, 'notify::minimized', () => {
-            this.later(win, () => {
-                this.ext.gnome_grab.cancel();
-                this.on_minimize(win);
-            });
+            this.later(win, () => this.on_minimize(win));
         });
     }
 
@@ -344,10 +337,6 @@ export class GnomeWindows {
     }
 
     on_destroy(win: WindowId) {
-        // Exit tiling adjustment mode on window destroy.
-        if (this.ext.gnome_tiling_mode.window !== null && win == this.ext.gnome_tiling_mode.window)
-            this.ext.gnome_tiling_mode.exit();
-
         this.ext.focus_history.forget(win);
 
         const window = this.ext.windows.get(win);
@@ -362,40 +351,7 @@ export class GnomeWindows {
         window.handle.signals = [];
         window.handle.tilable_signals = [];
 
-        if (this.ext.gnome_auto_tiling.gnome_forest) {
-            const entity = this.ext.gnome_auto_tiling.gnome_forest.forest.fork_of(win);
-            if (entity) {
-                const fork = entity;
-                if (fork?.right && fork.right.is_window(win)) {
-                    const entity = fork.right.inner.entities[0]!;
-
-                    this.ext.windows.get(entity)?.handle.request_activate();
-                }
-            }
-        }
-
-        const stack_node = this.ext.gnome_auto_tiling.gnome_forest?.forest.stack_of(win)?.[1].inner;
-
-        if (this.ext.gnome_auto_tiling.gnome_forest) this.ext.gnome_auto_tiling.gnome_forest.detach_window(win);
-
-        // If destroyed window belonged to a stack, ensure that the next window
-        // to be focused is also a window in the same stack
-        if (this.ext.gnome_auto_tiling.gnome_forest && stack !== null) {
-            const stack_object = this.ext.gnome_auto_tiling.gnome_forest.forest.stacks.get(stack);
-            const remaining = stack_node?.kind === node.NodeKind.STACK ? (stack_node.entities[0] ?? null) : null;
-            const next = this.ext.windows.focus_after_stack_close(
-                win,
-                stack,
-                this.ext.focus_history.current,
-                stack_object?.active ?? null,
-                remaining,
-            );
-
-            if (next !== null) {
-                this.ext.focus_history.restart_from(next);
-                this.ext.windows.get(next)?.handle.request_activate();
-            }
-        }
+        this.events.emit('destroyed', window, stack);
 
         this.ext.movements.delete(win);
         this.ext.windows.delete(win);
@@ -408,38 +364,9 @@ export class GnomeWindows {
 
         this.size_signals_unblock(win);
 
-        if (this.ext.gnome_exceptions.picking) {
-            this.ext.gnome_exceptions.add(win);
-        }
-
-        // Update the active tab in the stack.
-        if (null !== this.ext.gnome_auto_tiling.gnome_forest && null !== win.handle.stack) {
-            this.ext.gnome_auto_tiling.gnome_forest?.forest.stacks.get(win.handle.stack)?.activate(win.entity);
-        }
-
-        if (this.ext.gnome_auto_tiling.gnome_forest) {
-            for (const other of this.ext.windows.to_unmaximize(win, this.ext.rules)) other.handle.meta.unmaximize();
-        }
+        this.events.emit('focused', win);
 
         this.show_border_on_focused();
-
-        const previous = this.ext.focus_history.previous;
-        if (this.ext.gnome_auto_tiling.gnome_forest && win.is_tilable(this.ext.rules) && previous !== null) {
-            const prev = this.ext.windows.get(previous);
-
-            if (prev && this.ext.gnome_auto_tiling.gnome_forest.forest.is_tiled(previous)) {
-                switch (this.ext.windows.previous_focus(win, prev, prev.handle.actor_exists())) {
-                    case 'unmaximize':
-                        prev.handle.meta.unmaximize();
-                        break;
-                    case 'unmaximize_and_restack':
-                        prev.handle.meta.unmaximize();
-                        if (prev.handle.stack !== null)
-                            this.ext.gnome_auto_tiling.gnome_forest.forest.stacks.get(prev.handle.stack)?.restack();
-                        break;
-                }
-            }
-        }
 
         if (this.ext.conf.log_on_focus) {
             let msg =
@@ -451,28 +378,7 @@ export class GnomeWindows {
                 + `  workspace: ${win.handle.workspace_id()},\n`
                 + `  stack: ${win.handle.stack},\n`;
 
-            if (this.ext.gnome_auto_tiling.gnome_forest) {
-                msg += `  fork: (${this.ext.gnome_auto_tiling.gnome_forest.forest.fork_of(win.entity)?.id}),\n`;
-            }
-
             Log.debug(msg + '}');
-        }
-    }
-
-    /** Remembers where a window was before it was first tiled, to put it back there when it's untiled */
-    on_tile_attach(window: WindowId) {
-        const w = this.ext.windows.get(window);
-        if (w && w.prev_rect === null) {
-            w.prev_rect = w.handle.meta.get_frame_rect();
-        }
-    }
-
-    on_tile_detach(win: WindowId) {
-        if (!this.ext.settings.get_untile_reset_windows()) return;
-        const window = this.ext.windows.get(win);
-        if (window?.prev_rect && !window.ignore_detach) {
-            this.move_later(window, window.prev_rect);
-            window.prev_rect = null;
         }
     }
 
@@ -504,31 +410,6 @@ export class GnomeWindows {
         return false;
     }
 
-    /** Handle window maximization notifications */
-    on_maximize(win: Window<mutter.MutterWindow>) {
-        if (win.handle.is_maximized()) {
-            // Raise maximized to top so stacks won't appear over them.
-            const actor = win.handle.meta.get_compositor_private<Meta.WindowActor | null>();
-            if (actor) global.window_group.set_child_above_sibling(actor, null);
-
-            this.on_monitor_changed(win, () => {
-                win.ignore_detach = true;
-                this.ext.gnome_auto_tiling.gnome_forest?.detach_window(win.entity);
-            });
-        } else {
-            // Retile on unmaximize after waiting for other events to complete, such as animations
-            this.ext.main_loop.later(() => {
-                if (this.ext.gnome_auto_tiling.gnome_forest) {
-                    const fork_ent = this.ext.gnome_auto_tiling.gnome_forest.forest.fork_of(win.entity);
-                    if (fork_ent) {
-                        const fork = fork_ent;
-                        if (fork) this.ext.gnome_auto_tiling.gnome_forest.tile(fork, fork.area);
-                    }
-                }
-            });
-        }
-    }
-
     /** Handle window minimization notifications */
     on_minimize(win: Window<mutter.MutterWindow>) {
         if (this.get_focused_window() == win && this.ext.settings.get_active_hint()) {
@@ -539,75 +420,7 @@ export class GnomeWindows {
             }
         }
 
-        if (this.ext.gnome_auto_tiling.gnome_forest) {
-            if (win.handle.meta.minimized) {
-                const attached = this.ext.gnome_auto_tiling.gnome_forest.forest.fork_of(win.entity);
-                if (!attached) return;
-
-                const fork = attached;
-                if (!fork) return;
-
-                let attachment: boolean | number;
-                if (win.handle.stack !== null) {
-                    attachment = win.handle.stack;
-                } else {
-                    attachment = fork.left.is_window(win.entity);
-                }
-
-                win.handle.was_attached_to = [attached, attachment];
-                this.ext.gnome_auto_tiling.gnome_forest.detach_window(win.entity);
-            } else if (!win.floating) {
-                if (win.handle.was_attached_to) {
-                    const [entity, attachment] = win.handle.was_attached_to;
-                    delete win.handle.was_attached_to;
-
-                    const gnome_forest = this.ext.gnome_auto_tiling.gnome_forest;
-
-                    // The fork may have left the tree while the window was minimized
-                    const fork = entity;
-                    if (!fork.detached) {
-                        if (typeof attachment === 'boolean') {
-                            gnome_forest.forest.attach_fork(fork, win.entity, attachment);
-                            gnome_forest.tile(fork, fork.area);
-                            return;
-                        } else {
-                            const stack = gnome_forest.forest.stacks.get(attachment);
-                            if (stack) {
-                                const stack_info = gnome_forest.forest.stack_of(stack.active);
-                                if (stack_info) {
-                                    const stack_node: node.NodeStack = stack_info[1].inner;
-
-                                    gnome_forest.forest.on_attach(win.entity);
-                                    node.stack_insert(this.ext.tab_bars, stack_node, win.entity, true);
-                                    stack.activate(win.entity);
-                                    gnome_forest.tile(fork, fork.area);
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                this.ext.gnome_auto_tiling.gnome_forest.auto_tile(win, false);
-            }
-        }
-    }
-
-    /** Handles the event of a window moving from one monitor to another. */
-    on_monitor_changed(
-        win: Window<mutter.MutterWindow>,
-        func: (exp_mon: MonitorID | null, act_mon: MonitorID, act_work: WorkspaceID) => void,
-    ) {
-        const actual_monitor = win.handle.monitor_id();
-        const actual_workspace = win.handle.workspace_id();
-        const [expected_monitor, expected_workspace] = placement(
-            this.ext.gnome_auto_tiling.gnome_forest?.forest.fork_of(win.entity) ?? null,
-            win.handle,
-        );
-
-        if (expected_monitor != actual_monitor || actual_workspace != expected_workspace) {
-            func(expected_monitor, actual_monitor, actual_workspace);
-        }
+        this.events.emit('minimized', win);
     }
 
     on_window_create(window: Meta.Window, actor: Meta.WindowActor) {
@@ -625,7 +438,26 @@ export class GnomeWindows {
             return false;
         });
 
-        win.handle.reconsider_tiling(false);
+        this.reconsider(win, false);
+    }
+
+    /**
+     * Looks at whether a window may be tiled again, after something about it changed. It connects to the
+     * signals that only a tilable window needs, or disconnects from them, and, when `update`, tells the
+     * listeners, which tile or untile it.
+     */
+    reconsider(window: Window<mutter.MutterWindow>, update: boolean = true) {
+        const tilable = window.is_tilable(this.ext.rules);
+        if (window.handle.was_tilable === tilable) return;
+        window.handle.was_tilable = tilable;
+
+        if (tilable) {
+            this.connect_tilable_window_signals(window);
+        } else {
+            this.disconnect_tilable_window_signals(window);
+        }
+
+        if (update) this.events.emit('tilable_changed', window, tilable);
     }
 
     size_signals_block(win: Window<mutter.MutterWindow>) {
@@ -673,15 +505,7 @@ export class GnomeWindows {
             });
         };
 
-        if (this.ext.gnome_auto_tiling.gnome_forest && !win.handle.meta.minimized && win.is_tilable(this.ext.rules)) {
-            const id = actor.connect('first-frame', () => {
-                this.ext.gnome_auto_tiling.gnome_forest?.auto_tile(win, this.ext.init);
-                grab_focus();
-                actor.disconnect(id);
-            });
-        } else {
-            grab_focus();
-        }
+        if (!this.events.emit('created', win, actor, grab_focus)) grab_focus();
 
         return entity;
     }

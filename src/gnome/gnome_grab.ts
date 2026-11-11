@@ -74,6 +74,15 @@ export class GnomeGrab {
     }
 
     /** Ends the grab, if there is one, without dropping its window */
+    /** Lets go of the grab when its window is maximized while auto-tiling, or minimized */
+    listen() {
+        const events = this.ext.gnome_windows.events;
+        events.on('maximized', () => {
+            if (this.ext.gnome_auto_tiling.gnome_forest) this.cancel();
+        });
+        events.on('minimized', () => this.cancel());
+    }
+
     cancel() {
         const { ext } = this;
 
