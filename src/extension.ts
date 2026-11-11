@@ -3,12 +3,12 @@ import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { TreeEnv } from './core/forest.js';
 import type { Indicator } from './panel_settings.js';
 
-import * as auto_tiler from './auto_tiler.js';
 import * as Config from './config.js';
 import * as Executor from './executor.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeFocus } from './gnome/gnome_focus.js';
+import { GnomeForest } from './gnome/gnome_forest.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
@@ -126,7 +126,7 @@ export class Ext {
 
     /** Draws the tab bars of the tree's tabbed leaves again */
     readonly tab_bars: TabBars = {
-        update: leaf => this.auto_tiler?.update_stack(this, leaf),
+        update: leaf => this.gnome_forest?.update_stack(leaf),
     };
 
     /** What the tree needs from the extension */
@@ -162,7 +162,7 @@ export class Ext {
     // Systems
 
     /** Manages automatic tiling behaviors in the shell */
-    auto_tiler: auto_tiler.AutoTiler | null = null;
+    gnome_forest: GnomeForest | null = null;
 
     /** Switches auto-tiling on and off */
     readonly gnome_auto_tiling = new GnomeAutoTiling(this.settings, this);
@@ -367,7 +367,7 @@ export class Ext {
      * renumbers workspaces or monitors.
      */
     placement(win: Window<mutter.MutterWindow>): MonitorWorkspaceID {
-        const fork = this.auto_tiler?.forest.fork_of(win.entity) ?? null;
+        const fork = this.gnome_forest?.forest.fork_of(win.entity) ?? null;
         return fork ? [fork.monitor, fork.workspace] : this.workspace_id(win);
     }
 
@@ -399,7 +399,7 @@ export default class ShatterShellExtension extends Extension {
             ext = new Ext(this, config);
 
             ext.register_fn(() => {
-                if (ext?.auto_tiler) ext.snap_windows();
+                if (ext?.gnome_forest) ext.snap_windows();
             });
         } else {
             ext.extension = this;
@@ -450,9 +450,9 @@ export default class ShatterShellExtension extends Extension {
 
             ext.keybindings.disable(ext.keybindings.global).disable(ext.keybindings.window_focus);
 
-            if (ext.auto_tiler) {
-                ext.auto_tiler.destroy(ext);
-                ext.auto_tiler = null;
+            if (ext.gnome_forest) {
+                ext.gnome_forest.destroy();
+                ext.gnome_forest = null;
             }
 
             ext.extension = null;

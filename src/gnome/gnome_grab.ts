@@ -123,8 +123,8 @@ export class GnomeGrab {
         const { ext } = this;
         ext.overlay.visible = false;
 
-        const at = ext.auto_tiler;
-        if (!at || this.grab.window !== win.entity) {
+        const gnome_forest = ext.gnome_forest;
+        if (!gnome_forest || this.grab.window !== win.entity) {
             this.preview_timer = null;
             return GLib.SOURCE_REMOVE;
         }
@@ -134,13 +134,13 @@ export class GnomeGrab {
         // The tiled window under the pointer, or else the window's sibling in its fork
         let attach_to: Window<MutterWindow> | null = null;
         for (const found of ext.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
-            if (found !== win && at.forest.is_tiled(found.entity)) {
+            if (found !== win && gnome_forest.forest.is_tiled(found.entity)) {
                 attach_to = found;
                 break;
             }
         }
 
-        const fork = at.forest.fork_of(win.entity);
+        const fork = gnome_forest.forest.fork_of(win.entity);
         if (!fork) return GLib.SOURCE_CONTINUE;
 
         if (attach_to === null) {
@@ -152,13 +152,13 @@ export class GnomeGrab {
         }
 
         const empty_area =
-            at.largest_on_workspace(ext, monitor, workspace) === null
+            gnome_forest.largest_on_workspace(monitor, workspace) === null
                 ? ext.sizes.outer_area(ext.monitor_work_area(monitor))
                 : null;
 
         const target: Target | null = attach_to && {
             frame: attach_to.handle.meta.get_frame_rect(),
-            sibling: at.forest.siblings(win.entity, attach_to.entity) !== null,
+            sibling: gnome_forest.forest.siblings(win.entity, attach_to.entity) !== null,
             fork_area: fork.area,
             in_stack: win.handle.stack !== null,
         };
@@ -193,7 +193,7 @@ export class GnomeGrab {
     /** Carries out what dropping the window means */
     private drop(win: Window<MutterWindow>, op?: number) {
         const { ext } = this;
-        const at = ext.auto_tiler;
+        const gnome_forest = ext.gnome_forest;
 
         ext.gnome_windows.size_signals_unblock(win);
 
@@ -204,8 +204,8 @@ export class GnomeGrab {
             kind: op === undefined ? GrabKind.Overview : lib.is_resize_op(op) ? GrabKind.Resize : GrabKind.Move,
             minimized: win.handle.meta.minimized,
             maximized: win.handle.is_maximized(),
-            tiling: at !== null,
-            tiled: at?.forest.is_tiled(win.entity) ?? false,
+            tiling: gnome_forest !== null,
+            tiled: gnome_forest?.forest.is_tiled(win.entity) ?? false,
             other_monitor: monitor !== win.handle.monitor_id(),
             pointer_in_work_area: win.handle.meta.get_work_area_for_monitor(monitor).contains_rect(pointer),
             pointer: [pointer.x, pointer.y],
@@ -222,10 +222,10 @@ export class GnomeGrab {
                 ext.gnome_windows.on_minimize(win);
                 break;
             case 'reflow':
-                at?.reflow(ext, win.entity);
+                gnome_forest?.reflow(win.entity);
                 break;
             case 'drop':
-                at?.on_drop(ext, win, outcome.other_monitor);
+                gnome_forest?.on_drop(win, outcome.other_monitor);
                 break;
             case 'resize':
                 this.resize(win, outcome.movement);
@@ -239,10 +239,10 @@ export class GnomeGrab {
     /** Resizes the window's tree, as the window was resized by `movement` */
     private resize(win: Window<MutterWindow>, movement: Movement) {
         const { ext } = this;
-        const at = ext.auto_tiler;
-        if (!at) return;
+        const gnome_forest = ext.gnome_forest;
+        if (!gnome_forest) return;
 
-        const fork = at.forest.fork_of(win.entity);
+        const fork = gnome_forest.forest.fork_of(win.entity);
         if (!fork) {
             Log.error(`no fork entity found`);
             return;
@@ -255,7 +255,7 @@ export class GnomeGrab {
             crect.y -= tab_dimension;
         }
 
-        const top_level = at.forest.find_toplevel(ext.workspace_id());
+        const top_level = gnome_forest.forest.find_toplevel(ext.workspace_id());
         if (top_level) geom.clamp(crect, top_level.area);
 
         const valid = movement_is_valid(movement, win.handle.rect(), side => {
@@ -273,10 +273,10 @@ export class GnomeGrab {
         });
 
         if (valid) {
-            ext.gnome_layout.resize(at.forest, fork, win.entity, movement, crect);
-            ext.gnome_layout.arrange(at.forest);
+            ext.gnome_layout.resize(gnome_forest.forest, fork, win.entity, movement, crect);
+            ext.gnome_layout.arrange(gnome_forest.forest);
         } else {
-            ext.gnome_layout.tile(at.forest, fork, fork.area);
+            ext.gnome_layout.tile(gnome_forest.forest, fork, fork.area);
         }
     }
 }

@@ -4,8 +4,8 @@ import type { Ext } from '../extension.js';
 import type { ExtensionSettings } from '../settings.js';
 import type { Stack } from '../stack.js';
 
-import { AutoTiler } from '../auto_tiler.js';
 import { Forest } from '../core/forest.js';
+import { GnomeForest } from './gnome_forest.js';
 
 /**
  * Switches auto-tiling on and off: it builds the auto-tiler over a new forest and tiles the windows
@@ -18,9 +18,10 @@ export class GnomeAutoTiling {
     ) {}
 
     /** An auto-tiler over a new, empty forest */
-    private create(): AutoTiler {
+    private create(): GnomeForest {
         const { ext } = this;
-        return new AutoTiler(
+        return new GnomeForest(
+            ext,
             new Forest<Stack>(ext.tree_env)
                 .connect_on_attach(ext.gnome_windows.on_tile_attach.bind(ext.gnome_windows))
                 .connect_on_detach(ext.gnome_windows.on_tile_detach.bind(ext.gnome_windows)),
@@ -29,7 +30,7 @@ export class GnomeAutoTiling {
 
     /** Builds the auto-tiler, if the settings say auto-tiling is on, as the extension starts */
     restore() {
-        if (this.settings.get_tile_by_default() && !this.ext.auto_tiler) this.ext.auto_tiler = this.create();
+        if (this.settings.get_tile_by_default() && !this.ext.gnome_forest) this.ext.gnome_forest = this.create();
     }
 
     /** Switches auto-tiling off if it's on, and on if it's off */
@@ -46,9 +47,9 @@ export class GnomeAutoTiling {
         const { ext, settings } = this;
         settings.set_edge_tiling(true);
 
-        if (ext.auto_tiler) {
-            ext.auto_tiler.destroy(ext);
-            ext.auto_tiler = null;
+        if (ext.gnome_forest) {
+            ext.gnome_forest.destroy();
+            ext.gnome_forest = null;
             settings.set_tile_by_default(false);
 
             if (settings.get_active_hint()) {
@@ -67,14 +68,14 @@ export class GnomeAutoTiling {
 
         const original = ext.active_workspace();
 
-        const tiler = this.create();
-        ext.auto_tiler = tiler;
+        const gnome_forest = this.create();
+        ext.gnome_forest = gnome_forest;
 
         settings.set_tile_by_default(true);
 
         for (const window of ext.windows.to_auto_tile(ext.rules)) {
             if (window.handle.meta.get_compositor_private<Meta.WindowActor | null>()) {
-                tiler.auto_tile(ext, window, true);
+                gnome_forest.auto_tile(window, true);
             }
         }
 

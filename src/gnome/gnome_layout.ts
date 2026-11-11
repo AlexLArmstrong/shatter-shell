@@ -74,7 +74,7 @@ export class GnomeLayout {
         forest.requested.clear();
 
         for (const [stack] of forest.stack_updates.splice(0)) {
-            ext.auto_tiler?.update_stack(ext, stack);
+            ext.gnome_forest?.update_stack(stack);
         }
     }
 

@@ -109,14 +109,14 @@ export class GnomeExceptions {
         const { ext } = this;
         await this.conf.reload();
 
-        const at = ext.auto_tiler;
-        if (!at) return;
+        const gnome_forest = ext.gnome_forest;
+        if (!gnome_forest) return;
 
-        for (const [window, change] of ext.windows.rule_changes(ext.rules, id => at.forest.is_tiled(id))) {
+        for (const [window, change] of ext.windows.rule_changes(ext.rules, id => gnome_forest.forest.is_tiled(id))) {
             if (change === 'tile') {
-                at.auto_tile(ext, window, ext.init);
+                gnome_forest.auto_tile(window, ext.init);
             } else {
-                at.detach_window(ext, window.entity);
+                gnome_forest.detach_window(window.entity);
             }
         }
     }

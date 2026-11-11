@@ -96,7 +96,7 @@ export class MutterWindow implements WindowHandle {
      * of which windows a stack holds, so that it can't disagree with it.
      */
     get stack(): number | null {
-        return this.ext.auto_tiler?.forest.stack_of(this.entity)?.[1].inner.idx ?? null;
+        return this.ext.gnome_forest?.forest.stack_of(this.entity)?.[1].inner.idx ?? null;
     }
 
     /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
@@ -168,9 +168,9 @@ export class MutterWindow implements WindowHandle {
      * never kept hidden, whichever way it left.
      */
     hidden_by_stack(): boolean {
-        const tiler = this.ext.auto_tiler;
-        const leaf = tiler?.forest.stack_of(this.entity)?.[1].inner;
-        if (!tiler || !leaf || !tiler.forest.view_of(leaf)) return false;
+        const gnome_forest = this.ext.gnome_forest;
+        const leaf = gnome_forest?.forest.stack_of(this.entity)?.[1].inner;
+        if (!gnome_forest || !leaf || !gnome_forest.forest.view_of(leaf)) return false;
         return leaf.active !== this.entity;
     }
 
@@ -663,7 +663,7 @@ export class MutterWindow implements WindowHandle {
             let dimensions: [number, number, number, number] | null = null;
 
             if (stack_number !== null) {
-                const stack = this.ext.auto_tiler?.forest.stacks.get(stack_number);
+                const stack = this.ext.gnome_forest?.forest.stacks.get(stack_number);
                 if (stack) {
                     let stack_tab_height = stack.tab_height;
 
@@ -720,7 +720,7 @@ export class MutterWindow implements WindowHandle {
         if (is_tilable) {
             this.ext.gnome_windows.connect_tilable_window_signals(managed);
             if (!this.meta.minimized) {
-                if (update_auto_tiler) this.ext.auto_tiler?.auto_tile(this.ext, managed, this.ext.init);
+                if (update_auto_tiler) this.ext.gnome_forest?.auto_tile(managed, this.ext.init);
             }
         } else {
             this.ext.gnome_windows.disconnect_tilable_window_signals(managed);
@@ -728,7 +728,7 @@ export class MutterWindow implements WindowHandle {
                 // Retain tiled position for when the window is unmaximized.
             } else {
                 // Untile window
-                if (update_auto_tiler) this.ext.auto_tiler?.detach_window(this.ext, this.entity);
+                if (update_auto_tiler) this.ext.gnome_forest?.detach_window(this.entity);
             }
         }
     }

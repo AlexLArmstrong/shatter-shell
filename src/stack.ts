@@ -219,7 +219,7 @@ export class Stack {
      * and hides the others. Only what differs from the last time is changed, so a retile with no
      * change to the leaf leaves its windows alone. Windows that left are released.
      *
-     * AutoTiler.update_stack calls this whenever the leaf changes, before the change returns.
+     * GnomeForest.update_stack calls this whenever the leaf changes, before the change returns.
      */
     sync() {
         if (!this.widgets) return;

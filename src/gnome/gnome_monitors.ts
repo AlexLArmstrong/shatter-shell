@@ -79,7 +79,7 @@ export class GnomeMonitors {
     /** Brings the trees up to date with the monitors as mutter has them now */
     update() {
         const { ext } = this;
-        if (!ext.auto_tiler || sessionMode.isLocked) return;
+        if (!ext.gnome_forest || sessionMode.isLocked) return;
 
         if (this.skipping) {
             this.skipping = false;
@@ -131,9 +131,9 @@ export class GnomeMonitors {
     /** Fits every tree to its monitor's work area again */
     retile() {
         const { ext } = this;
-        if (!ext.auto_tiler) return;
+        if (!ext.gnome_forest) return;
 
-        const forest = ext.auto_tiler.forest;
+        const forest = ext.gnome_forest.forest;
         for (const fork of forest.toplevels()) {
             ext.gnome_layout.fit(forest, fork);
         }
@@ -177,7 +177,7 @@ export class GnomeMonitors {
     private *placements(): Generator<[MonitorID, MonitorID]> {
         const { ext } = this;
         for (const [entity, w] of ext.windows.entries()) {
-            if (!w.handle.actor_exists() || !ext.auto_tiler?.forest.is_tiled(entity)) continue;
+            if (!w.handle.actor_exists() || !ext.gnome_forest?.forest.is_tiled(entity)) continue;
 
             yield [ext.placement(w)[0], w.handle.monitor_id()];
         }
@@ -186,9 +186,9 @@ export class GnomeMonitors {
     /** Moves the trees of the monitors that changed, as `changes` says, one every 500 ms */
     private migrate(changes: Map<MonitorID, MonitorID>) {
         const { ext } = this;
-        if (!ext.auto_tiler) return;
+        if (!ext.gnome_forest) return;
 
-        const forest = ext.auto_tiler.forest;
+        const forest = ext.gnome_forest.forest;
         const plan = this.monitors.plan(Array.from(forest.toplevels()), changes);
         if (!plan.length) return;
 

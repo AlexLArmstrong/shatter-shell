@@ -71,14 +71,14 @@ export class GnomeWorkspaces {
     /** Handles a window that mutter moved to another workspace, as {@link Windows.workspace_moved} says */
     on_window_moved(window: Window<MutterWindow>) {
         const { ext } = this;
-        if (!ext.auto_tiler) return;
+        if (!ext.gnome_forest) return;
 
-        const move = ext.windows.workspace_moved(window, ext.rules, ext.auto_tiler.forest.is_tiled(window.entity));
+        const move = ext.windows.workspace_moved(window, ext.rules, ext.gnome_forest.forest.is_tiled(window.entity));
 
         if (move.tree === 'settle') {
             this.schedule_changes();
         } else if (move.tree === 'tile') {
-            ext.auto_tiler.attach_to_workspace(ext, window, ext.workspace_id(window));
+            ext.gnome_forest.attach_to_workspace(window, ext.workspace_id(window));
         }
 
         if (move.unminimize) {
@@ -102,8 +102,8 @@ export class GnomeWorkspaces {
         for (const [entity, window] of ext.windows.entries()) {
             if (window.handle.actor_exists()) continue;
 
-            if (ext.auto_tiler) {
-                ext.auto_tiler.detach_window(ext, entity);
+            if (ext.gnome_forest) {
+                ext.gnome_forest.detach_window(entity);
             } else {
                 to_delete.push(entity);
             }
@@ -123,7 +123,7 @@ export class GnomeWorkspaces {
 
         this.changes = GLib.idle_add(GLib.PRIORITY_LOW, () => {
             this.changes = null;
-            this.ext.auto_tiler?.handle_workspace_changes(this.ext);
+            this.ext.gnome_forest?.handle_workspace_changes();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -137,8 +137,8 @@ export class GnomeWorkspaces {
         const { ext } = this;
         const source = GLib.idle_add(GLib.PRIORITY_LOW, () => {
             ext.timeouts.delete(source);
-            if (ext.auto_tiler) {
-                for (const container of ext.auto_tiler.forest.stacks.values()) {
+            if (ext.gnome_forest) {
+                for (const container of ext.gnome_forest.forest.stacks.values()) {
                     container.restack();
                 }
             }

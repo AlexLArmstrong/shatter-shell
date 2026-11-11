@@ -37,13 +37,13 @@ export class GnomeFocus {
     /** Focuses the tab beside the active one in the focused window's stack, and says whether there was one */
     private focus_tab(to_right: boolean): boolean {
         const { ext } = this;
-        if (!ext.auto_tiler) return false;
+        if (!ext.gnome_forest) return false;
 
         const focused = ext.gnome_windows.get_focused_window();
-        const leaf = focused ? ext.auto_tiler.forest.stack_of(focused.entity)?.[1].inner : undefined;
+        const leaf = focused ? ext.gnome_forest.forest.stack_of(focused.entity)?.[1].inner : undefined;
         if (!leaf) return false;
 
-        const view = ext.auto_tiler.forest.view_of(leaf);
+        const view = ext.gnome_forest.forest.view_of(leaf);
         if (!view) return false;
 
         const next = tab_beside(leaf, to_right);
