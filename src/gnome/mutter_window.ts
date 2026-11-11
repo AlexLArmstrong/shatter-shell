@@ -5,7 +5,7 @@ import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 import type { Ext } from '../extension.js';
 
 import { WindowKind } from '../core/windows.js';
-import * as focus from '../focus.js';
+import * as focus from '../focus_position.js';
 import * as lib from '../lib.js';
 import * as utils from '../utils.js';
 const { monitorID, workspaceID } = lib;

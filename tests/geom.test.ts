@@ -21,8 +21,6 @@ import {
 /** A 100×100 square at (0, 0) */
 const square: Rect = { x: 0, y: 0, width: 100, height: 100 };
 
-const framed = (rect: Rect) => ({ get_frame_rect: () => rect });
-
 describe('intersection', () => {
     test('is where the two rectangles overlap', () => {
         const other: Rect = { x: 50, y: 60, width: 100, height: 100 };
@@ -136,10 +134,10 @@ describe('shortest_side', () => {
 });
 
 describe('directional distances', () => {
-    const above = framed({ x: 0, y: 0, width: 100, height: 100 });
-    const below = framed({ x: 0, y: 150, width: 100, height: 100 });
-    const left = framed({ x: 0, y: 0, width: 100, height: 100 });
-    const right = framed({ x: 130, y: 0, width: 100, height: 100 });
+    const above = { x: 0, y: 0, width: 100, height: 100 };
+    const below = { x: 0, y: 150, width: 100, height: 100 };
+    const left = { x: 0, y: 0, width: 100, height: 100 };
+    const right = { x: 130, y: 0, width: 100, height: 100 };
 
     test('upward: from the bottom of the first to the top of the second', () => {
         assert.equal(upward_distance(above, below), 50);

@@ -11,6 +11,7 @@ import {
     stack_remove,
     stack_replace,
     type TabBars,
+    tab_beside,
 } from '../src/core/node.js';
 
 /** Tab bars that count how often a leaf was drawn again */
@@ -117,5 +118,19 @@ describe('the stack functions', () => {
         assert.deepEqual(leaf.entities, [2, 3]);
         assert.equal(stack_move_left(tabs, leaf, 2), false);
         assert.deepEqual(leaf.entities, [3]);
+    });
+});
+
+describe('tab_beside', () => {
+    test('is the tab left or right of the active one, or none at that end', () => {
+        const tabs = new FakeTabBars();
+        const leaf = stack_of(1, 2, 3);
+        stack_activate(tabs, leaf, 2);
+
+        assert.equal(tab_beside(leaf, false), 1);
+        assert.equal(tab_beside(leaf, true), 3);
+
+        stack_activate(tabs, leaf, 3);
+        assert.equal(tab_beside(leaf, true), null);
     });
 });

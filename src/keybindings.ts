@@ -4,6 +4,8 @@ import { wm } from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { Ext } from './extension.js';
 
+import { Direction } from './core/placement.js';
+
 export class Keybindings {
     global;
     window_focus;
@@ -17,13 +19,13 @@ export class Keybindings {
         };
 
         this.window_focus = {
-            'focus-left': () => ext.focus_left(),
+            'focus-left': () => ext.gnome_focus.focus(Direction.Left),
 
-            'focus-down': () => ext.focus_down(),
+            'focus-down': () => ext.gnome_focus.focus(Direction.Down),
 
-            'focus-up': () => ext.focus_up(),
+            'focus-up': () => ext.gnome_focus.focus(Direction.Up),
 
-            'focus-right': () => ext.focus_right(),
+            'focus-right': () => ext.gnome_focus.focus(Direction.Right),
 
             'tile-orientation': () => {
                 const win = ext.gnome_windows.get_focused_window();

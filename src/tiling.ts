@@ -588,7 +588,7 @@ export class Tiler {
             0,
             0,
             Direction.Left,
-            move_window_or_monitor(ext, ext.focus_selector.left.bind(ext.focus_selector), Meta.DisplayDirection.LEFT),
+            move_window_or_monitor(ext, Direction.Left, Meta.DisplayDirection.LEFT),
         );
     }
 
@@ -601,7 +601,7 @@ export class Tiler {
             0,
             0,
             Direction.Down,
-            move_window_or_monitor(ext, ext.focus_selector.down.bind(ext.focus_selector), Meta.DisplayDirection.DOWN),
+            move_window_or_monitor(ext, Direction.Down, Meta.DisplayDirection.DOWN),
         );
     }
 
@@ -614,7 +614,7 @@ export class Tiler {
             0,
             0,
             Direction.Up,
-            move_window_or_monitor(ext, ext.focus_selector.up.bind(ext.focus_selector), Meta.DisplayDirection.UP),
+            move_window_or_monitor(ext, Direction.Up, Meta.DisplayDirection.UP),
         );
     }
 
@@ -627,7 +627,7 @@ export class Tiler {
             0,
             0,
             Direction.Right,
-            move_window_or_monitor(ext, ext.focus_selector.right.bind(ext.focus_selector), Meta.DisplayDirection.RIGHT),
+            move_window_or_monitor(ext, Direction.Right, Meta.DisplayDirection.RIGHT),
         );
     }
 
@@ -674,36 +674,36 @@ export class Tiler {
     swap_left(ext: Ext) {
         if (this.swap_window !== null) {
             const window = ext.windows.get(this.swap_window);
-            if (window) this.swap(ext, ext.focus_selector.left(ext, window));
+            if (window) this.swap(ext, ext.gnome_focus.toward(Direction.Left, window));
         } else {
-            this.swap(ext, ext.focus_selector.left(ext, null));
+            this.swap(ext, ext.gnome_focus.toward(Direction.Left, null));
         }
     }
 
     swap_down(ext: Ext) {
         if (this.swap_window !== null) {
             const window = ext.windows.get(this.swap_window);
-            if (window) this.swap(ext, ext.focus_selector.down(ext, window));
+            if (window) this.swap(ext, ext.gnome_focus.toward(Direction.Down, window));
         } else {
-            this.swap(ext, ext.focus_selector.down(ext, null));
+            this.swap(ext, ext.gnome_focus.toward(Direction.Down, null));
         }
     }
 
     swap_up(ext: Ext) {
         if (this.swap_window !== null) {
             const window = ext.windows.get(this.swap_window);
-            if (window) this.swap(ext, ext.focus_selector.up(ext, window));
+            if (window) this.swap(ext, ext.gnome_focus.toward(Direction.Up, window));
         } else {
-            this.swap(ext, ext.focus_selector.up(ext, null));
+            this.swap(ext, ext.gnome_focus.toward(Direction.Up, null));
         }
     }
 
     swap_right(ext: Ext) {
         if (this.swap_window !== null) {
             const window = ext.windows.get(this.swap_window);
-            if (window) this.swap(ext, ext.focus_selector.right(ext, window));
+            if (window) this.swap(ext, ext.gnome_focus.toward(Direction.Right, window));
         } else {
-            this.swap(ext, ext.focus_selector.right(ext, null));
+            this.swap(ext, ext.gnome_focus.toward(Direction.Right, null));
         }
     }
 
@@ -874,11 +874,11 @@ function monitor_rect(monitor: Mtk.Rectangle, columns: number, rows: number): Mt
 
 function move_window_or_monitor(
     ext: Ext,
-    method: (ext: Ext, window: Window<mutter.MutterWindow> | null) => Window<mutter.MutterWindow> | null,
+    toward: Direction,
     direction: Meta.DisplayDirection,
 ): () => Window<mutter.MutterWindow> | MonitorID | null {
     return () => {
-        let next_window = method.call(ext.focus_selector, ext, null);
+        let next_window = ext.gnome_focus.toward(toward);
         next_window = next_window && next_window.handle.actor_exists() ? next_window : null;
 
         // Check if a display exists between the next window and the focused window.

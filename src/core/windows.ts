@@ -2,7 +2,15 @@ import type { FocusHistory } from './focus_history.js';
 import type { TilingRules } from './window.js';
 import type { WindowHandle } from './window_handle.js';
 
-import { contains_rect } from './geom.js';
+import {
+    contains_rect,
+    downward_distance,
+    leftward_distance,
+    type Rect,
+    rightward_distance,
+    upward_distance,
+} from './geom.js';
+import { Direction } from './placement.js';
 import { Err, Ok, type Result } from './result.js';
 import { Window } from './window.js';
 
@@ -43,6 +51,14 @@ export interface WorkspaceMove {
     /** Whether to show the window again, as it's minimized */
     unminimize: boolean;
 }
+
+/** For each direction, whether a window lies further that way than another, and how far it is from it */
+const TOWARD: Record<Direction, [beyond: (a: Rect, b: Rect) => boolean, distance: (a: Rect, b: Rect) => number]> = {
+    [Direction.Left]: [(a, b) => a.x < b.x, leftward_distance],
+    [Direction.Right]: [(a, b) => a.x > b.x, rightward_distance],
+    [Direction.Up]: [(a, b) => a.y < b.y, upward_distance],
+    [Direction.Down]: [(a, b) => a.y > b.y, downward_distance],
+};
 
 /**
  * The windows that the extension manages, by id, and the rules for them as a whole.
@@ -272,6 +288,30 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         for (const window of this.all.values()) {
             if (window.is_tilable(rules) && !window.handle.is_minimized()) yield window;
         }
+    }
+
+    /**
+     * The window nearest to `focused` in a direction: of the `candidates` that aren't minimized and
+     * lie further that way, the one whose facing side is nearest, and the first of them on a tie
+     */
+    nearest_toward(focused: Window<H>, direction: Direction, candidates: Iterable<Window<H>>): Window<H> | null {
+        const from = focused.handle.rect();
+        const [beyond, distance] = TOWARD[direction];
+
+        let nearest: Window<H> | null = null;
+        let nearest_distance = Infinity;
+        for (const window of candidates) {
+            const rect = window.handle.rect();
+            if (window.handle.is_minimized() || !beyond(rect, from)) continue;
+
+            const d = distance(rect, from);
+            if (d < nearest_distance) {
+                nearest = window;
+                nearest_distance = d;
+            }
+        }
+
+        return nearest;
     }
 
     /** The window to put the focus back on: the most recently focused one that's still here */

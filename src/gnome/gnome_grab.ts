@@ -6,7 +6,7 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { Grab, Target } from '../core/grab.js';
-import type { EdgeSide, Movement } from '../core/movement.js';
+import type { Movement } from '../core/movement.js';
 import type { Signals } from '../core/signals.js';
 import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
@@ -15,6 +15,7 @@ import type { MutterWindow } from './mutter_window.js';
 import * as geom from '../core/geom.js';
 import { GrabKind } from '../core/grab.js';
 import { movement_is_valid } from '../core/movement.js';
+import { Direction } from '../core/placement.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import * as stack from '../stack.js';
@@ -257,8 +258,19 @@ export class GnomeGrab {
         const top_level = at.forest.find_toplevel(ext.workspace_id());
         if (top_level) geom.clamp(crect, top_level.area);
 
-        const neighbour_rect = (side: EdgeSide) => ext.focus_selector.toward(ext, side, win)?.handle.rect() ?? null;
-        const valid = movement_is_valid(movement, win.handle.rect(), neighbour_rect);
+        const valid = movement_is_valid(movement, win.handle.rect(), side => {
+            const neighbour = ext.gnome_focus.toward(
+                side === geom.Side.TOP
+                    ? Direction.Up
+                    : side === geom.Side.BOTTOM
+                      ? Direction.Down
+                      : side === geom.Side.RIGHT
+                        ? Direction.Right
+                        : Direction.Left,
+                win,
+            );
+            return neighbour?.handle.rect() ?? null;
+        });
 
         if (valid) {
             ext.gnome_layout.resize(at.forest, fork, win.entity, movement, crect);

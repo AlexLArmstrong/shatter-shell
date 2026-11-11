@@ -6,11 +6,6 @@ export interface Rect {
     height: number;
 }
 
-/** Something with a frame, such as a `Meta.Window` */
-interface Framed {
-    get_frame_rect(): Rect;
-}
-
 export enum Side {
     LEFT,
     TOP,
@@ -112,20 +107,20 @@ function directional_distance(
     return distance(fn_a(a), fn_b(b));
 }
 
-export function upward_distance(win_a: Framed, win_b: Framed) {
-    return directional_distance(win_a.get_frame_rect(), win_b.get_frame_rect(), south, north);
+export function upward_distance(a: Rect, b: Rect) {
+    return directional_distance(a, b, south, north);
 }
 
-export function rightward_distance(win_a: Framed, win_b: Framed) {
-    return directional_distance(win_a.get_frame_rect(), win_b.get_frame_rect(), west, east);
+export function rightward_distance(a: Rect, b: Rect) {
+    return directional_distance(a, b, west, east);
 }
 
-export function downward_distance(win_a: Framed, win_b: Framed) {
-    return directional_distance(win_a.get_frame_rect(), win_b.get_frame_rect(), north, south);
+export function downward_distance(a: Rect, b: Rect) {
+    return directional_distance(a, b, north, south);
 }
 
-export function leftward_distance(win_a: Framed, win_b: Framed) {
-    return directional_distance(win_a.get_frame_rect(), win_b.get_frame_rect(), east, west);
+export function leftward_distance(a: Rect, b: Rect) {
+    return directional_distance(a, b, east, west);
 }
 
 /**

@@ -203,6 +203,17 @@ export function stack_move_right(tabs: TabBars, node: NodeStack, entity: WindowI
     return true;
 }
 
+/**
+ * The window of the tab beside the active one in a stack, to the left or the right, or null at that
+ * end of the stack
+ */
+export function tab_beside(node: NodeStack, to_right: boolean): WindowId | null {
+    const idx = stack_find(node, node.active);
+    if (idx === null) return null;
+
+    return node.entities[to_right ? idx + 1 : idx - 1] ?? null;
+}
+
 export type NodeADT = NodeFork | NodeStack;
 
 /** A tiling node may either refer to a window entity, or another fork entity */

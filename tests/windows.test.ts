@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import type { Rect } from '../src/core/geom.js';
 
 import { FocusHistory } from '../src/core/focus_history.js';
+import { Direction } from '../src/core/placement.js';
 import { type TilingRules, Window } from '../src/core/window.js';
 import { WindowKind, Windows } from '../src/core/windows.js';
 import { FakeWindow } from './fake_window.js';
@@ -353,6 +354,38 @@ describe('Windows', () => {
                 [...windows.to_auto_tile(rules)].map(w => w.entity),
                 [1],
             );
+        });
+    });
+
+    describe('nearest_toward', () => {
+        /** A window at this place */
+        const placed = (id: number, x: number, y: number, change: (h: FakeWindow) => void = () => {}) =>
+            window(id, h => {
+                h.frame = at(x, y);
+                change(h);
+            });
+
+        test('the nearest window that lies further that way', () => {
+            const focused = placed(1, 500, 500);
+            const near = placed(2, 300, 500);
+            const far = placed(3, 0, 500);
+            const right = placed(4, 700, 500);
+            const windows = windows_of(focused, near, far, right);
+            const all = [focused, far, near, right];
+
+            assert.equal(windows.nearest_toward(focused, Direction.Left, all), near);
+            assert.equal(windows.nearest_toward(focused, Direction.Right, all), right);
+            assert.equal(windows.nearest_toward(focused, Direction.Up, all), null);
+        });
+
+        test('skips minimized windows, and takes the first of two at the same distance', () => {
+            const focused = placed(1, 500, 500);
+            const minimized = placed(2, 500, 300, h => (h.minimized = true));
+            const first = placed(3, 500, 200);
+            const second = placed(4, 500, 200);
+            const all = [focused, minimized, first, second];
+
+            assert.equal(windows_of(...all).nearest_toward(focused, Direction.Up, all), first);
         });
     });
 });

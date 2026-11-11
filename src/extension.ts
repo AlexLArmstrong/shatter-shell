@@ -5,9 +5,10 @@ import type { Indicator } from './panel_settings.js';
 
 import * as auto_tiler from './auto_tiler.js';
 import * as Config from './config.js';
-import * as node from './core/node.js';
 import * as Executor from './executor.js';
-import * as Focus from './focus.js';
+import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
+import { GnomeExceptions } from './gnome/gnome_exceptions.js';
+import { GnomeFocus } from './gnome/gnome_focus.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
@@ -20,7 +21,6 @@ import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
-import * as stack from './stack.js';
 import * as Tiling from './tiling.js';
 
 const display = global.display;
@@ -49,8 +49,6 @@ import { Monitors } from './core/monitors.js';
 import { Signals } from './core/signals.js';
 import { type TilingRules, Window } from './core/window.js';
 import { Windows } from './core/windows.js';
-import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
-import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
 import { Log } from './log.js';
 import { get_current_path } from './paths.js';
@@ -179,8 +177,8 @@ export class Ext {
     /** Switches auto-tiling on and off */
     readonly gnome_auto_tiling = new GnomeAutoTiling(this.settings, this);
 
-    /** Performs focus selections */
-    focus_selector: Focus.FocusSelector = new Focus.FocusSelector();
+    /** Moves the keyboard focus to the window or tab in a direction */
+    readonly gnome_focus = new GnomeFocus(this);
 
     /** Calculates window placements when tiling and focus-switching */
     tiler: Tiling.Tiler = new Tiling.Tiler(this);
@@ -216,64 +214,6 @@ export class Ext {
     exit_modes() {
         this.tiler.exit(this);
         this.overlay.visible = false;
-    }
-
-    focus_left() {
-        this.stack_select(
-            (id, stack) => (id === 0 ? null : stack.tabs[id - 1]?.entity),
-            () => this.focus_selector.left(this, null)?.handle.request_activate(),
-        );
-    }
-
-    focus_right() {
-        this.stack_select(
-            (id, stack) => (stack.tabs.length > id + 1 ? stack.tabs[id + 1]?.entity : null),
-            () => this.focus_selector.right(this, null)?.handle.request_activate(),
-        );
-    }
-
-    focus_down() {
-        this.focus_selector.down(this, null)?.handle.request_activate();
-    }
-
-    focus_up() {
-        this.focus_selector.up(this, null)?.handle.request_activate();
-    }
-
-    stack_select(select: (id: number, stack: stack.Stack) => WindowId | null | undefined, focus_shift: () => void) {
-        const switched = this.stack_switch(stack => {
-            const stack_con = this.auto_tiler?.forest.view_of(stack);
-            if (stack_con) {
-                const id = stack_con.active_id;
-                if (id !== -1) {
-                    const next = select(id, stack_con);
-                    if (next !== null && next !== undefined) {
-                        stack_con.activate(next);
-                        const window = this.windows.get(next);
-                        if (window) {
-                            window.handle.request_activate();
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            return false;
-        });
-
-        if (!switched) {
-            focus_shift();
-        }
-    }
-
-    stack_switch(apply: (stack: node.NodeStack) => boolean): boolean {
-        if (!this.auto_tiler) return false;
-
-        const window = this.gnome_windows.get_focused_window();
-        if (!window) return false;
-
-        const node = this.auto_tiler.find_stack(window.entity);
-        return node ? apply(node[1].inner) : false;
     }
 
     injections_add() {
