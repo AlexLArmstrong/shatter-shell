@@ -1,3 +1,5 @@
+import type { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
+
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -11,7 +13,10 @@ import {
     PopupMenu,
 } from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import type { Ext } from './extension.js';
+import type { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
+import type { GnomeExceptions } from './gnome/gnome_exceptions.js';
+import type { MainLoop } from './gnome/main_loop.js';
+import type { ExtensionSettings } from './settings.js';
 
 import { get_current_path } from './paths.js';
 // import * as Settings from './settings.js';
@@ -31,7 +36,13 @@ export class Indicator {
 
     entry_gaps;
 
-    constructor(ext: Ext) {
+    constructor(
+        settings: ExtensionSettings,
+        main_loop: MainLoop,
+        gnome_exceptions: GnomeExceptions,
+        gnome_auto_tiling: GnomeAutoTiling,
+        extension: Extension,
+    ) {
         const path = get_current_path();
         const auto_on_icon = Gio.icon_new_for_string(`${path}/icons/shatter-shell-auto-on-symbolic.svg`);
         const auto_off_icon = Gio.icon_new_for_string(`${path}/icons/shatter-shell-auto-off-symbolic.svg`);
@@ -41,7 +52,7 @@ export class Indicator {
             icon: St.Icon | null;
         };
         const icon = (this.button.icon = new St.Icon({
-            gicon: ext.settings.get_tile_by_default() ? auto_on_icon : auto_off_icon,
+            gicon: settings.get_tile_by_default() ? auto_on_icon : auto_off_icon,
             style_class: 'system-status-icon',
         }));
 
@@ -50,44 +61,43 @@ export class Indicator {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion (not PopupDummyMenu)
         const bm = this.button.menu as PopupMenu;
 
-        this.toggle_tiled = tiled(ext);
+        this.toggle_tiled = tiled(gnome_auto_tiling);
+
+        this.toggle_active = toggle(_('Show active hint'), settings.get_active_hint(), toggle => {
+            settings.set_active_hint(toggle.state);
+        });
+        this.active_hint_changed = settings.ext.connect('changed::active-hint', () => {
+            this.toggle_active.setToggleState(settings.get_active_hint());
+        });
+        this.settings = settings.ext;
 
         // The toggle and the icon show whether auto-tiling is on, which only the extension changes
-        this.settings = ext.settings.ext;
         this.tile_by_default_changed = this.settings.connect('changed::tile-by-default', () => {
-            const on = ext.settings.get_tile_by_default();
+            const on = settings.get_tile_by_default();
             this.toggle_tiled.setToggleState(on);
             icon.gicon = on ? auto_on_icon : auto_off_icon;
         });
 
-        this.toggle_active = toggle(_('Show active hint'), ext.settings.get_active_hint(), toggle => {
-            ext.settings.set_active_hint(toggle.state);
-        });
-
-        this.active_hint_changed = this.settings.connect('changed::active-hint', () => {
-            this.toggle_active.setToggleState(ext.settings.get_active_hint());
-        });
-
-        this.entry_gaps = number_entry(_('Gaps'), ext.settings.get_gap_inner(), value => {
-            ext.settings.set_gap_inner(value);
-            ext.settings.set_gap_outer(value);
+        this.entry_gaps = number_entry(_('Gaps'), settings.get_gap_inner(), value => {
+            settings.set_gap_inner(value);
+            settings.set_gap_outer(value);
         });
 
         this.border_radius = number_entry(
             _('Active border radius'),
             {
-                value: ext.settings.get_active_hint_border_radius(),
+                value: settings.get_active_hint_border_radius(),
                 min: 0,
                 max: 30,
             },
             value => {
-                ext.settings.set_active_hint_border_radius(value);
+                settings.set_active_hint_border_radius(value);
             },
         );
 
         bm.addMenuItem(this.toggle_tiled);
-        bm.addMenuItem(floating_window_exceptions(ext, bm));
-        bm.addMenuItem(more_settings(ext, bm));
+        bm.addMenuItem(floating_window_exceptions(main_loop, gnome_exceptions, bm));
+        bm.addMenuItem(more_settings(main_loop, extension, bm));
 
         bm.addMenuItem(new PopupSeparatorMenuItem());
         bm.addMenuItem(shortcuts(bm));
@@ -97,7 +107,7 @@ export class Indicator {
         bm.addMenuItem(this.border_radius);
 
         // CSS Selector
-        bm.addMenuItem(color_selector(ext, bm));
+        bm.addMenuItem(color_selector(settings, main_loop, bm));
 
         bm.addMenuItem(this.entry_gaps);
     }
@@ -109,17 +119,17 @@ export class Indicator {
     }
 }
 
-function close_menu_after_300ms(ext: Ext, menu: PopupMenu) {
+function close_menu_after_300ms(main_loop: MainLoop, menu: PopupMenu) {
     const source = GLib.timeout_add(GLib.PRIORITY_LOW, 300, () => {
         menu.close();
-        ext.main_loop.timeouts.delete(source);
+        main_loop.timeouts.delete(source);
         return GLib.SOURCE_REMOVE;
     });
-    menu.connect('destroy', () => ext.main_loop.timeouts.delete(source));
-    ext.main_loop.timeouts.add(source);
+    menu.connect('destroy', () => main_loop.timeouts.delete(source));
+    main_loop.timeouts.add(source);
 }
 
-function floating_window_exceptions(ext: Ext, menu: PopupMenu) {
+function floating_window_exceptions(main_loop: MainLoop, gnome_exceptions: GnomeExceptions, menu: PopupMenu) {
     const widget = new St.BoxLayout({ orientation: Clutter.Orientation.HORIZONTAL, x_expand: true });
     widget.add_child(new St.Label({ text: _('Floating window exceptions'), x_expand: true }));
     widget.add_child(new St.Icon({ icon_name: 'go-next-symbolic', icon_size: 16 }));
@@ -127,14 +137,14 @@ function floating_window_exceptions(ext: Ext, menu: PopupMenu) {
     const base = new PopupBaseMenuItem();
     base.add_child(widget);
     base.connect('activate', () => {
-        ext.gnome_exceptions.open();
-        close_menu_after_300ms(ext, menu);
+        gnome_exceptions.open();
+        close_menu_after_300ms(main_loop, menu);
     });
 
     return base;
 }
 
-function more_settings(ext: Ext, menu: PopupMenu) {
+function more_settings(main_loop: MainLoop, extension: Extension, menu: PopupMenu) {
     const widget = new St.BoxLayout({ orientation: Clutter.Orientation.HORIZONTAL, x_expand: true });
     widget.add_child(new St.Label({ text: _('More settings'), x_expand: true }));
     widget.add_child(new St.Icon({ icon_name: 'go-next-symbolic', icon_size: 16 }));
@@ -142,8 +152,8 @@ function more_settings(ext: Ext, menu: PopupMenu) {
     const base = new PopupBaseMenuItem();
     base.add_child(widget);
     base.connect('activate', () => {
-        ext.extension?.openPreferences();
-        close_menu_after_300ms(ext, menu);
+        extension.openPreferences();
+        close_menu_after_300ms(main_loop, menu);
     });
 
     return base;
@@ -284,20 +294,19 @@ function toggle(desc: string, active: boolean, connect: (toggle: PopupSwitchMenu
     return toggle;
 }
 
-function tiled(ext: Ext) {
-    return toggle(_('Tile windows'), null != ext.gnome_auto_tiling.gnome_forest, (_, shouldTile) => {
+function tiled(gnome_auto_tiling: GnomeAutoTiling) {
+    return toggle(_('Tile windows'), null != gnome_auto_tiling.gnome_forest, (_, shouldTile) => {
         if (shouldTile) {
-            ext.gnome_auto_tiling.on();
+            gnome_auto_tiling.on();
         } else {
-            ext.gnome_auto_tiling.off();
+            gnome_auto_tiling.off();
         }
     });
 }
 
-function color_selector(ext: Ext, menu: PopupMenu) {
+function color_selector(settings: ExtensionSettings, main_loop: MainLoop, menu: PopupMenu) {
     const color_selector_item = new PopupMenuItem(_('Active hint color'));
     const color_button = new St.Button();
-    const settings = ext.settings;
     const hint_color_rgba = settings.get_hint_color_rgba();
 
     // TODO, find a way to expand the button text, :)
@@ -325,7 +334,7 @@ function color_selector(ext: Ext, menu: PopupMenu) {
         const resp = GLib.spawn_command_line_async(`gjs --module "${path}"`);
         if (!resp) return;
 
-        close_menu_after_300ms(ext, menu);
+        close_menu_after_300ms(main_loop, menu);
     });
 
     return color_selector_item;

@@ -128,9 +128,6 @@ export class Ext {
         warn: message => Log.warn(message),
     };
 
-    /** Mechanism for managing keybindings */
-    readonly keybindings = new Keybindings.Keybindings(this);
-
     // The GNOME parts, each built from what it uses, in the order of what they use
 
     /** Connects GNOME's windows to {@link windows} */
@@ -150,6 +147,9 @@ export class Ext {
 
     /** The keyboard's tiling mode */
     readonly gnome_tiling_mode: GnomeTilingMode;
+
+    /** The extension's keys, and what they do */
+    readonly keybindings: Keybindings.Keybindings;
 
     /** Connects GNOME's grabs to {@link grab} */
     readonly gnome_grab: GnomeGrab;
@@ -182,7 +182,18 @@ export class Ext {
             desktop,
             windows,
             focus_history,
-            (entity, meta, app) => new mutter.MutterWindow(entity, meta, app, this),
+            (entity, meta, app) =>
+                new mutter.MutterWindow(
+                    entity,
+                    meta,
+                    app,
+                    settings,
+                    windows,
+                    main_loop,
+                    overlay,
+                    this.gnome_windows,
+                    this.gnome_auto_tiling,
+                ),
         ));
         const gnome_layout = (this.gnome_layout = new GnomeLayout(
             settings,
@@ -215,7 +226,7 @@ export class Ext {
                     tab_bars,
                     gnome_windows,
                     gnome_layout,
-                    leaf => new Stack(this, leaf),
+                    leaf => new Stack(leaf, settings, sizes, windows, tab_bars, main_loop, grab, gnome_windows),
                     forest,
                 ),
         ));
@@ -239,12 +250,19 @@ export class Ext {
             tiling_mode,
             overlay,
             tab_bars,
-            this.keybindings,
             gnome_windows,
             gnome_layout,
             gnome_auto_tiling,
             gnome_focus,
         ));
+        this.keybindings = new Keybindings.Keybindings(
+            settings,
+            main_loop,
+            gnome_windows,
+            gnome_auto_tiling,
+            gnome_focus,
+            gnome_tiling_mode,
+        );
         this.gnome_grab = new GnomeGrab(
             settings,
             rules,
@@ -441,7 +459,13 @@ export default class ShatterShellExtension extends Extension {
         layoutManager.addChrome(ext.overlay.actor);
 
         if (!indicator) {
-            indicator = new PanelSettings.Indicator(ext);
+            indicator = new PanelSettings.Indicator(
+                ext.settings,
+                ext.main_loop,
+                ext.gnome_exceptions,
+                ext.gnome_auto_tiling,
+                this,
+            );
             panel.addToStatusArea('shatter-shell', indicator.button);
         }
 

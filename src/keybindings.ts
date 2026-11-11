@@ -2,63 +2,80 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import { wm } from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { Ext } from './extension.js';
+import type { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
+import type { GnomeFocus } from './gnome/gnome_focus.js';
+import type { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
+import type { GnomeWindows } from './gnome/gnome_windows.js';
+import type { MainLoop } from './gnome/main_loop.js';
+import type { ExtensionSettings } from './settings.js';
 
 import { Direction } from './core/placement.js';
 
+/**
+ * The extension's keys, and what they do: the global ones, and those for the focused window, which
+ * give way to the tiling mode's own keys while it's on
+ */
 export class Keybindings {
     global;
     window_focus;
 
-    private ext: Ext;
-
-    constructor(ext: Ext) {
-        this.ext = ext;
+    constructor(
+        private readonly settings: ExtensionSettings,
+        main_loop: MainLoop,
+        gnome_windows: GnomeWindows,
+        gnome_auto_tiling: GnomeAutoTiling,
+        gnome_focus: GnomeFocus,
+        gnome_tiling_mode: GnomeTilingMode,
+    ) {
         this.global = {
-            'tile-enter': () => ext.gnome_tiling_mode.enter(),
+            'tile-enter': () => gnome_tiling_mode.enter(),
         };
 
         this.window_focus = {
-            'focus-left': () => ext.gnome_focus.focus(Direction.Left),
+            'focus-left': () => gnome_focus.focus(Direction.Left),
 
-            'focus-down': () => ext.gnome_focus.focus(Direction.Down),
+            'focus-down': () => gnome_focus.focus(Direction.Down),
 
-            'focus-up': () => ext.gnome_focus.focus(Direction.Up),
+            'focus-up': () => gnome_focus.focus(Direction.Up),
 
-            'focus-right': () => ext.gnome_focus.focus(Direction.Right),
+            'focus-right': () => gnome_focus.focus(Direction.Right),
 
             'tile-orientation': () => {
-                const win = ext.gnome_windows.get_focused_window();
-                if (win && ext.gnome_auto_tiling.gnome_forest) {
-                    ext.gnome_auto_tiling.gnome_forest.toggle_orientation(win);
-                    ext.main_loop.later(() => win.handle.request_activate(true));
+                const win = gnome_windows.get_focused_window();
+                if (win && gnome_auto_tiling.gnome_forest) {
+                    gnome_auto_tiling.gnome_forest.toggle_orientation(win);
+                    main_loop.later(() => win.handle.request_activate(true));
                 }
             },
 
-            'toggle-floating': () => ext.gnome_auto_tiling.gnome_forest?.toggle_floating(),
+            'toggle-floating': () => gnome_auto_tiling.gnome_forest?.toggle_floating(),
 
-            'toggle-tiling': () => ext.gnome_auto_tiling.toggle(),
+            'toggle-tiling': () => gnome_auto_tiling.toggle(),
 
-            'toggle-stacking-global': () => ext.gnome_auto_tiling.gnome_forest?.toggle_stacking(),
+            'toggle-stacking-global': () => gnome_auto_tiling.gnome_forest?.toggle_stacking(),
 
-            'tile-move-left-global': () =>
-                ext.gnome_tiling_mode.move_left(ext.gnome_windows.get_focused_window()?.entity),
+            'tile-move-left-global': () => gnome_tiling_mode.move_left(gnome_windows.get_focused_window()?.entity),
 
-            'tile-move-down-global': () =>
-                ext.gnome_tiling_mode.move_down(ext.gnome_windows.get_focused_window()?.entity),
+            'tile-move-down-global': () => gnome_tiling_mode.move_down(gnome_windows.get_focused_window()?.entity),
 
-            'tile-move-up-global': () => ext.gnome_tiling_mode.move_up(ext.gnome_windows.get_focused_window()?.entity),
+            'tile-move-up-global': () => gnome_tiling_mode.move_up(gnome_windows.get_focused_window()?.entity),
 
-            'tile-move-right-global': () =>
-                ext.gnome_tiling_mode.move_right(ext.gnome_windows.get_focused_window()?.entity),
+            'tile-move-right-global': () => gnome_tiling_mode.move_right(gnome_windows.get_focused_window()?.entity),
         };
+
+        gnome_tiling_mode.events.on('entered', () => {
+            this.disable(this.window_focus).enable(gnome_tiling_mode.mode_bindings);
+        });
+        gnome_tiling_mode.events.on('exited', () => {
+            this.disable(gnome_tiling_mode.mode_bindings).enable(this.window_focus);
+        });
     }
 
     enable(keybindings: Record<string, Meta.KeyHandlerFunc>) {
         for (const name in keybindings) {
             wm.addKeybinding(
                 name,
-                this.ext.settings.ext,
+                this.settings.ext,
                 Meta.KeyBindingFlags.NONE,
                 Shell.ActionMode.NORMAL,
                 keybindings[name]!,

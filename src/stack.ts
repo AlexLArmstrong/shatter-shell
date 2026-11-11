@@ -1,7 +1,7 @@
 import type { Rect } from './core/geom.js';
+import type { LayoutSizes } from './core/layout_sizes.js';
 import type { NodeStack } from './core/node.js';
 import type { Window } from './core/window.js';
-import type { Ext } from './extension.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 import type * as Settings from './settings.js';
 
@@ -15,6 +15,12 @@ import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
+
+import type { Grab } from './core/grab.js';
+import type { TabBars } from './core/node.js';
+import type { Windows } from './core/windows.js';
+import type { GnomeWindows } from './gnome/gnome_windows.js';
+import type { MainLoop } from './gnome/main_loop.js';
 
 enum TabActive {
     active,
@@ -140,8 +146,6 @@ const TabButton = GObject.registerClass(
 );
 
 export class Stack {
-    ext: Ext;
-
     /**
      * The leaf of the tree that this draws, which holds everything there is to know about the stack:
      * its windows, their order, and which of them is active. A leaf and its Stack are created and
@@ -178,11 +182,19 @@ export class Stack {
 
     private tabs_destroy: SignalID;
 
-    constructor(ext: Ext, node: NodeStack) {
-        this.ext = ext;
+    constructor(
+        node: NodeStack,
+        private readonly settings: Settings.ExtensionSettings,
+        private readonly sizes: LayoutSizes,
+        private readonly windows: Windows<MutterWindow>,
+        private readonly tab_bars: TabBars,
+        private readonly main_loop: MainLoop,
+        private readonly grab: Grab,
+        private readonly gnome_windows: GnomeWindows,
+    ) {
         this.node = node;
-        this.tab_height = TAB_HEIGHT_UNSCALED * this.ext.sizes.scale;
-        this.tab_separation = TAB_SEPARATION_UNSCALED * this.ext.sizes.scale;
+        this.tab_height = TAB_HEIGHT_UNSCALED * this.sizes.scale;
+        this.tab_separation = TAB_SEPARATION_UNSCALED * this.sizes.scale;
 
         this.widgets = stack_widgets_new();
 
@@ -226,7 +238,7 @@ export class Stack {
 
         const windows: Array<Window<MutterWindow>> = [];
         for (const entity of this.node.entities) {
-            const window = this.ext.windows.get(entity);
+            const window = this.windows.get(entity);
             if (window) windows.push(window);
         }
 
@@ -277,7 +289,7 @@ export class Stack {
         const entity = window.entity;
         const active = entity === this.active;
 
-        const button = new TabButton(window, this.ext.settings);
+        const button = new TabButton(window, this.settings);
         button.natural_height = this.tab_height - this.tab_separation;
         button.set_active(active ? TabActive.active : TabActive.inactive);
         const id = this.buttons.insert(button);
@@ -296,7 +308,7 @@ export class Stack {
 
     /** Shows this window of the stack, by changing the leaf */
     activate(entity: WindowId) {
-        Node.stack_activate(this.ext.tab_bars, this.node, entity);
+        Node.stack_activate(this.tab_bars, this.node, entity);
     }
 
     /**
@@ -327,12 +339,12 @@ export class Stack {
     private follow_active() {
         this.unfollow();
 
-        const window = this.ext.windows.get(this.active);
+        const window = this.windows.get(this.active);
         if (!window) return;
 
         const on_window_changed = () =>
             this.on_grab(() => {
-                const window = this.ext.windows.get(this.active);
+                const window = this.windows.get(this.active);
                 if (window) {
                     this.update_positions(window.handle.meta.get_frame_rect());
                     this.window_changed();
@@ -359,11 +371,11 @@ export class Stack {
     }
 
     private active_meta(): Meta.Window | undefined {
-        return this.ext.windows.get(this.active)?.handle.meta;
+        return this.windows.get(this.active)?.handle.meta;
     }
 
     private bind_hint_events(tab: Tab) {
-        const settings = this.ext.settings;
+        const settings = this.settings;
         const button = this.buttons.get(tab.button);
         if (button) {
             const change_id = settings.ext.connect('changed', (_, key) => {
@@ -388,12 +400,12 @@ export class Stack {
      */
     tab_disconnect(c: Tab) {
         this.unwatch(c);
-        this.ext.windows.get(c.entity)?.handle.update_visibility();
+        this.windows.get(c.entity)?.handle.update_visibility();
     }
 
     /** Disconnects the signals of a tab, without changing whether its window is shown */
     private unwatch(c: Tab) {
-        const window = this.ext.windows.get(c.entity);
+        const window = this.windows.get(c.entity);
         if (window) {
             for (const s of c.signals) window.handle.meta.disconnect(s);
         }
@@ -431,7 +443,7 @@ export class Stack {
     }
 
     private on_grab(or: () => void) {
-        const grabbed = this.ext.grab.window;
+        const grabbed = this.grab.window;
         if (grabbed !== null) {
             if (grabbed === this.active) {
                 if (this.widgets) {
@@ -465,7 +477,7 @@ export class Stack {
             for (const c of tabs) this.unwatch(c);
             this.buttons.truncate(0);
             for (const c of tabs) {
-                const window = this.ext.windows.get(c.entity);
+                const window = this.windows.get(c.entity);
                 if (window) this.add_tab(window);
             }
 
@@ -494,7 +506,7 @@ export class Stack {
     reposition() {
         if (!this.widgets) return;
 
-        const window = this.ext.windows.get(this.active);
+        const window = this.windows.get(this.active);
         if (!window) return;
 
         const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
@@ -520,7 +532,7 @@ export class Stack {
         if (
             !window.handle.meta.is_fullscreen()
             && !window.handle.is_maximized()
-            && !this.ext.gnome_windows.maximized_on_active_display()
+            && !this.gnome_windows.maximized_on_active_display()
         ) {
             parent.set_child_above_sibling(this.widgets.tabs, actor);
         } else {
@@ -555,7 +567,7 @@ export class Stack {
     /** Draws the tabs at half opacity unless the stack has the focused window, as libadwaita does with unfocused header bars. */
     private update_focus() {
         const focus_window = global.display.focus_window;
-        const focused = this.tabs.some(tab => this.ext.windows.get(tab.entity)?.handle.meta === focus_window);
+        const focused = this.tabs.some(tab => this.windows.get(tab.entity)?.handle.meta === focus_window);
 
         for (const tab of this.tabs) {
             const button = this.buttons.get(tab.button);
@@ -582,8 +594,8 @@ export class Stack {
 
         this.rect = rect;
 
-        this.tab_height = TAB_HEIGHT_UNSCALED * this.ext.sizes.scale;
-        this.tab_separation = TAB_SEPARATION_UNSCALED * this.ext.sizes.scale;
+        this.tab_height = TAB_HEIGHT_UNSCALED * this.sizes.scale;
+        this.tab_separation = TAB_SEPARATION_UNSCALED * this.sizes.scale;
 
         this.stack_rect = new Mtk.Rectangle({
             x: rect.x,
@@ -610,7 +622,7 @@ export class Stack {
         tab.button_signal = widget.connect('clicked', () => {
             this.activate(entity);
             this.window_exec(tab, entity, window => {
-                this.ext.main_loop.later(() => window.handle.request_activate(false));
+                this.main_loop.later(() => window.handle.request_activate(false));
                 this.reposition();
             });
         });
@@ -637,11 +649,11 @@ export class Stack {
     }
 
     private window_changed() {
-        this.ext.gnome_windows.show_border_on_focused();
+        this.gnome_windows.show_border_on_focused();
     }
 
     private window_exec(tab: Tab, entity: WindowId, func: (window: Window<MutterWindow>) => void) {
-        const window = this.ext.windows.get(entity);
+        const window = this.windows.get(entity);
         if (window && window.handle.actor_exists()) {
             func(window);
         } else {

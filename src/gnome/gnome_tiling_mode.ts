@@ -6,7 +6,6 @@ import type { TabBars } from '../core/node.js';
 import type { TilingMode } from '../core/tiling_mode.js';
 import type { TilingRules } from '../core/window.js';
 import type { Windows } from '../core/windows.js';
-import type { Keybindings } from '../keybindings.js';
 import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
 import type { GnomeFocus } from './gnome_focus.js';
 import type { GnomeLayout } from './gnome_layout.js';
@@ -17,6 +16,7 @@ import type { MutterDesktop } from './mutter_desktop.js';
 import type { MutterWindow } from './mutter_window.js';
 
 import { place_of, placement } from '../core/desktop.js';
+import { Events } from '../core/events.js';
 import { copy_rect, type Rect, rects_equal } from '../core/geom.js';
 import { grid_cell, grid_change, nearest_monitor, resize_step, resize_steps, window_or_monitor } from '../core/grid.js';
 import { calculate } from '../core/movement.js';
@@ -35,7 +35,11 @@ const { monitorID } = Lib;
  * placement and core/grid.ts decide, and this carries it out.
  */
 export class GnomeTilingMode {
-    private mode_bindings;
+    /** The keys of the tiling mode, which only work while it's on */
+    readonly mode_bindings;
+
+    /** When the tiling mode is entered and exited, which the keys follow */
+    readonly events = new Events<{ entered: []; exited: [] }>();
 
     moving: boolean = false;
 
@@ -55,7 +59,6 @@ export class GnomeTilingMode {
         private readonly tiling_mode: TilingMode,
         private readonly overlay: GnomeOverlay,
         private readonly tab_bars: TabBars,
-        private readonly keybindings: Keybindings,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_layout: GnomeLayout,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
@@ -456,7 +459,7 @@ export class GnomeTilingMode {
                 });
             }
 
-            this.keybindings.disable(this.keybindings.window_focus).enable(this.mode_bindings);
+            this.events.emit('entered');
         }
     }
 
@@ -508,8 +511,7 @@ export class GnomeTilingMode {
             // Disable overlay
             this.overlay.hide();
 
-            // Disable tiling keybindings
-            this.keybindings.disable(this.mode_bindings).enable(this.keybindings.window_focus);
+            this.events.emit('exited');
         }
     }
 

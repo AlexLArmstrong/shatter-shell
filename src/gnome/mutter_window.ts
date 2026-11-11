@@ -2,7 +2,6 @@ import type { Fork } from '../core/fork.js';
 import type { Rect } from '../core/geom.js';
 import type { Window } from '../core/window.js';
 import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
-import type { Ext } from '../extension.js';
 
 import { WindowKind } from '../core/windows.js';
 import * as focus from '../focus_position.js';
@@ -18,6 +17,13 @@ import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import type { Windows } from '../core/windows.js';
+import type { ExtensionSettings } from '../settings.js';
+import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
+import type { GnomeOverlay } from './gnome_overlay.js';
+import type { GnomeWindows } from './gnome_windows.js';
+import type { MainLoop } from './main_loop.js';
 
 import { Log } from '../log.js';
 import { DEFAULT_HINT_COLOR } from '../settings.js';
@@ -74,7 +80,6 @@ export class MutterWindow implements WindowHandle {
     tilable_signals: Array<SignalID> = [];
 
     meta: Meta.Window;
-    ext: Ext;
     grab: boolean = false;
     activate_after_move: boolean = false;
     was_attached_to?: [Fork, boolean | number];
@@ -96,19 +101,28 @@ export class MutterWindow implements WindowHandle {
      * of which windows a stack holds, so that it can't disagree with it.
      */
     get stack(): number | null {
-        return this.ext.gnome_auto_tiling.gnome_forest?.forest.stack_of(this.entity)?.[1].inner.idx ?? null;
+        return this.gnome_auto_tiling.gnome_forest?.forest.stack_of(this.entity)?.[1].inner.idx ?? null;
     }
 
     /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
     private show_watcher: [Meta.WindowActor, SignalID] | null = null;
 
-    constructor(entity: WindowId, window: Meta.Window, window_app: Shell.App, ext: Ext) {
+    constructor(
+        entity: WindowId,
+        window: Meta.Window,
+        window_app: Shell.App,
+        private readonly settings: ExtensionSettings,
+        private readonly windows: Windows<MutterWindow>,
+        private readonly main_loop: MainLoop,
+        private readonly overlay: GnomeOverlay,
+        private readonly gnome_windows: GnomeWindows,
+        private readonly gnome_auto_tiling: GnomeAutoTiling,
+    ) {
         this.window_app = window_app;
         this.name_ = window_app.get_name().replace(/&/g, '&amp;');
 
         this.entity = entity;
         this.meta = window;
-        this.ext = ext;
 
         this.bind_window_events();
         this.bind_hint_events();
@@ -136,12 +150,12 @@ export class MutterWindow implements WindowHandle {
         move_mouse =
             move_mouse
             && Main.modalCount === 0
-            && this.ext.settings.get_mouse_cursor_follows_active_window()
+            && this.settings.get_mouse_cursor_follows_active_window()
             && !pointer_already_on_window(this.meta)
             && pointer_in_work_area();
         if (move_mouse) {
             try {
-                place_pointer_on(this.ext, this.meta);
+                place_pointer_on(this.settings, this.meta);
             } catch (error) {
                 Log.error(`failed to place pointer on window: ${error}`);
             }
@@ -168,7 +182,7 @@ export class MutterWindow implements WindowHandle {
      * never kept hidden, whichever way it left.
      */
     hidden_by_stack(): boolean {
-        const gnome_forest = this.ext.gnome_auto_tiling.gnome_forest;
+        const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         const leaf = gnome_forest?.forest.stack_of(this.entity)?.[1].inner;
         if (!gnome_forest || !leaf || !gnome_forest.forest.view_of(leaf)) return false;
         return leaf.active !== this.entity;
@@ -299,7 +313,7 @@ export class MutterWindow implements WindowHandle {
     private bind_hint_events() {
         if (!this.border) return;
 
-        const settings = this.ext.settings;
+        const settings = this.settings;
         const change_id = settings.ext.connect('changed', (_, key) => {
             if (this.border) {
                 if (key === 'hint-color-rgba') {
@@ -329,7 +343,7 @@ export class MutterWindow implements WindowHandle {
         // For now, mimic the hint color with lower opacity.
         const overlay_alpha_uint8 = 77;
 
-        const settings = this.ext.settings;
+        const settings = this.settings;
         const hint_color_rgba = settings.get_hint_color_rgba();
         let [valid, overlay_color] = Cogl.Color.from_string(hint_color_rgba);
 
@@ -340,7 +354,7 @@ export class MutterWindow implements WindowHandle {
 
         overlay_color.alpha = overlay_alpha_uint8;
 
-        this.ext.overlay.actor.set_style(`background: ${utils.fmtRgba(overlay_color)}`);
+        this.overlay.actor.set_style(`background: ${utils.fmtRgba(overlay_color)}`);
 
         this.update_border_style();
     }
@@ -370,7 +384,7 @@ export class MutterWindow implements WindowHandle {
 
     /** Window is maximized, 0 gapped, or smart gapped */
     private is_max_screen(): boolean {
-        return this.is_maximized() || this.ext.settings.get_gap_inner() === 0 || this.smart_gapped;
+        return this.is_maximized() || this.settings.get_gap_inner() === 0 || this.smart_gapped;
     }
 
     is_single_max_screen(): boolean {
@@ -426,7 +440,7 @@ export class MutterWindow implements WindowHandle {
             return;
         }
 
-        const max_width = this.ext.settings.get_max_window_width();
+        const max_width = this.settings.get_max_window_width();
         if (max_width > 0 && rect.width > max_width) {
             rect.x += (rect.width - max_width) / 2;
             rect.width = max_width;
@@ -441,14 +455,14 @@ export class MutterWindow implements WindowHandle {
             }
             this.settle();
 
-            this.ext.gnome_windows.movements.set(this.entity, rect);
+            this.gnome_windows.movements.set(this.entity, rect);
 
             const window = this.managed();
-            if (window) this.ext.gnome_windows.move_later(window, rect);
-            if (on_complete) this.ext.main_loop.later(on_complete);
+            if (window) this.gnome_windows.move_later(window, rect);
+            if (on_complete) this.main_loop.later(on_complete);
             if (meta.appears_focused) {
                 this.update_border_layout();
-                this.ext.gnome_windows.show_border_on_focused();
+                this.gnome_windows.show_border_on_focused();
             } else {
                 this.hide_border();
             }
@@ -457,7 +471,7 @@ export class MutterWindow implements WindowHandle {
 
     /** This window's entity, which the extension keeps once the window is created */
     private managed(): Window<MutterWindow> | undefined {
-        return this.ext.windows.get(this.entity);
+        return this.windows.get(this.entity);
     }
 
     name(): string {
@@ -478,7 +492,7 @@ export class MutterWindow implements WindowHandle {
         const br = other.rect().copy();
 
         other.move(ar);
-        this.move(br, () => place_pointer_on(this.ext, this.meta));
+        this.move(br, () => place_pointer_on(this.settings, this.meta));
     }
 
     title(): string {
@@ -506,13 +520,13 @@ export class MutterWindow implements WindowHandle {
 
         this.restack();
         this.update_border_style();
-        if (this.ext.settings.get_active_hint()) {
+        if (this.settings.get_active_hint()) {
             const border = this.border;
 
             const permitted = () => {
                 return (
                     this.actor_exists()
-                    && this.ext.gnome_windows.get_focused_window()?.handle === this
+                    && this.gnome_windows.get_focused_window()?.handle === this
                     && !this.meta.is_fullscreen()
                     && (!this.is_single_max_screen() || this.is_snap_edge())
                     && !this.meta.minimized
@@ -619,7 +633,7 @@ export class MutterWindow implements WindowHandle {
                 }
 
                 // Honor transient windows
-                for (const window of this.ext.windows.values()) {
+                for (const window of this.windows.values()) {
                     const parent = window.handle.meta.get_transient_for();
                     const window_actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
                     if (!parent || !window_actor) continue;
@@ -663,7 +677,7 @@ export class MutterWindow implements WindowHandle {
             let dimensions: [number, number, number, number] | null = null;
 
             if (stack_number !== null) {
-                const stack = this.ext.gnome_auto_tiling.gnome_forest?.forest.stacks.get(stack_number);
+                const stack = this.gnome_auto_tiling.gnome_forest?.forest.stacks.get(stack_number);
                 if (stack) {
                     let stack_tab_height = stack.tab_height;
 
@@ -700,7 +714,7 @@ export class MutterWindow implements WindowHandle {
     }
 
     update_border_style() {
-        const { settings } = this.ext;
+        const { settings } = this;
         const hint_color_rgba = settings.get_hint_color_rgba();
         const radius_value = settings.get_active_hint_border_radius();
         if (this.border) {
@@ -712,17 +726,17 @@ export class MutterWindow implements WindowHandle {
     /** Looks again at whether the window may be tiled, as something about it changed */
     private reconsider_tiling() {
         const managed = this.managed();
-        if (managed) this.ext.gnome_windows.reconsider(managed);
+        if (managed) this.gnome_windows.reconsider(managed);
     }
 
     private window_changed() {
         this.update_border_layout();
-        this.ext.gnome_windows.show_border_on_focused();
+        this.gnome_windows.show_border_on_focused();
     }
 
     private window_raised() {
         this.restack(RESTACK_STATE.RAISED);
-        this.ext.gnome_windows.show_border_on_focused();
+        this.gnome_windows.show_border_on_focused();
     }
 
     private workspace_changed() {
@@ -737,14 +751,14 @@ function pointer_in_work_area(): boolean {
     return cursor.overlap(mon);
 }
 
-function place_pointer_on(ext: Ext, win: Meta.Window) {
+function place_pointer_on(settings: ExtensionSettings, win: Meta.Window) {
     const rect = win.get_frame_rect();
     let x = rect.x;
     let y = rect.y;
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const keys = Object.keys(focus.FocusPosition) as (keyof typeof focus.FocusPosition)[];
-    const key = keys[ext.settings.get_mouse_cursor_focus_location()]!;
+    const key = keys[settings.get_mouse_cursor_focus_location()]!;
     const pointer_position_ = focus.FocusPosition[key];
 
     switch (pointer_position_) {
