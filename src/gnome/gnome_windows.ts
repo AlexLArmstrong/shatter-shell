@@ -325,7 +325,8 @@ export class GnomeWindows {
 
     on_destroy(win: WindowId) {
         // Exit tiling adjustment mode on window destroy.
-        if (this.ext.tiler.window !== null && win == this.ext.tiler.window) this.ext.tiler.exit(this.ext);
+        if (this.ext.gnome_tiling_mode.window !== null && win == this.ext.gnome_tiling_mode.window)
+            this.ext.gnome_tiling_mode.exit();
 
         this.ext.focus_history.forget(win);
 

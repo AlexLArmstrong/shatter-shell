@@ -13,6 +13,7 @@ import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
+import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
 import { GnomeWorkspaces } from './gnome/gnome_workspaces.js';
 import * as mutter from './gnome/mutter_window.js';
@@ -21,7 +22,6 @@ import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
-import * as Tiling from './tiling.js';
 
 const display = global.display;
 const wom = global.workspace_manager;
@@ -171,7 +171,7 @@ export class Ext {
     readonly gnome_focus = new GnomeFocus(this);
 
     /** Calculates window placements when tiling and focus-switching */
-    tiler: Tiling.Tiler = new Tiling.Tiler(this);
+    readonly gnome_tiling_mode = new GnomeTilingMode(this);
 
     constructor(extension: ShatterShellExtension, conf: Config.Config) {
         this.extension = extension;
@@ -201,7 +201,7 @@ export class Ext {
     }
 
     exit_modes() {
-        this.tiler.exit(this);
+        this.gnome_tiling_mode.exit();
         this.overlay.visible = false;
     }
 
@@ -225,7 +225,7 @@ export class Ext {
     signals_attach() {
         this.gnome_theme.attach(this.signals);
 
-        this.tiler.queue.start(100, movement => {
+        this.gnome_tiling_mode.queue.start(100, movement => {
             movement();
             return true;
         });
@@ -317,13 +317,13 @@ export class Ext {
         this.gnome_monitors.cancel();
         this.gnome_monitors.detach();
 
-        this.tiler.queue.stop();
+        this.gnome_tiling_mode.queue.stop();
     }
 
     // Snaps all windows to the window grid
     snap_windows() {
         for (const window of this.windows.values()) {
-            if (window.is_tilable(this.rules)) this.tiler.snap(this, window);
+            if (window.is_tilable(this.rules)) this.gnome_tiling_mode.snap(window);
         }
     }
 

@@ -231,7 +231,7 @@ export class GnomeGrab {
                 this.resize(win, outcome.movement);
                 break;
             case 'snap':
-                ext.tiler.snap(ext, win);
+                ext.gnome_tiling_mode.snap(win);
                 break;
         }
     }

@@ -27,7 +27,7 @@ export class GnomeLayout {
         return forest.layout({
             gap_inner_half: ext.sizes.gap_inner_half,
             tab_height: () => ext.sizes.scale * TAB_HEIGHT_UNSCALED,
-            manually_moved: () => ext.grab.window !== null || ext.tiler.resizing_window,
+            manually_moved: () => ext.grab.window !== null || ext.gnome_tiling_mode.resizing_window,
         });
     }
 
@@ -58,8 +58,8 @@ export class GnomeLayout {
                 if (!window.handle.actor_exists()) return;
             };
 
-            if (ext.tiler.window !== null) {
-                if (ext.tiler.window === entity) {
+            if (ext.gnome_tiling_mode.window !== null) {
+                if (ext.gnome_tiling_mode.window === entity) {
                     on_complete = () => {
                         ext.set_overlay(window.handle.rect());
 

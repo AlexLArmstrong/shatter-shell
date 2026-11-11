@@ -107,7 +107,7 @@ export class GnomeSizes {
         const { ext } = this;
         for (const entity of ext.snapped) {
             const window = ext.windows.get(entity);
-            if (window) ext.tiler.snap(ext, window);
+            if (window) ext.gnome_tiling_mode.snap(window);
         }
     }
 }

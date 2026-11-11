@@ -288,10 +288,10 @@ export class GnomeForest {
 
         switch (action.kind) {
             case 'move_from_stack':
-                if (stack) this.ext.tiler.move_from_stack(this.ext, stack, win, action.direction, true);
+                if (stack) this.ext.gnome_tiling_mode.move_from_stack(stack, win, action.direction, true);
                 return true;
             case 'move_alongside_stack':
-                if (stack) this.ext.tiler.move_alongside_stack(this.ext, stack, win, action.direction);
+                if (stack) this.ext.gnome_tiling_mode.move_alongside_stack(stack, win, action.direction);
                 return true;
             case 'swap':
                 turn(action.placement, action.direction);
