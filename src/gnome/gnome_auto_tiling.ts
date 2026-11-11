@@ -12,6 +12,9 @@ import { GnomeForest } from './gnome_forest.js';
  * that may be tiled, or takes it down, and keeps the setting and GNOME's edge tiling in step.
  */
 export class GnomeAutoTiling {
+    /** The auto-tiler, while auto-tiling is on */
+    gnome_forest: GnomeForest | null = null;
+
     constructor(
         private readonly settings: ExtensionSettings,
         private readonly ext: Ext,
@@ -30,7 +33,7 @@ export class GnomeAutoTiling {
 
     /** Builds the auto-tiler, if the settings say auto-tiling is on, as the extension starts */
     restore() {
-        if (this.settings.get_tile_by_default() && !this.ext.gnome_forest) this.ext.gnome_forest = this.create();
+        if (this.settings.get_tile_by_default() && !this.gnome_forest) this.gnome_forest = this.create();
     }
 
     /** Switches auto-tiling off if it's on, and on if it's off */
@@ -47,9 +50,9 @@ export class GnomeAutoTiling {
         const { ext, settings } = this;
         settings.set_edge_tiling(true);
 
-        if (ext.gnome_forest) {
-            ext.gnome_forest.destroy();
-            ext.gnome_forest = null;
+        if (this.gnome_forest) {
+            this.gnome_forest.destroy();
+            this.gnome_forest = null;
             settings.set_tile_by_default(false);
 
             if (settings.get_active_hint()) {
@@ -69,7 +72,7 @@ export class GnomeAutoTiling {
         const original = ext.desktop.active_workspace();
 
         const gnome_forest = this.create();
-        ext.gnome_forest = gnome_forest;
+        this.gnome_forest = gnome_forest;
 
         settings.set_tile_by_default(true);
 

@@ -29,17 +29,17 @@ export class Keybindings {
 
             'tile-orientation': () => {
                 const win = ext.gnome_windows.get_focused_window();
-                if (win && ext.gnome_forest) {
-                    ext.gnome_forest.toggle_orientation(win);
+                if (win && ext.gnome_auto_tiling.gnome_forest) {
+                    ext.gnome_auto_tiling.gnome_forest.toggle_orientation(win);
                     ext.main_loop.later(() => win.handle.request_activate(true));
                 }
             },
 
-            'toggle-floating': () => ext.gnome_forest?.toggle_floating(),
+            'toggle-floating': () => ext.gnome_auto_tiling.gnome_forest?.toggle_floating(),
 
             'toggle-tiling': () => ext.gnome_auto_tiling.toggle(),
 
-            'toggle-stacking-global': () => ext.gnome_forest?.toggle_stacking(),
+            'toggle-stacking-global': () => ext.gnome_auto_tiling.gnome_forest?.toggle_stacking(),
 
             'tile-move-left-global': () =>
                 ext.gnome_tiling_mode.move_left(ext.gnome_windows.get_focused_window()?.entity),

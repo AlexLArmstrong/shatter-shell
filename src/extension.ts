@@ -13,7 +13,6 @@ import * as Config from './config.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeFocus } from './gnome/gnome_focus.js';
-import { GnomeForest } from './gnome/gnome_forest.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
@@ -124,7 +123,7 @@ export class Ext {
 
     /** Draws the tab bars of the tree's tabbed leaves again */
     readonly tab_bars: TabBars = {
-        update: leaf => this.gnome_forest?.update_stack(leaf),
+        update: leaf => this.gnome_auto_tiling.gnome_forest?.update_stack(leaf),
     };
 
     /** What the tree needs from the extension */
@@ -159,10 +158,7 @@ export class Ext {
 
     // Systems
 
-    /** Manages automatic tiling behaviors in the shell */
-    gnome_forest: GnomeForest | null = null;
-
-    /** Switches auto-tiling on and off */
+    /** Switches auto-tiling on and off, and holds the auto-tiler while it's on */
     readonly gnome_auto_tiling = new GnomeAutoTiling(this.settings, this);
 
     /** Moves the keyboard focus to the window or tab in a direction */
@@ -310,7 +306,7 @@ export default class ShatterShellExtension extends Extension {
             ext = new Ext(this, config);
 
             ext.main_loop.later(() => {
-                if (ext?.gnome_forest) ext.gnome_tiling_mode.snap_all();
+                if (ext?.gnome_auto_tiling.gnome_forest) ext.gnome_tiling_mode.snap_all();
             });
         } else {
             ext.extension = this;
@@ -361,9 +357,9 @@ export default class ShatterShellExtension extends Extension {
 
             ext.keybindings.disable(ext.keybindings.global).disable(ext.keybindings.window_focus);
 
-            if (ext.gnome_forest) {
-                ext.gnome_forest.destroy();
-                ext.gnome_forest = null;
+            if (ext.gnome_auto_tiling.gnome_forest) {
+                ext.gnome_auto_tiling.gnome_forest.destroy();
+                ext.gnome_auto_tiling.gnome_forest = null;
             }
 
             ext.extension = null;

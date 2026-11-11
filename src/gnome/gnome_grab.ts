@@ -124,7 +124,7 @@ export class GnomeGrab {
         const { ext } = this;
         ext.overlay.hide();
 
-        const gnome_forest = ext.gnome_forest;
+        const gnome_forest = ext.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest || this.grab.window !== win.entity) {
             this.preview_timer = null;
             return GLib.SOURCE_REMOVE;
@@ -194,12 +194,15 @@ export class GnomeGrab {
     /** Carries out what dropping the window means */
     private drop(win: Window<MutterWindow>, op?: number) {
         const { ext } = this;
-        const gnome_forest = ext.gnome_forest;
+        const gnome_forest = ext.gnome_auto_tiling.gnome_forest;
 
         ext.gnome_windows.size_signals_unblock(win);
 
         const pointer = lib.cursor_rect();
-        const monitor = placement(ext.gnome_forest?.forest.fork_of(win.entity) ?? null, win.handle)[0];
+        const monitor = placement(
+            ext.gnome_auto_tiling.gnome_forest?.forest.fork_of(win.entity) ?? null,
+            win.handle,
+        )[0];
 
         const outcome = this.grab.end(win.handle, {
             kind: op === undefined ? GrabKind.Overview : lib.is_resize_op(op) ? GrabKind.Resize : GrabKind.Move,
@@ -240,7 +243,7 @@ export class GnomeGrab {
     /** Resizes the window's tree, as the window was resized by `movement` */
     private resize(win: Window<MutterWindow>, movement: Movement) {
         const { ext } = this;
-        const gnome_forest = ext.gnome_forest;
+        const gnome_forest = ext.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest) return;
 
         const fork = gnome_forest.forest.fork_of(win.entity);

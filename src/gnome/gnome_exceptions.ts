@@ -109,7 +109,7 @@ export class GnomeExceptions {
         const { ext } = this;
         await this.conf.reload();
 
-        const gnome_forest = ext.gnome_forest;
+        const gnome_forest = ext.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest) return;
 
         for (const [window, change] of ext.windows.rule_changes(ext.rules, id => gnome_forest.forest.is_tiled(id))) {
