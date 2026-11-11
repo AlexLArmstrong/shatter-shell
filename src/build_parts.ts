@@ -35,7 +35,6 @@ import { GnomeWorkspaces } from './gnome/gnome_workspaces.js';
 import { MainLoop } from './gnome/main_loop.js';
 import { MutterDesktop } from './gnome/mutter_desktop.js';
 import { MutterWindow } from './gnome/mutter_window.js';
-import { MutterWorkspaces } from './gnome/mutter_workspaces.js';
 import { Keybindings } from './keybindings.js';
 import { Log } from './log.js';
 import { ExtensionSettings } from './settings.js';
@@ -87,7 +86,7 @@ export function build_parts(conf: Config): Parts {
 
     /** What the tree needs from GNOME */
     const tree_env: TreeEnv = {
-        workspaces: new MutterWorkspaces(),
+        workspaces: desktop,
         sizes,
         has_window: window => windows.has(window),
         has_focus: window => windows.get(window)?.handle.meta.has_focus() ?? false,

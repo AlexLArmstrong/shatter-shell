@@ -1,23 +1,19 @@
-import type { Rect } from '../core/geom.js';
-import type { LayoutSizes } from '../core/layout_sizes.js';
-import type { Leaf } from '../core/node.js';
-import type { Window } from '../core/window.js';
-import type * as Settings from '../settings.js';
-import type { MutterWindow } from './mutter_window.js';
-
-import * as a from '../core/arena.js';
-
-const Arena = a.Arena;
 import Atk from 'gi://Atk';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
+import type { Rect } from '../core/geom.js';
 import type { Grab } from '../core/grab.js';
+import type { LayoutSizes } from '../core/layout_sizes.js';
+import type { Leaf } from '../core/node.js';
 import type { TabBar } from '../core/node.js';
+import type { Window } from '../core/window.js';
 import type { Windows } from '../core/windows.js';
+import type * as Settings from '../settings.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MainLoop } from './main_loop.js';
+import type { MutterWindow } from './mutter_window.js';
 
 import { stack_activate } from '../core/leaf.js';
 import { TabActive, TabButton } from './tab_button.js';
@@ -29,7 +25,7 @@ const TAB_SEPARATION_UNSCALED = 3 as const;
 
 interface Tab {
     entity: WindowId;
-    button: number;
+    button: typeof TabButton.prototype;
     button_signal: SignalID | null;
     signals: Array<SignalID>;
 }
@@ -71,8 +67,6 @@ export class GnomeTabBar implements TabBar {
 
     /** The window whose position and size the tab bar follows, with its signals */
     private followed: [Meta.Window, SignalID, SignalID] | null = null;
-
-    buttons: a.Arena<typeof TabButton.prototype> = new Arena();
 
     tab_height: number;
     tab_separation: number;
@@ -181,8 +175,7 @@ export class GnomeTabBar implements TabBar {
         this.tabs = ordered;
 
         for (const [idx, tab] of this.tabs.entries()) {
-            const button = this.buttons.get(tab.button);
-            if (button) this.widgets.tabs.set_child_at_index(button, idx);
+            this.widgets.tabs.set_child_at_index(tab.button, idx);
         }
 
         if (this.drawn_active === null || this.drawn_active !== this.active) {
@@ -203,9 +196,8 @@ export class GnomeTabBar implements TabBar {
         const button = new TabButton(window, this.settings);
         button.natural_height = this.tab_height - this.tab_separation;
         button.set_active(active ? TabActive.active : TabActive.inactive);
-        const id = this.buttons.insert(button);
 
-        const tab: Tab = { entity, signals: [], button: id, button_signal: null };
+        const tab: Tab = { entity, signals: [], button, button_signal: null };
         this.bind_hint_events(tab);
         this.tabs.push(tab);
         this.update_focus();
@@ -241,7 +233,7 @@ export class GnomeTabBar implements TabBar {
                 const is_new = added.some(entity => entity === tab.entity);
                 window.handle.visibility.update(!is_new);
 
-                this.buttons.get(tab.button)?.set_active(active ? TabActive.active : TabActive.inactive);
+                tab.button.set_active(active ? TabActive.active : TabActive.inactive);
             });
         }
     }
@@ -287,21 +279,19 @@ export class GnomeTabBar implements TabBar {
 
     private bind_hint_events(tab: Tab) {
         const settings = this.settings;
-        const button = this.buttons.get(tab.button);
-        if (button) {
-            const change_id = settings.ext.connect('changed', (_, key) => {
-                if (key === 'hint-color-rgba') {
-                    const active = tab.entity === this.active;
-                    button.set_active(active ? TabActive.active : TabActive.inactive);
-                }
-                return false;
-            });
-            button.connect('destroy', () => {
-                settings.ext.disconnect(change_id);
-            });
-            const active = tab.entity === this.active;
-            button.set_active(active ? TabActive.active : TabActive.inactive);
-        }
+        const button = tab.button;
+        const change_id = settings.ext.connect('changed', (_, key) => {
+            if (key === 'hint-color-rgba') {
+                const active = tab.entity === this.active;
+                button.set_active(active ? TabActive.active : TabActive.inactive);
+            }
+            return false;
+        });
+        button.connect('destroy', () => {
+            settings.ext.disconnect(change_id);
+        });
+        const active = tab.entity === this.active;
+        button.set_active(active ? TabActive.active : TabActive.inactive);
     }
 
     /**
@@ -324,11 +314,8 @@ export class GnomeTabBar implements TabBar {
         c.signals = [];
 
         if (c.button_signal != null) {
-            const b = this.buttons.get(c.button);
-            if (b) {
-                b.disconnect(c.button_signal);
-                c.button_signal = null;
-            }
+            c.button.disconnect(c.button_signal);
+            c.button_signal = null;
         }
     }
 
@@ -341,10 +328,7 @@ export class GnomeTabBar implements TabBar {
         // Disconnect stack signals from each window, which also hands them back, wherever they are
         for (const c of this.tabs) this.tab_disconnect(c);
 
-        for (const b of this.buttons.values()) {
-            b.destroy();
-        }
-        this.buttons.truncate(0);
+        for (const c of this.tabs) c.button.destroy();
 
         if (this.widgets) {
             const tabs = this.widgets.tabs;
@@ -386,7 +370,6 @@ export class GnomeTabBar implements TabBar {
             // Only the buttons are rebuilt, and the windows stay as they are
             const tabs = this.tabs.splice(0);
             for (const c of tabs) this.unwatch(c);
-            this.buttons.truncate(0);
             for (const c of tabs) {
                 const window = this.windows.get(c.entity);
                 if (window) this.add_tab(window);
@@ -402,12 +385,8 @@ export class GnomeTabBar implements TabBar {
 
         this.tab_disconnect(c);
 
-        const b = this.buttons.get(c.button);
-        if (b) {
-            this.widgets.tabs.remove_child(b);
-            b.destroy();
-            this.buttons.remove(c.button);
-        }
+        this.widgets.tabs.remove_child(c.button);
+        c.button.destroy();
 
         this.tabs.splice(idx, 1);
         this.update_focus();
@@ -481,8 +460,7 @@ export class GnomeTabBar implements TabBar {
         const focused = this.tabs.some(tab => this.windows.get(tab.entity)?.handle.meta === focus_window);
 
         for (const tab of this.tabs) {
-            const button = this.buttons.get(tab.button);
-            if (button) button.opacity = focused ? 255 : 128;
+            tab.button.opacity = focused ? 255 : 128;
         }
     }
 
@@ -523,8 +501,7 @@ export class GnomeTabBar implements TabBar {
 
     private watch_signals(tab: Tab, window: Window<MutterWindow>) {
         const entity = window.entity;
-        const widget = this.buttons.get(tab.button);
-        if (!widget) return;
+        const widget = tab.button;
 
         // Detach button signal if it's still attached
         if (tab.button_signal != null) widget.disconnect(tab.button_signal);
@@ -545,14 +522,14 @@ export class GnomeTabBar implements TabBar {
         tab.signals = [
             window.handle.meta.connect('notify::title', () => {
                 this.window_exec(tab, entity, window => {
-                    this.buttons.get(tab.button)?.set_title(window.handle.title());
+                    tab.button.set_title(window.handle.title());
                 });
             }),
 
             window.handle.meta.connect('notify::urgent', () => {
                 this.window_exec(tab, entity, window => {
                     if (!window.handle.meta.has_focus()) {
-                        this.buttons.get(tab.button)?.set_active(TabActive.urgent);
+                        tab.button.set_active(TabActive.urgent);
                     }
                 });
             }),
