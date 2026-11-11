@@ -140,7 +140,7 @@ export class GnomeGrab {
             }
         }
 
-        const fork = at.get_parent_fork(win.entity);
+        const fork = at.forest.fork_of(win.entity);
         if (!fork) return GLib.SOURCE_CONTINUE;
 
         if (attach_to === null) {
@@ -158,7 +158,7 @@ export class GnomeGrab {
 
         const target: Target | null = attach_to && {
             frame: attach_to.handle.meta.get_frame_rect(),
-            sibling: at.windows_are_siblings(win.entity, attach_to.entity) !== null,
+            sibling: at.forest.siblings(win.entity, attach_to.entity) !== null,
             fork_area: fork.area,
             in_stack: win.handle.stack !== null,
         };

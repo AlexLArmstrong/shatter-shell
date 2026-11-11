@@ -96,7 +96,7 @@ export class MutterWindow implements WindowHandle {
      * of which windows a stack holds, so that it can't disagree with it.
      */
     get stack(): number | null {
-        return this.ext.auto_tiler?.find_stack(this.entity)?.[1].inner.idx ?? null;
+        return this.ext.auto_tiler?.forest.stack_of(this.entity)?.[1].inner.idx ?? null;
     }
 
     /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
@@ -169,7 +169,7 @@ export class MutterWindow implements WindowHandle {
      */
     hidden_by_stack(): boolean {
         const tiler = this.ext.auto_tiler;
-        const leaf = tiler?.find_stack(this.entity)?.[1].inner;
+        const leaf = tiler?.forest.stack_of(this.entity)?.[1].inner;
         if (!tiler || !leaf || !tiler.forest.view_of(leaf)) return false;
         return leaf.active !== this.entity;
     }

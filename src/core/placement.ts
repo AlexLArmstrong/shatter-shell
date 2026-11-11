@@ -111,3 +111,48 @@ export function drop_action(drop: Drop): DropAction {
 
     return { kind: 'attach', placement };
 }
+
+/** Where a tiled window that was dropped goes, before where on its target */
+export type DropTarget<W> =
+    /** Nowhere, as it isn't tiled */
+    | { kind: 'none' }
+    /** Into the tree of the workspace under the pointer, beside its largest window, or a new tree */
+    | { kind: 'workspace' }
+    /** A new tree, as the workspace under the pointer has none */
+    | { kind: 'new_tree' }
+    /** Beside this window, or into a stack with it */
+    | { kind: 'onto'; window: W };
+
+/**
+ * Where a tiled window that was dropped goes. A window dropped from the overview goes to the
+ * workspace, unless it was dropped where it already is. One dropped on no tiled window goes to its
+ * sibling, if both are leaves of one window, and otherwise its tree is laid out again first.
+ */
+export function drop_target<W>({
+    via_overview,
+    tiled,
+    under_pointer,
+    sibling,
+    windowless,
+}: {
+    /** Whether it was dropped from the overview, and somewhere other than where it is */
+    via_overview: boolean;
+    /** Whether it's tiled */
+    tiled: boolean;
+    /** The first other tiled window under the pointer */
+    under_pointer: W | null;
+    /** The window that shares its fork, when both are leaves of one window */
+    sibling: W | null;
+    /** Whether the workspace under the pointer has no tiled window yet */
+    windowless: boolean;
+}): { target: DropTarget<W>; retile: boolean } {
+    if (via_overview) return { target: { kind: 'workspace' }, retile: false };
+    if (!tiled) return { target: { kind: 'none' }, retile: false };
+
+    const onto = under_pointer ?? sibling;
+    const retile = onto === null && !windowless;
+
+    if (windowless) return { target: { kind: 'new_tree' }, retile };
+    if (onto !== null) return { target: { kind: 'onto', window: onto }, retile };
+    return { target: { kind: 'workspace' }, retile };
+}

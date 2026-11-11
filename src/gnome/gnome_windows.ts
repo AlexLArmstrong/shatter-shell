@@ -353,7 +353,7 @@ export class GnomeWindows {
             }
         }
 
-        const stack_node = this.ext.auto_tiler?.find_stack(win)?.[1].inner;
+        const stack_node = this.ext.auto_tiler?.forest.stack_of(win)?.[1].inner;
 
         if (this.ext.auto_tiler) this.ext.auto_tiler.detach_window(this.ext, win);
 
@@ -552,7 +552,7 @@ export class GnomeWindows {
                         } else {
                             const stack = tiler.forest.stacks.get(attachment);
                             if (stack) {
-                                const stack_info = tiler.find_stack(stack.active);
+                                const stack_info = tiler.forest.stack_of(stack.active);
                                 if (stack_info) {
                                     const stack_node: node.NodeStack = stack_info[1].inner;
 

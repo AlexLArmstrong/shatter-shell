@@ -31,6 +31,22 @@ export class Window<H extends WindowHandle = WindowHandle> {
     }
 
     /**
+     * Floats a window that may be tiled, or forces one that may not to tile, as the user toggles it,
+     * and says whether to untile or to tile it now
+     */
+    toggle_floating(was_tilable: boolean): 'untile' | 'tile' {
+        if (was_tilable) {
+            this.force_tile = false;
+            this.floating = true;
+            return 'untile';
+        }
+
+        this.floating = false;
+        this.force_tile = true;
+        return 'tile';
+    }
+
+    /**
      * The class that a floating exception names the window's app by: its class, or its name if the
      * class is empty, or null if it has neither
      */

@@ -139,6 +139,7 @@ export class Ext {
         primary_monitor: () => monitorID(global.display.get_primary_monitor()),
         work_area: monitor => this.monitor_work_area(monitor),
         smart_gaps: () => this.settings.get_smart_gaps(),
+        workspaces_only_on_primary: () => this.settings.get_workspaces_only_on_primary(),
         active_workspace: () => global.workspace_manager.get_active_workspace(),
         warn: message => Log.warn(message),
     };
@@ -346,10 +347,6 @@ export class Ext {
             }
         });
         this.timeouts.add(source);
-    }
-
-    should_ignore_workspace(monitor: MonitorID): boolean {
-        return this.settings.get_workspaces_only_on_primary() && monitor !== global.display.get_primary_monitor();
     }
 
     cursor_status(): [Mtk.Rectangle, MonitorID] {

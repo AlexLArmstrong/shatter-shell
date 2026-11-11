@@ -30,7 +30,7 @@ const at = (x: number, y: number, width: number, height: number): Rect => ({ x, 
 function env_of(windows: Array<number>, focused: number | null = null) {
     const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }];
     /** The work area of every monitor, and whether smart gaps are on, which a test can change */
-    const screen = { work_area: at(0, 0, 1600, 900), smart_gaps: false };
+    const screen = { work_area: at(0, 0, 1600, 900), smart_gaps: false, workspaces_only_on_primary: false };
     const updated: Array<NodeStack> = [];
     const warnings: Array<string> = [];
     const env: TreeEnv = {
@@ -47,6 +47,7 @@ function env_of(windows: Array<number>, focused: number | null = null) {
         primary_monitor: () => monitorID(0),
         work_area: () => screen.work_area,
         smart_gaps: () => screen.smart_gaps,
+        workspaces_only_on_primary: () => screen.workspaces_only_on_primary,
         active_workspace: () => workspaces[0]!,
         warn: message => warnings.push(message),
     };
@@ -555,6 +556,178 @@ describe('Forest', () => {
             forest.fit(layout(forest), top);
 
             assert.equal(top.length_left, Math.round(0.25 * top.length()));
+        });
+    });
+
+    describe('auto-tiling decisions', () => {
+        const layout = (forest: Forest<FakeTabBar>) =>
+            forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
+        const make = () => new FakeTabBar();
+
+        test('the sibling of a window is the other leaf of its fork, when both have one window', () => {
+            const { forest } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            assert.equal(forest.sibling_of(1), 2);
+            assert.equal(forest.sibling_of(2), 1);
+            assert.notEqual(forest.siblings(1, 2), null);
+
+            forest.attach_window(2, 3, AUTO, false);
+            assert.equal(forest.sibling_of(1), null);
+            assert.equal(forest.siblings(1, 3), null);
+        });
+
+        test('the stack of a window is its tabbed leaf, and which side of its fork that is', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            assert.equal(forest.stack_of(2), null);
+
+            forest.create_stack(layout(forest), 2, make);
+            const [fork, leaf, left] = forest.stack_of(2)!;
+            assert.equal(fork, top);
+            assert.equal(leaf, top.right);
+            assert.equal(left, false);
+        });
+
+        test('a new window goes beside the largest tilable window of the tree there, or into a new tree', () => {
+            const { forest } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            const sizes = new Map([
+                [1, 100],
+                [2, 300],
+            ]);
+            const size_of = (w: number) => sizes.get(w) ?? null;
+
+            assert.deepEqual(forest.tile_target([monitorID(0), workspaceID(0)], size_of), {
+                id: [0, 0],
+                onto: 2,
+            });
+            sizes.delete(2);
+            assert.equal(forest.tile_target([monitorID(0), workspaceID(0)], size_of).onto, 1);
+            assert.equal(forest.tile_target([monitorID(0), workspaceID(1)], size_of).onto, null);
+        });
+
+        test('with workspaces only on the primary monitor, another monitor has its tree on its first workspace', () => {
+            const { env, screen } = env_of([1, 2]);
+            const forest = new Forest<FakeTabBar>(env);
+            forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(1), workspaceID(0)]);
+            screen.workspaces_only_on_primary = true;
+
+            assert.deepEqual(
+                forest.tile_target([monitorID(1), workspaceID(1)], () => 1),
+                { id: [1, 0], onto: 1 },
+            );
+            assert.deepEqual(
+                forest.tile_target([monitorID(0), workspaceID(1)], () => 1),
+                { id: [0, 1], onto: null },
+            );
+        });
+
+        test('swapping two windows swaps them in the tree, and a stacked one stands for its active tab', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            forest.attach_window(2, 3, AUTO, false);
+            forest.create_stack(layout(forest), 3, make);
+            forest.attach_window(3, 4, AUTO, false);
+
+            const swapped = forest.swap_windows(1, 4);
+
+            assert.deepEqual(swapped?.windows, [1, 3]);
+            assert.equal(top.left.lone_window(), 3);
+            assert.equal(forest.fork_of(1), forest.fork_of(4));
+        });
+
+        test('toggling the orientation turns the fork of a window, but not of a maximized or untiled one', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            const before = top.orientation;
+
+            assert.equal(forest.toggle_orientation(layout(forest), 1, true).ok, false);
+            assert.equal(forest.toggle_orientation(layout(forest), 9, false).ok, false);
+            assert.equal(top.orientation, before);
+
+            assert.equal(forest.toggle_orientation(layout(forest), 1, false).ok, true);
+            assert.notEqual(top.orientation, before);
+        });
+
+        test('releasing everything untiles every window and gives the tab bars back', () => {
+            const { forest, detached } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            forest.create_stack(layout(forest), 2, make);
+
+            const bars = forest.release_all();
+
+            assert.deepEqual(
+                detached.sort((a, b) => a - b),
+                [1, 2],
+            );
+            assert.equal(bars.length, 1);
+            assert.equal([...forest.stacks.values()].length, 0);
+        });
+
+        describe('settle', () => {
+            test('a window that moved on its own is tiled where it is now', () => {
+                const { forest, top } = forest_with_one();
+                forest.attach_window(1, 2, AUTO, false);
+                // Two workspaces on, as one on would fit a workspace inserted before the tree
+                const a = { name: 'A' };
+                const c = { name: 'C' };
+                const retiled: Array<number> = [];
+
+                forest.settle(
+                    [
+                        {
+                            fork: top,
+                            index: 0,
+                            windows: [
+                                { window: 1, workspace: a, index: 0 },
+                                { window: 2, workspace: c, index: 2 },
+                            ],
+                        },
+                    ],
+                    w => retiled.push(w),
+                );
+
+                assert.deepEqual(retiled, [2]);
+            });
+
+            test("a tree whose workspace was removed moves whole where its windows went, if there's no tree there", () => {
+                const { env, workspaces } = env_of([1, 2]);
+                const forest = new Forest<FakeTabBar>(env);
+                const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
+                const a = workspaces[0]!;
+                workspaces.splice(1, 1);
+                const retiled: Array<number> = [];
+
+                forest.settle([{ fork: top, index: -1, windows: [{ window: 1, workspace: a, index: 0 }] }], w =>
+                    retiled.push(w),
+                );
+
+                assert.equal(top.workspace, 0);
+                assert.deepEqual(retiled, []);
+            });
+
+            test('and its windows are tiled there one by one, if a tree is there already', () => {
+                const { env, workspaces } = env_of([1, 2]);
+                const forest = new Forest<FakeTabBar>(env);
+                forest.create_toplevel(2, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
+                const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
+                const a = workspaces[0]!;
+                workspaces.splice(1, 1);
+                const retiled: Array<number> = [];
+
+                forest.settle(
+                    [
+                        {
+                            fork: top,
+                            index: -1,
+                            windows: [{ window: 1, workspace: a, index: 0 }],
+                        },
+                    ],
+                    w => retiled.push(w),
+                );
+
+                assert.deepEqual(retiled, [1]);
+            });
         });
     });
 });

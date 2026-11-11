@@ -9,6 +9,8 @@ import { lowest_unused_workspace } from './monitor_changes.js';
 import * as movement from './movement.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
+import { Err, Ok, type Result } from './result.js';
+import * as WorkspaceEvents from './workspace_events.js';
 
 const { Arena } = arena;
 const { Movement } = movement;
@@ -61,6 +63,8 @@ export interface TreeEnv {
     work_area(monitor: MonitorID): Rect;
     /** Whether a tree of one window fills its monitor's work area, without the outer gaps */
     smart_gaps(): boolean;
+    /** Whether only the primary monitor has workspaces, so the others always show their first one */
+    workspaces_only_on_primary(): boolean;
     /** The workspace that the user is on */
     active_workspace(): object;
     /** Reports something that shouldn't have happened */
@@ -112,6 +116,195 @@ export class Forest<S extends TabBar = TabBar> {
     /** Whether the window is tiled */
     is_tiled(window: WindowId): boolean {
         return this.fork_of(window) !== null;
+    }
+
+    /** The fork that holds both windows' leaves, if one does */
+    siblings(a: WindowId, b: WindowId): Fork.Fork | null {
+        const fork = this.fork_of(a);
+        return fork !== null && fork === this.fork_of(b) ? fork : null;
+    }
+
+    /**
+     * The window that shares a fork with `window` when both are leaves of one window without tabs, as
+     * a window dropped on the other swaps with it
+     */
+    sibling_of(window: WindowId): WindowId | null {
+        const fork = this.fork_of(window);
+        if (!fork?.right) return null;
+
+        const left = fork.left.lone_window();
+        const right = fork.right.lone_window();
+        if (left === null || right === null) return null;
+
+        return left === window ? right : right === window ? left : null;
+    }
+
+    /** The fork, the tabbed leaf that holds a window, and whether it's the fork's left branch */
+    stack_of(window: WindowId): [Fork.Fork, Node.Node<Node.NodeStack>, boolean] | null {
+        const fork = this.fork_of(window);
+        if (!fork) return null;
+
+        if (fork.left.is_in_stack(window)) return [fork, fork.left, true];
+        if (fork.right?.is_in_stack(window)) return [fork, fork.right, false];
+        return null;
+    }
+
+    /**
+     * The largest window of a tree, as `size_of` measures it, of the first window of each leaf
+     *
+     * @param size_of The size of a window, or null if it may not be tiled
+     */
+    largest(fork: Fork.Fork, size_of: (window: WindowId) => number | null): WindowId | null {
+        let largest: WindowId | null = null;
+        let largest_size = 0;
+
+        for (const branch of this.iter(fork)) {
+            if (!branch.is_leaf()) continue;
+
+            const window = branch.inner.entities[0]!;
+            const size = size_of(window);
+            if (size !== null && size > largest_size) {
+                largest = window;
+                largest_size = size;
+            }
+        }
+
+        return largest;
+    }
+
+    /**
+     * Where a window is tiled on a monitor and workspace: beside the largest window of the tree there,
+     * or in a new tree. A monitor that isn't the primary one, when only the primary one has
+     * workspaces, has its tree on its first workspace.
+     */
+    tile_target(
+        id: MonitorWorkspaceID,
+        size_of: (window: WindowId) => number | null,
+    ): { id: MonitorWorkspaceID; onto: WindowId | null } {
+        if (this.env.workspaces_only_on_primary() && id[0] !== this.env.primary_monitor()) {
+            id = [id[0], workspaceID(0)];
+        }
+
+        const tree = this.find_toplevel(id);
+        return { id, onto: tree ? this.largest(tree, size_of) : null };
+    }
+
+    /**
+     * Swaps two tiled windows in the tree. A window in a stack stands for the stack's active window.
+     * Returns the windows that swapped, and the forks to lay out again.
+     */
+    swap_windows(a: WindowId, b: WindowId): { windows: [WindowId, WindowId]; forks: [Fork.Fork, Fork.Fork] } | null {
+        const a_fork = this.fork_of(a);
+        const b_fork = this.fork_of(b);
+        if (!a_fork || !b_fork) return null;
+
+        const shown = (window: WindowId) => {
+            const leaf = this.leaves.get(window);
+            return leaf?.tabbed ? leaf.active : window;
+        };
+        a = shown(a);
+        b = shown(b);
+
+        const a_fn = a_fork.replace_window(this.env.tabs, a, b);
+        const b_fn = b_fork.replace_window(this.env.tabs, b, a);
+        if (a_fn) a_fn();
+        if (b_fn) b_fn();
+
+        return { windows: [a, b], forks: [a_fork, b_fork] };
+    }
+
+    /**
+     * Turns the fork that holds a window the other way, and the forks below it whichever way suits
+     * their areas, and works out where their windows go
+     */
+    toggle_orientation(layout: Node.Layout, window: WindowId, maximized: boolean): Result<void, string> {
+        if (maximized) return Err('cannot toggle maximized window');
+
+        const fork = this.fork_of(window);
+        if (!fork) return Err('window is not attached to the tree');
+        if (!fork.right) return Ok(void 0);
+
+        fork.toggle_orientation();
+        fork.measure(layout, fork.area);
+
+        for (const child of this.iter(fork)) {
+            if (child.inner.kind !== Node.NodeKind.FORK) continue;
+
+            const child_fork = child.inner.fork;
+            if (!child_fork.detached) {
+                child_fork.rebalance_orientation();
+                child_fork.measure(layout, child_fork.area);
+            } else {
+                this.env.warn(
+                    `toggle_orientation: Fork(${child_fork.id}) does not exist to have its orientation toggled`,
+                );
+            }
+        }
+
+        return Ok(void 0);
+    }
+
+    /**
+     * Untiles every window, as auto-tiling stops, and forgets the tab bars, which it returns for the
+     * caller to destroy, so that their windows no longer find themselves in a stack first
+     */
+    release_all(): Array<S> {
+        for (const tree of this.tops) {
+            for (const branch of this.iter(tree)) {
+                if (!branch.is_leaf()) continue;
+                for (const window of branch.inner.entities) this.on_detach(window);
+            }
+        }
+
+        const bars = Array.from(this.stacks.values());
+        this.stacks.truncate(0);
+        return bars;
+    }
+
+    /**
+     * Brings every tree up to date with what happened to the workspaces, which workspace_events.ts
+     * works out from where the trees' windows are now. A tree whose workspace was removed moves whole
+     * to where its windows went, if no tree is there yet, and its windows are tiled there otherwise.
+     * Running it again changes nothing.
+     *
+     * @param trees Where every tree is, and where each of its windows is now
+     * @param retile Tiles a window on the workspace where it is now, which is called in order with
+     *     the other changes
+     */
+    settle(trees: Array<WorkspaceEvents.TreeState<Fork.Fork, WindowId, object>>, retile: (window: WindowId) => void) {
+        for (const event of WorkspaceEvents.analyze(trees)) {
+            switch (event.kind) {
+                case 'inserted': {
+                    // Every target is looked up before any tree moves, as they move along a chain
+                    const moves = event.trees.map(([fork, index]) => [fork, this.env.workspaces.at(index)] as const);
+                    for (const [fork, workspace] of moves) {
+                        if (workspace) fork.root.workspace = workspace;
+                    }
+                    break;
+                }
+
+                case 'removed': {
+                    const fork = event.fork;
+                    if (fork.detached) break;
+
+                    const to = workspaceID(this.env.workspaces.index_of(event.to));
+                    if (this.find_toplevel([fork.monitor, to]) === null) {
+                        fork.root.workspace = event.to;
+                        break;
+                    }
+
+                    for (const branch of Array.from(this.iter(fork))) {
+                        if (!branch.is_leaf()) continue;
+                        for (const window of Array.from(branch.inner.entities)) retile(window);
+                    }
+                    break;
+                }
+
+                case 'window_moved':
+                    retile(event.window);
+                    break;
+            }
+        }
     }
 
     /** Every tiled window, with the fork that holds its leaf */

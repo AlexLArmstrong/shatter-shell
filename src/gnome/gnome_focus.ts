@@ -40,7 +40,7 @@ export class GnomeFocus {
         if (!ext.auto_tiler) return false;
 
         const focused = ext.gnome_windows.get_focused_window();
-        const leaf = focused ? ext.auto_tiler.find_stack(focused.entity)?.[1].inner : undefined;
+        const leaf = focused ? ext.auto_tiler.forest.stack_of(focused.entity)?.[1].inner : undefined;
         if (!leaf) return false;
 
         const view = ext.auto_tiler.forest.view_of(leaf);

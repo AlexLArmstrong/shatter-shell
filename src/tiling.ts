@@ -211,7 +211,7 @@ export class Tiler {
                     this.moving = true;
 
                     if (ext.auto_tiler) {
-                        const s = ext.auto_tiler.find_stack(focused.entity);
+                        const s = ext.auto_tiler.forest.stack_of(focused.entity);
                         if (s) {
                             this.move_from_stack(ext, s, focused, direction);
                             this.moving = false;
@@ -507,7 +507,7 @@ export class Tiler {
         if (at) {
             if (move_to instanceof Window) {
                 // Check if we are moving onto a stack, and if so, move into the stack.
-                const stack_info = at.find_stack(move_to.entity);
+                const stack_info = at.forest.stack_of(move_to.entity);
                 if (stack_info) {
                     const [stack_fork, branch] = stack_info;
                     const stack = branch.inner;
@@ -526,7 +526,7 @@ export class Tiler {
                     at.attach_to_window(ext, move_to, focused, placement, stack_from_left);
                     watching = focused;
                 } else {
-                    const parent = at.windows_are_siblings(focused.entity, move_to.entity);
+                    const parent = at.forest.siblings(focused.entity, move_to.entity);
                     if (parent) {
                         const fork = parent;
                         if (fork) {

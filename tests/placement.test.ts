@@ -4,7 +4,15 @@ import { describe, test } from 'node:test';
 import type { Rect } from '../src/core/geom.js';
 
 import { Orientation } from '../src/core/orientation.js';
-import { Direction, type Drop, direction_of, drop_action, drop_placement, swaps } from '../src/core/placement.js';
+import {
+    Direction,
+    type Drop,
+    direction_of,
+    drop_action,
+    drop_placement,
+    drop_target,
+    swaps,
+} from '../src/core/placement.js';
 
 const area: Rect = { x: 0, y: 0, width: 100, height: 100 };
 const LEFT = { orientation: Orientation.HORIZONTAL, swap: true };
@@ -107,5 +115,38 @@ describe('drop_action', () => {
             kind: 'attach',
             placement: LEFT,
         });
+    });
+});
+
+describe('drop_target', () => {
+    const drop = (change: Partial<Parameters<typeof drop_target<string>>[0]> = {}) =>
+        drop_target<string>({
+            via_overview: false,
+            tiled: true,
+            under_pointer: null,
+            sibling: null,
+            windowless: false,
+            ...change,
+        });
+
+    test('from the overview, to the workspace', () => {
+        assert.deepEqual(drop({ via_overview: true, tiled: false }), { target: { kind: 'workspace' }, retile: false });
+    });
+
+    test('nowhere for a window that is not tiled', () => {
+        assert.deepEqual(drop({ tiled: false }), { target: { kind: 'none' }, retile: false });
+    });
+
+    test('onto the window under the pointer, or else its sibling', () => {
+        assert.deepEqual(drop({ under_pointer: 'a', sibling: 'b' }).target, { kind: 'onto', window: 'a' });
+        assert.deepEqual(drop({ sibling: 'b' }), { target: { kind: 'onto', window: 'b' }, retile: false });
+    });
+
+    test('a new tree on an empty workspace', () => {
+        assert.deepEqual(drop({ windowless: true }), { target: { kind: 'new_tree' }, retile: false });
+    });
+
+    test('onto nothing, its tree is laid out again, and it goes to the workspace', () => {
+        assert.deepEqual(drop(), { target: { kind: 'workspace' }, retile: true });
     });
 });

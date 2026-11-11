@@ -91,3 +91,16 @@ describe('Window.app_class', () => {
         assert.equal(window(h => (h.window_class = null)).app_class(), null);
     });
 });
+
+describe('Window.toggle_floating', () => {
+    test('floats a window that may be tiled, and forces one that may not to tile', () => {
+        const w = window();
+        assert.equal(w.toggle_floating(true), 'untile');
+        assert.equal(w.floating, true);
+        assert.equal(w.force_tile, false);
+
+        assert.equal(w.toggle_floating(false), 'tile');
+        assert.equal(w.floating, false);
+        assert.equal(w.force_tile, true);
+    });
+});
