@@ -1,9 +1,6 @@
-import type { Ext } from './extension.js';
-import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
 
 import { copy_rect, type Rect } from './core/geom.js';
-import { TAB_HEIGHT_UNSCALED } from './stack.js';
 
 /**
  * A node is either a fork, or a stack of windows, which is every leaf of the tree. A window on its own
@@ -57,9 +54,32 @@ export interface NodeStack {
  * again before returning, so that what is drawn is never behind the tree.
  */
 
+/** Draws the tab bars of leaves again from the tree */
+export interface TabBars {
+    update(leaf: NodeStack): void;
+}
+
+/** What laying out a tree needs from outside of it, and where its results go */
+export interface Layout {
+    /** Half of the gap between windows, in pixels */
+    readonly gap_inner_half: number;
+
+    /** The height that a tabbed leaf keeps for its tab bar, in pixels */
+    tab_height(): number;
+
+    /** Whether the user is moving or resizing a window right now, which keeps the forks' ratios */
+    manually_moved(): boolean;
+
+    /** Says where a window of the fork `parent` goes */
+    place(window: WindowId, parent: Fork, rect: Rect): void;
+
+    /** Says that the tab bar of a tabbed leaf of `parent` needs placing again */
+    restack(leaf: NodeStack, parent: Fork): void;
+}
+
 /** Draws the stack again from the tree */
-function sync_tabs(ext: Ext, node: NodeStack) {
-    ext.auto_tiler?.update_stack(ext, node);
+function sync_tabs(tabs: TabBars, node: NodeStack) {
+    tabs.update(node);
 }
 
 export function stack_find(node: NodeStack, entity: WindowId) {
@@ -68,7 +88,7 @@ export function stack_find(node: NodeStack, entity: WindowId) {
 }
 
 /** Shows this window of the stack, and remembers the one that was shown before */
-export function stack_activate(ext: Ext, node: NodeStack, entity: WindowId) {
+export function stack_activate(tabs: TabBars, node: NodeStack, entity: WindowId) {
     if (stack_find(node, entity) === null) return;
 
     if (node.active !== entity) {
@@ -76,25 +96,25 @@ export function stack_activate(ext: Ext, node: NodeStack, entity: WindowId) {
         node.active = entity;
     }
 
-    sync_tabs(ext, node);
+    sync_tabs(tabs, node);
 }
 
 /** Adds a window at either end of a stack, behind its active window */
-export function stack_insert(ext: Ext, node: NodeStack, entity: WindowId, at_end: boolean) {
+export function stack_insert(tabs: TabBars, node: NodeStack, entity: WindowId, at_end: boolean) {
     if (at_end) {
         node.entities.push(entity);
     } else {
         node.entities.unshift(entity);
     }
 
-    sync_tabs(ext, node);
+    sync_tabs(tabs, node);
 }
 
 /**
  * Removes a window from a stack, returning where it was. If it was the active one, the previously
  * active window takes over if it's still there, and otherwise the one that is now in its place.
  */
-export function stack_remove(ext: Ext, node: NodeStack, entity: WindowId): number | null {
+export function stack_remove(tabs: TabBars, node: NodeStack, entity: WindowId): number | null {
     const idx = stack_find(node, entity);
     if (idx === null) return null;
 
@@ -108,7 +128,7 @@ export function stack_remove(ext: Ext, node: NodeStack, entity: WindowId): numbe
         node.prev_active = null;
     }
 
-    sync_tabs(ext, node);
+    sync_tabs(tabs, node);
     return idx;
 }
 
@@ -117,7 +137,7 @@ export function stack_remove(ext: Ext, node: NodeStack, entity: WindowId): numbe
  * over whether that window was active, so that a swap never shows an inactive tab, not even between
  * replacing the two windows.
  */
-export function stack_replace(ext: Ext, node: NodeStack, old: WindowId, entity: WindowId) {
+export function stack_replace(tabs: TabBars, node: NodeStack, old: WindowId, entity: WindowId) {
     const idx = stack_find(node, old);
     if (idx === null) return;
 
@@ -125,44 +145,44 @@ export function stack_replace(ext: Ext, node: NodeStack, old: WindowId, entity: 
     if (node.active === old) node.active = entity;
     if (node.prev_active === old) node.prev_active = entity;
 
-    sync_tabs(ext, node);
+    sync_tabs(tabs, node);
 }
 
-function stack_swap(ext: Ext, node: NodeStack, from: number, to: number) {
+function stack_swap(tabs: TabBars, node: NodeStack, from: number, to: number) {
     const a = node.entities[from];
     const b = node.entities[to];
     if (a === undefined || b === undefined) return;
 
     node.entities[from] = b;
     node.entities[to] = a;
-    sync_tabs(ext, node);
+    sync_tabs(tabs, node);
 }
 
 /** Move the window in a stack to the left, and detach if it it as the end. */
-export function stack_move_left(ext: Ext, node: NodeStack, entity: WindowId): boolean {
+export function stack_move_left(tabs: TabBars, node: NodeStack, entity: WindowId): boolean {
     const idx = stack_find(node, entity);
     if (idx === null) return false;
 
     if (idx === 0) {
-        stack_remove(ext, node, entity);
+        stack_remove(tabs, node, entity);
         return false;
     }
 
-    stack_swap(ext, node, idx - 1, idx);
+    stack_swap(tabs, node, idx - 1, idx);
     return true;
 }
 
 /** Move the window in a stack to the right, and detach if it is at the end. */
-export function stack_move_right(ext: Ext, node: NodeStack, entity: WindowId): boolean {
+export function stack_move_right(tabs: TabBars, node: NodeStack, entity: WindowId): boolean {
     const idx = stack_find(node, entity);
     if (idx === null) return false;
 
     if (idx === node.entities.length - 1) {
-        stack_remove(ext, node, entity);
+        stack_remove(tabs, node, entity);
         return false;
     }
 
-    stack_swap(ext, node, idx + 1, idx);
+    stack_swap(tabs, node, idx + 1, idx);
     return true;
 }
 
@@ -240,18 +260,12 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     /** Calculates the future arrangement of windows in this node */
-    measure(
-        tiler: Forest,
-        ext: Ext,
-        parent: Fork,
-        area: Rect,
-        record: (win: WindowId, parent: Fork, area: Rect) => void,
-    ) {
+    measure(layout: Layout, parent: Fork, area: Rect) {
         switch (this.inner.kind) {
             case NodeKind.FORK:
                 const fork = this.inner.fork;
                 if (!fork.detached) {
-                    fork.measure(tiler, ext, area, record);
+                    fork.measure(layout, area);
                 }
 
                 break;
@@ -259,18 +273,16 @@ export class Node<T extends NodeADT = NodeADT> {
                 // Only a tabbed leaf leaves room for its tab bar
                 this.inner.rect = copy_rect(area);
                 if (this.inner.tabbed) {
-                    const tab_height = ext.sizes.scale * TAB_HEIGHT_UNSCALED;
+                    const tab_height = layout.tab_height();
                     this.inner.rect.y += tab_height;
                     this.inner.rect.height -= tab_height;
                 }
 
                 for (const entity of this.inner.entities) {
-                    record(entity, parent, this.inner.tabbed ? this.inner.rect : copy_rect(this.inner.rect));
+                    layout.place(entity, parent, this.inner.tabbed ? this.inner.rect : copy_rect(this.inner.rect));
                 }
 
-                if (this.inner.tabbed && ext.auto_tiler) {
-                    ext.auto_tiler.forest.stack_updates.push([this.inner, parent]);
-                }
+                if (this.inner.tabbed) layout.restack(this.inner, parent);
         }
     }
 }

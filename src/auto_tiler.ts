@@ -94,8 +94,8 @@ export class AutoTiler {
             }
         }
 
-        const a_fn = a_fork.replace_window(ext, a_win, b_win);
-        const b_fn = b_fork.replace_window(ext, b_win, a_win);
+        const a_fn = a_fork.replace_window(ext.tab_bars, a_win, b_win);
+        const b_fn = b_fork.replace_window(ext.tab_bars, b_win, a_win);
 
         if (a_fn) a_fn();
         if (b_fn) b_fn();
@@ -654,21 +654,21 @@ export class AutoTiler {
     unstack(ext: Ext, fork: Fork, win: Window<MutterWindow>, toggled: boolean = false) {
         if (toggled && fork.left.is_window(win.entity)) {
             this.add_tabs(ext, fork, fork.left);
-            fork.measure(this.forest, ext, fork.area, this.forest.on_record());
+            fork.measure(this.forest.layout(ext), fork.area);
         } else if (fork.left.is_in_stack(win.entity)) {
             // Only a stack of one window loses its tabs
             if (fork.left.inner.entities.length === 1) {
                 this.remove_tabs(fork.left);
-                fork.measure(this.forest, ext, fork.area, this.forest.on_record());
+                fork.measure(this.forest.layout(ext), fork.area);
                 if (!fork.right) this.forest.reassign_to_parent(fork, fork.left);
             }
         } else if (toggled && fork.right && fork.right.is_window(win.entity)) {
             this.add_tabs(ext, fork, fork.right);
-            fork.measure(this.forest, ext, fork.area, this.forest.on_record());
+            fork.measure(this.forest.layout(ext), fork.area);
         } else if (fork.right && fork.right.is_in_stack(win.entity)) {
             if (fork.right.inner.entities.length === 1) {
                 this.remove_tabs(fork.right);
-                fork.measure(this.forest, ext, fork.area, this.forest.on_record());
+                fork.measure(this.forest.layout(ext), fork.area);
             }
         }
 
@@ -707,7 +707,7 @@ export class AutoTiler {
         if (!leaf) return;
 
         this.add_tabs(ext, fork, leaf);
-        fork.measure(this.forest, ext, fork.area, this.forest.on_record());
+        fork.measure(this.forest.layout(ext), fork.area);
     }
 
     /** Draws a stack again from the tree, and places its tab bar if it has been measured */

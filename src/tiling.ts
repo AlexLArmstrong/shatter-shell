@@ -282,7 +282,7 @@ export class Tiler {
         if (!ext.auto_tiler) return;
 
         const inner = branch.inner;
-        Node.stack_remove(ext, inner, focused.entity);
+        Node.stack_remove(ext.tab_bars, inner, focused.entity);
         ext.auto_tiler.detach_window(ext, focused.entity);
 
         if (fork.right) {
@@ -372,9 +372,9 @@ export class Tiler {
         switch (direction) {
             case Direction.Left:
                 if (force_detach) {
-                    Node.stack_remove(ext, inner, fentity);
+                    Node.stack_remove(ext.tab_bars, inner, fentity);
                     detach(Orientation.HORIZONTAL, false);
-                } else if (!Node.stack_move_left(ext, inner, fentity)) {
+                } else if (!Node.stack_move_left(ext.tab_bars, inner, fentity)) {
                     detach(Orientation.HORIZONTAL, false);
                 }
 
@@ -383,9 +383,9 @@ export class Tiler {
 
             case Direction.Right:
                 if (force_detach) {
-                    Node.stack_remove(ext, inner, fentity);
+                    Node.stack_remove(ext.tab_bars, inner, fentity);
                     detach(Orientation.HORIZONTAL, true);
-                } else if (!Node.stack_move_right(ext, inner, fentity)) {
+                } else if (!Node.stack_move_right(ext.tab_bars, inner, fentity)) {
                     detach(Orientation.HORIZONTAL, true);
                 }
 
@@ -393,12 +393,12 @@ export class Tiler {
                 break;
 
             case Direction.Up:
-                Node.stack_remove(ext, inner, fentity);
+                Node.stack_remove(ext.tab_bars, inner, fentity);
                 detach(Orientation.VERTICAL, false);
                 break;
 
             case Direction.Down:
-                Node.stack_remove(ext, inner, fentity);
+                Node.stack_remove(ext.tab_bars, inner, fentity);
                 detach(Orientation.VERTICAL, true);
                 break;
         }
@@ -560,7 +560,7 @@ export class Tiler {
                             }
 
                             if (fork.left.is_leaf() && fork.left.inner.tabbed) {
-                                Node.stack_remove(ext, fork.left.inner, focused.entity);
+                                Node.stack_remove(ext.tab_bars, fork.left.inner, focused.entity);
                             } else {
                                 const temp = fork.right;
 

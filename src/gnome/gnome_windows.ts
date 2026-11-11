@@ -485,7 +485,7 @@ export class GnomeWindows {
                                     const stack_node: node.NodeStack = stack_info[1].inner;
 
                                     tiler.forest.on_attach(win.entity);
-                                    node.stack_insert(this.ext, stack_node, win.entity, true);
+                                    node.stack_insert(this.ext.tab_bars, stack_node, win.entity, true);
                                     stack.activate(win.entity);
                                     tiler.tile(this.ext, fork, fork.area);
                                     return;

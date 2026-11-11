@@ -40,6 +40,7 @@ import type { Misc } from '@girs/gnome-shell';
 import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
 import type { Rect } from './core/geom.js';
+import type { TabBars } from './node.js';
 
 import { FocusHistory } from './core/focus_history.js';
 import * as geom from './core/geom.js';
@@ -151,6 +152,11 @@ export class Ext {
 
     /** The signals connected to global objects, which are disconnected when the extension is disabled */
     private readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
+
+    /** Draws the tab bars of the tree's tabbed leaves again */
+    readonly tab_bars: TabBars = {
+        update: leaf => this.auto_tiler?.update_stack(this, leaf),
+    };
 
     /** The settings that decide which windows may be tiled */
     readonly rules: TilingRules = {
@@ -836,7 +842,7 @@ export class Ext {
                         ? workspace_on(monitor, claimed, monitor => this.find_unused_workspace(monitor)[0])
                         : fork.workspace;
 
-                    fork.migrate(this, forest, work_area, monitor, workspace);
+                    forest.migrate(this, fork, work_area, monitor, workspace);
                     fork.set_ratio(fork.length() / 2);
 
                     return true;

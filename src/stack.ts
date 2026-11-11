@@ -296,7 +296,7 @@ export class Stack {
 
     /** Shows this window of the stack, by changing the leaf */
     activate(entity: WindowId) {
-        Node.stack_activate(this.ext, this.node, entity);
+        Node.stack_activate(this.ext.tab_bars, this.node, entity);
     }
 
     /**

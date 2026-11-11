@@ -1,16 +1,14 @@
 import Meta from 'gi://Meta';
 
+import type { LayoutSizes } from './core/layout_sizes.js';
 import type { Window } from './core/window.js';
-import type { Ext } from './extension.js';
-import type { Forest } from './forest.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
-import type { Node } from './node.js';
+import type { Layout, Node, TabBars } from './node.js';
 
 import { copy_rect, type Rect } from './core/geom.js';
 import { Orientation } from './core/orientation.js';
 import { workspaceID } from './lib.js';
 import * as node from './node.js';
-const { NodeKind } = node;
 
 const XPOS = 'x' as const;
 const YPOS = 'y' as const;
@@ -131,25 +129,25 @@ export class Fork {
     }
 
     /** The calculated left area of this fork */
-    area_of_left(ext: Ext): Rect {
+    area_of_left(sizes: LayoutSizes): Rect {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
-            width = this.length_left - ext.sizes.gap_inner_half;
+            width = this.length_left - sizes.gap_inner_half;
         } else {
-            height = this.length_left - ext.sizes.gap_inner_half;
+            height = this.length_left - sizes.gap_inner_half;
         }
         return { x, y, width, height };
     }
 
     /** The calculated right area of this fork */
-    area_of_right(ext: Ext): Rect {
+    area_of_right(sizes: LayoutSizes): Rect {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
-            x = x + this.length_left + ext.sizes.gap_inner_half;
-            width = width - this.length_left - ext.sizes.gap_inner_half;
+            x = x + this.length_left + sizes.gap_inner_half;
+            width = width - this.length_left - sizes.gap_inner_half;
         } else {
-            y = y + this.length_left + ext.sizes.gap_inner_half;
-            height = height - this.length_left - ext.sizes.gap_inner_half;
+            y = y + this.length_left + sizes.gap_inner_half;
+            height = height - this.length_left - sizes.gap_inner_half;
         }
         return { x, y, width, height };
     }
@@ -177,12 +175,12 @@ export class Fork {
     }
 
     /** Replaces the association of a window in a fork with another */
-    replace_window(ext: Ext, a: Window<MutterWindow>, b: Window<MutterWindow>): (() => void) | null {
+    replace_window(tabs: TabBars, a: Window<MutterWindow>, b: Window<MutterWindow>): (() => void) | null {
         const branch = this.left.has(a.entity) ? this.left : this.right?.has(a.entity) ? this.right : null;
         if (!branch?.is_leaf()) return null;
 
         const leaf = branch.inner;
-        return () => node.stack_replace(ext, leaf, a.entity, b.entity);
+        return () => node.stack_replace(tabs, leaf, a.entity, b.entity);
     }
 
     /** Sets a new area for this fork */
@@ -204,10 +202,10 @@ export class Fork {
     }
 
     /** Calculates the future arrangement of windows in this fork */
-    measure(tiler: Forest, ext: Ext, area: Rect, record: (win: WindowId, parent: Fork, area: Rect) => void) {
+    measure(layout: Layout, area: Rect) {
         let ratio = null;
 
-        const manually_moved = ext.grab.window !== null || ext.tiler.resizing_window;
+        const manually_moved = layout.manually_moved();
 
         if (!this.is_toplevel) {
             if (this.orientation_changed) {
@@ -246,60 +244,16 @@ export class Fork {
                 if (length == 0) length = 32;
             }
 
-            region[l] = length - ext.sizes.gap_inner_half;
+            region[l] = length - layout.gap_inner_half;
 
-            this.left.measure(tiler, ext, this, region, record);
+            this.left.measure(layout, this, region);
 
-            region[p] = region[p] + length + ext.sizes.gap_inner_half;
-            region[l] = this.area[l] - length - ext.sizes.gap_inner_half;
+            region[p] = region[p] + length + layout.gap_inner_half;
+            region[l] = this.area[l] - length - layout.gap_inner_half;
 
-            this.right.measure(tiler, ext, this, region, record);
+            this.right.measure(layout, this, region);
         } else {
-            this.left.measure(tiler, ext, this, this.area, record);
-        }
-    }
-
-    migrate(ext: Ext, forest: Forest, area: Rect, monitor: MonitorID, workspace: WorkspaceID) {
-        if (ext.auto_tiler && this.is_toplevel) {
-            const primary = global.display.get_primary_monitor() === monitor;
-
-            this.monitor = monitor;
-            this.workspace = workspace;
-            this.on_primary_display = primary;
-
-            const blocked = [];
-
-            for (const child of forest.iter(this)) {
-                switch (child.inner.kind) {
-                    case NodeKind.FORK:
-                        // Its monitor and workspace are the root's, which have already changed
-                        break;
-                    case NodeKind.STACK:
-                        for (const entity of child.inner.entities) {
-                            const window = ext.windows.get(entity);
-
-                            if (window) {
-                                ext.gnome_windows.size_signals_block(window);
-                                window.reassignment = false;
-                                window.handle.meta.change_workspace_by_index(workspace, true);
-                                blocked.push(window);
-                            }
-                        }
-                }
-            }
-
-            area.x += ext.sizes.gap_outer;
-            area.y += ext.sizes.gap_outer;
-            area.width -= ext.sizes.gap_outer * 2;
-            area.height -= ext.sizes.gap_outer * 2;
-
-            this.set_area(copy_rect(area));
-            this.measure(forest, ext, area, forest.on_record());
-            forest.arrange(ext);
-
-            for (const window of blocked) {
-                ext.gnome_windows.size_signals_unblock(window);
-            }
+            this.left.measure(layout, this, this.area);
         }
     }
 
