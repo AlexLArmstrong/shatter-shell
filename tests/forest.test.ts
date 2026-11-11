@@ -11,6 +11,7 @@ import { LayoutSizes } from '../src/core/layout_sizes.js';
 import { Movement } from '../src/core/movement.js';
 import { NodeKind, stack_remove } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
+import { Direction } from '../src/core/placement.js';
 
 /** A tab bar that remembers what it was asked */
 class FakeTabBar implements TabBar {
@@ -339,7 +340,7 @@ describe('Forest', () => {
                     const w = pick(tiled);
                     const fork = w === undefined ? null : scan_fork_of(forest, w);
 
-                    switch (Math.floor(next() * 8)) {
+                    switch (Math.floor(next() * 9)) {
                         case 0:
                         case 1: {
                             const add = pick(untiled);
@@ -390,6 +391,15 @@ describe('Forest', () => {
                             if (!branch?.is_leaf() || !branch.inner.tabbed || w === undefined) break;
                             stack_remove(env.tabs, branch.inner, w);
                             forest.detach(fork!, w);
+                            break;
+                        }
+                        case 8: {
+                            // Moves a window in or out of its stack, as the keyboard does
+                            const found = w === undefined ? null : forest.stack_of(w);
+                            if (!found || w === undefined) break;
+                            const [stack_fork, , is_left] = found;
+                            const direction = pick([Direction.Left, Direction.Right, Direction.Up, Direction.Down])!;
+                            forest.move_in_stack(stack_fork, is_left, w, direction, next() < 0.3);
                             break;
                         }
                     }
@@ -728,6 +738,58 @@ describe('Forest', () => {
 
                 assert.deepEqual(retiled, [1]);
             });
+        });
+    });
+
+    describe('keyboard moves out of stacks', () => {
+        const layout = (forest: Forest<FakeTabBar>) =>
+            forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
+
+        test('a window that leaves a stack of a lone tree takes the empty side, and they line up its way', () => {
+            const { forest, top } = forest_with_one();
+            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.attach_window(1, 2, AUTO, false);
+
+            assert.equal(forest.move_in_stack(top, true, 2, Direction.Down, false), true);
+
+            assert.equal(top.right?.lone_window(), 2);
+            assert.equal(top.orientation, Orientation.VERTICAL);
+            assert.equal(forest.fork_of(2), top);
+            assert.deepEqual(top.left.is_leaf() && top.left.inner.entities, [1]);
+        });
+
+        test('one that leaves a stack beside another window gets a new fork with the stack', () => {
+            const { env } = env_of([1, 2, 3]);
+            const forest = new Forest<FakeTabBar>(env);
+            const top = forest.create_toplevel(3, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
+            forest.attach_window(3, 1, AUTO, false);
+            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.attach_window(1, 2, AUTO, true);
+
+            assert.equal(forest.move_in_stack(top, false, 2, Direction.Up, false), true);
+
+            const split = forest.fork_of(2)!;
+            assert.notEqual(split, top);
+            assert.equal(forest.parent_of(split), top);
+            assert.equal(split.left.lone_window(), 2);
+            assert.equal(split.orientation, Orientation.VERTICAL);
+            assert.equal(forest.fork_of(1), split);
+            assert.equal(forest.fork_of(3), top);
+        });
+
+        test('left and right move its tab, and it leaves at the end, or when told to', () => {
+            const { forest, top } = forest_with_one();
+            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.attach_window(1, 2, AUTO, true);
+            const leaf = top.left.is_leaf() ? top.left.inner : null;
+            assert.deepEqual(leaf?.entities, [1, 2]);
+
+            assert.equal(forest.move_in_stack(top, true, 2, Direction.Left, false), false);
+            assert.deepEqual(leaf?.entities, [2, 1]);
+
+            assert.equal(forest.move_in_stack(top, true, 2, Direction.Right, true), true);
+            assert.deepEqual(leaf?.entities, [1]);
+            assert.equal(top.right?.lone_window(), 2);
         });
     });
 });

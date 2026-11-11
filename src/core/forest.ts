@@ -9,6 +9,7 @@ import { lowest_unused_workspace } from './monitor_changes.js';
 import * as movement from './movement.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
+import { Direction } from './placement.js';
 import { Err, Ok, type Result } from './result.js';
 import * as WorkspaceEvents from './workspace_events.js';
 
@@ -777,6 +778,67 @@ export class Forest<S extends TabBar = TabBar> {
 
         fork.smart_gapped = false;
         fork.set_area(this.tree_area(fork.monitor, false));
+    }
+
+    /**
+     * Puts a window that left a stack beside it, on the side of `direction`, and turns them to line up
+     * that way: into a new fork with the stack, or into the fork's empty side
+     *
+     * @param is_left Whether the stack is the fork's left branch
+     */
+    put_beside_stack(fork: Fork.Fork, is_left: boolean, window: WindowId, direction: Direction) {
+        const orientation =
+            direction === Direction.Left || direction === Direction.Right
+                ? Orientation.HORIZONTAL
+                : Orientation.VERTICAL;
+        const after = direction === Direction.Right || direction === Direction.Down;
+        const leaf = Node.Node.window(window);
+
+        if (fork.right) {
+            const stack = is_left ? fork.left : fork.right;
+            const [left, right] = after ? [stack, leaf] : [leaf, stack];
+            const split = this.create_fork(left, right, fork.area, fork.root);
+            if (is_left) {
+                fork.left = Node.Node.fork(split);
+            } else {
+                fork.right = Node.Node.fork(split);
+            }
+            split.set_orientation(orientation);
+        } else {
+            if (after) {
+                fork.right = leaf;
+            } else {
+                fork.right = fork.left;
+                fork.left = leaf;
+            }
+            fork.set_orientation(orientation);
+        }
+    }
+
+    /**
+     * Moves a window of a stack in a direction. Left and right move its tab, and it leaves the stack
+     * at its end, or always when `leave`. Up and down always leave. A window that leaves goes beside
+     * the stack, as {@link put_beside_stack} puts it. Says whether it left.
+     */
+    move_in_stack(fork: Fork.Fork, is_left: boolean, window: WindowId, direction: Direction, leave: boolean): boolean {
+        const branch = is_left ? fork.left : fork.right;
+        if (!branch?.is_leaf()) return false;
+
+        const leaf = branch.inner;
+        const tabs = this.env.tabs;
+
+        let left_stack: boolean;
+        if (leave || direction === Direction.Up || direction === Direction.Down) {
+            Node.stack_remove(tabs, leaf, window);
+            left_stack = true;
+        } else if (direction === Direction.Left) {
+            left_stack = !Node.stack_move_left(tabs, leaf, window);
+        } else {
+            left_stack = !Node.stack_move_right(tabs, leaf, window);
+        }
+
+        if (left_stack) this.put_beside_stack(fork, is_left, window, direction);
+        return left_stack;
     }
 
     /** Finds the top fork of the tree on a monitor and workspace */

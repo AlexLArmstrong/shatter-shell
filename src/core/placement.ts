@@ -156,3 +156,38 @@ export function drop_target<W>({
     if (onto !== null) return { target: { kind: 'onto', window: onto }, retile };
     return { target: { kind: 'workspace' }, retile };
 }
+
+/** What moving the focused window onto another window or monitor by keyboard does */
+export type KeyboardMove =
+    /** Into the stack of the target */
+    | { kind: 'into_stack' }
+    /** Swaps places with its sibling, the target */
+    | { kind: 'swap_sibling' }
+    /** Leaves the stack that is the left branch of the fork it shares with the target */
+    | { kind: 'leave_left_stack' }
+    /** Beside the target, on the side it comes from */
+    | { kind: 'beside' }
+    /** Into the tree of the monitor */
+    | { kind: 'monitor' };
+
+/**
+ * What moving the focused window by keyboard does: a target in a stack takes it into the stack, a
+ * sibling swaps places with it, and any other window takes it beside it
+ */
+export function keyboard_move({
+    onto_monitor,
+    target_stacked,
+    sibling_fork,
+}: {
+    /** Whether it moves onto a monitor rather than a window */
+    onto_monitor: boolean;
+    /** Whether the target window is in a stack */
+    target_stacked: boolean;
+    /** The fork that both windows are leaves of, if they are: whether its left branch is a stack */
+    sibling_fork: { left_stacked: boolean } | null;
+}): KeyboardMove {
+    if (onto_monitor) return { kind: 'monitor' };
+    if (target_stacked) return { kind: 'into_stack' };
+    if (sibling_fork) return sibling_fork.left_stacked ? { kind: 'leave_left_stack' } : { kind: 'swap_sibling' };
+    return { kind: 'beside' };
+}
