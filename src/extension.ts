@@ -10,7 +10,6 @@ import type { TreeEnv } from './core/forest.js';
 import type { Indicator } from './panel_settings.js';
 
 import * as Config from './config.js';
-import * as Executor from './executor.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeFocus } from './gnome/gnome_focus.js';
@@ -18,10 +17,12 @@ import { GnomeForest } from './gnome/gnome_forest.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
+import { GnomeOverlay } from './gnome/gnome_overlay.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
 import { GnomeWorkspaces } from './gnome/gnome_workspaces.js';
+import { MainLoop } from './gnome/main_loop.js';
 import { MutterDesktop } from './gnome/mutter_desktop.js';
 import * as mutter from './gnome/mutter_window.js';
 import { MutterWorkspaces } from './gnome/mutter_workspaces.js';
@@ -37,7 +38,6 @@ import type { TabBars } from './core/node.js';
 import type { TilingRules } from './core/window.js';
 
 import { FocusHistory } from './core/focus_history.js';
-import * as geom from './core/geom.js';
 import { Grab } from './core/grab.js';
 import { LayoutSizes } from './core/layout_sizes.js';
 import { Monitors } from './core/monitors.js';
@@ -53,8 +53,8 @@ const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: b
 export class Ext {
     extension: ShatterShellExtension | null;
 
-    /** Runs the registered events from the event loop */
-    private readonly executor = new Executor.GLibExecutor<() => void>();
+    /** Runs callbacks from the main loop once it's idle, in order */
+    readonly main_loop = new MainLoop();
 
     /** Mechanism for managing keybindings */
     keybindings: Keybindings.Keybindings = new Keybindings.Keybindings(this);
@@ -64,8 +64,8 @@ export class Ext {
 
     // Widgets
 
-    /** An overlay which shows a preview of where a window will be moved */
-    overlay = new St.BoxLayout({ style_class: 'shatter-shell-overlay', visible: false });
+    /** Shows where a window goes, as it's grabbed or tiled by keyboard */
+    readonly overlay = new GnomeOverlay();
 
     // State
 
@@ -75,7 +75,7 @@ export class Ext {
     readonly conf: Config.Config;
 
     /** Loads the extension's stylesheet that goes with GNOME's color scheme */
-    readonly gnome_theme = new GnomeTheme(this.settings, func => this.register_fn(func));
+    readonly gnome_theme = new GnomeTheme(this.settings, func => this.main_loop.later(func));
 
     /** The sizes in pixels that the layout uses: the gaps, the snap-to-grid cells, and the scale factor */
     readonly sizes = new LayoutSizes(St.ThemeContext.get_for_stage(global.stage).scale_factor);
@@ -182,28 +182,16 @@ export class Ext {
 
     // System interface
 
-    /** Runs `callback` from the main loop once it's idle, after what was registered before it */
-    register_fn(callback: () => void) {
-        this.executor.wake(callback => callback(), callback);
-    }
-
     // Extension methods
 
     exit_modes() {
         this.gnome_tiling_mode.exit();
-        this.overlay.visible = false;
+        this.overlay.hide();
     }
 
     on_overview_shown() {
         this.exit_modes();
         this.gnome_grab.cancel();
-    }
-
-    set_overlay(rect: geom.Rect) {
-        this.overlay.x = rect.x;
-        this.overlay.y = rect.y;
-        this.overlay.width = rect.width;
-        this.overlay.height = rect.height;
     }
 
     /** Begin listening for signals from windows, and add any pre-existing windows. */
@@ -237,7 +225,7 @@ export class Ext {
 
         this.signals.connect(overview, () =>
             overview.connect('showing', () => {
-                this.register_fn(() => this.on_overview_shown());
+                this.main_loop.later(() => this.on_overview_shown());
             }),
         );
 
@@ -251,7 +239,7 @@ export class Ext {
         );
 
         // We have to connect this signal in an idle_add; otherwise work areas stop being calculated
-        this.register_fn(() => {
+        this.main_loop.later(() => {
             if (screenShield?.locked) this.gnome_monitors.update();
 
             this.gnome_windows.attach_focus(this.signals);
@@ -280,7 +268,7 @@ export class Ext {
                 this.gnome_windows.add_later(window.handle.meta);
             }
 
-            this.register_fn(() => (this.init = false));
+            this.main_loop.later(() => (this.init = false));
         } else {
             this.gnome_windows.reconnect_each_windows_signals();
         }
@@ -321,7 +309,7 @@ export default class ShatterShellExtension extends Extension {
 
             ext = new Ext(this, config);
 
-            ext.register_fn(() => {
+            ext.main_loop.later(() => {
                 if (ext?.gnome_forest) ext.gnome_tiling_mode.snap_all();
             });
         } else {
@@ -329,7 +317,7 @@ export default class ShatterShellExtension extends Extension {
         }
 
         ext.gnome_theme.reload();
-        ext.register_fn(() => ext!.gnome_theme.load());
+        ext.main_loop.later(() => ext!.gnome_theme.load());
 
         if (ext.was_locked) {
             ext.was_locked = false;
@@ -338,7 +326,7 @@ export default class ShatterShellExtension extends Extension {
 
         ext.signals_attach();
 
-        layoutManager.addChrome(ext.overlay);
+        layoutManager.addChrome(ext.overlay.actor);
 
         if (!indicator) {
             indicator = new PanelSettings.Indicator(ext);
@@ -369,7 +357,7 @@ export default class ShatterShellExtension extends Extension {
             ext.exit_modes();
             ext.gnome_windows.hide_all_borders();
 
-            layoutManager.removeChrome(ext.overlay);
+            layoutManager.removeChrome(ext.overlay.actor);
 
             ext.keybindings.disable(ext.keybindings.global).disable(ext.keybindings.window_focus);
 

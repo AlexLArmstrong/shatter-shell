@@ -50,7 +50,7 @@ export class GnomeGrab {
 
         signals.connect(display, () =>
             display.connect('grab-op-end', (_display, win, op) => {
-                ext.register_fn(() => this.ended(win, op));
+                ext.main_loop.later(() => this.ended(win, op));
             }),
         );
 
@@ -62,7 +62,7 @@ export class GnomeGrab {
 
         signals.connect(overview, () =>
             overview.connect('window-drag-end', (_, win) => {
-                ext.register_fn(() => this.ended(win));
+                ext.main_loop.later(() => this.ended(win));
             }),
         );
 
@@ -78,7 +78,7 @@ export class GnomeGrab {
         const { ext } = this;
 
         if (this.preview_timer !== null) {
-            ext.overlay.visible = false;
+            ext.overlay.hide();
             GLib.source_remove(this.preview_timer);
             this.preview_timer = null;
         }
@@ -122,7 +122,7 @@ export class GnomeGrab {
     /** Shows where the dragged window would go, while it's still being dragged */
     private preview(win: Window<MutterWindow>, workspace: WorkspaceID): boolean {
         const { ext } = this;
-        ext.overlay.visible = false;
+        ext.overlay.hide();
 
         const gnome_forest = ext.gnome_forest;
         if (!gnome_forest || this.grab.window !== win.entity) {
@@ -172,8 +172,8 @@ export class GnomeGrab {
         );
 
         if (area) {
-            ext.set_overlay(area);
-            ext.overlay.visible = true;
+            ext.overlay.place(area);
+            ext.overlay.show();
         }
 
         return GLib.SOURCE_CONTINUE;

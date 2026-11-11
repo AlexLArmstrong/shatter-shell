@@ -79,6 +79,6 @@ export class GnomeAutoTiling {
             }
         }
 
-        ext.register_fn(() => ext.desktop.switch_to(original));
+        ext.main_loop.later(() => ext.desktop.switch_to(original));
     }
 }

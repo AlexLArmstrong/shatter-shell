@@ -60,7 +60,7 @@ export class GnomeTilingMode {
         const window = this.ext.gnome_windows.get_focused_window();
         if (window && this.ext.gnome_forest) {
             this.ext.gnome_forest.toggle_orientation(window);
-            this.ext.register_fn(() => window.handle.request_activate(true));
+            this.ext.main_loop.later(() => window.handle.request_activate(true));
         }
     }
 
@@ -79,14 +79,8 @@ export class GnomeTilingMode {
 
     /** Moves and resizes the overlay by whole cells of the grid, as {@link grid_change} allows */
     change(cell: Rect, dx: number, dy: number, dw: number, dh: number): GnomeTilingMode {
-        const overlay = this.ext.overlay;
-        const changed = grid_change(overlay, cell, [dx, dy, dw, dh], work_areas());
-        if (changed) {
-            overlay.x = changed.x;
-            overlay.y = changed.y;
-            overlay.width = changed.width;
-            overlay.height = changed.height;
-        }
+        const changed = grid_change(this.ext.overlay.area(), cell, [dx, dy, dw, dh], work_areas());
+        if (changed) this.ext.overlay.place(changed);
 
         return this;
     }
@@ -105,7 +99,7 @@ export class GnomeTilingMode {
         if (!win) return;
 
         const place_pointer = () => {
-            this.ext.register_fn(() => win.handle.request_activate(true));
+            this.ext.main_loop.later(() => win.handle.request_activate(true));
         };
 
         if (this.ext.gnome_forest && win.is_tilable(this.ext.rules)) {
@@ -216,12 +210,12 @@ export class GnomeTilingMode {
 
         this.ext.gnome_layout.arrange(gnome_forest.forest);
 
-        this.ext.register_fn(() => this.ext.set_overlay(window.handle.rect()));
+        this.ext.main_loop.later(() => this.ext.overlay.place(window.handle.rect()));
     }
 
     overlay_watch(window: Window<mutter.MutterWindow>) {
-        this.ext.register_fn(() => {
-            this.ext.set_overlay(window.handle.rect());
+        this.ext.main_loop.later(() => {
+            this.ext.overlay.place(window.handle.rect());
             window.handle.request_activate(false);
         });
     }
@@ -254,7 +248,7 @@ export class GnomeTilingMode {
     ) {
         const gnome_forest = this.ext.gnome_forest;
         if (!gnome_forest) {
-            this.ext.set_overlay(focused.handle.rect());
+            this.ext.overlay.place(focused.handle.rect());
             return;
         }
 
@@ -369,7 +363,7 @@ export class GnomeTilingMode {
 
     swap(selector: Window<mutter.MutterWindow> | null) {
         if (selector) {
-            this.ext.set_overlay(selector.handle.rect());
+            this.ext.overlay.place(selector.handle.rect());
             this.swap_window = selector.entity;
         }
     }
@@ -422,8 +416,8 @@ export class GnomeTilingMode {
             }
 
             // Set overlay to match window
-            this.ext.set_overlay(win.handle.rect());
-            this.ext.overlay.visible = true;
+            this.ext.overlay.place(win.handle.rect());
+            this.ext.overlay.show();
 
             if (!this.ext.gnome_forest || win.floating) {
                 // Make sure overlay is valid
@@ -456,19 +450,13 @@ export class GnomeTilingMode {
                             });
                         }
 
-                        this.ext.register_fn(() => meta.handle.request_activate(true));
+                        this.ext.main_loop.later(() => meta.handle.request_activate(true));
                     }
                 }
 
                 if (!tree_swapped) {
                     this.ext.gnome_windows.size_signals_block(meta);
-                    const overlay = this.ext.overlay;
-                    const movement = new Mtk.Rectangle({
-                        x: overlay.x,
-                        y: overlay.y,
-                        width: overlay.width,
-                        height: overlay.height,
-                    });
+                    const movement = new Mtk.Rectangle(this.ext.overlay.area());
                     meta.handle.move(movement, () => {
                         this.ext.gnome_windows.size_signals_unblock(meta);
                     });
@@ -488,7 +476,7 @@ export class GnomeTilingMode {
             this.window = null;
 
             // Disable overlay
-            this.ext.overlay.visible = false;
+            this.ext.overlay.hide();
 
             // Disable tiling keybindings
             this.ext.keybindings.disable(this.keybindings).enable(this.ext.keybindings.window_focus);

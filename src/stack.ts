@@ -610,7 +610,7 @@ export class Stack {
         tab.button_signal = widget.connect('clicked', () => {
             this.activate(entity);
             this.window_exec(tab, entity, window => {
-                this.ext.register_fn(() => window.handle.request_activate(false));
+                this.ext.main_loop.later(() => window.handle.request_activate(false));
                 this.reposition();
             });
         });

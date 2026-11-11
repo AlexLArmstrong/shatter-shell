@@ -61,7 +61,7 @@ export class GnomeLayout {
             if (ext.gnome_tiling_mode.window !== null) {
                 if (ext.gnome_tiling_mode.window === entity) {
                     on_complete = () => {
-                        ext.set_overlay(window.handle.rect());
+                        ext.overlay.place(window.handle.rect());
 
                         if (!window.handle.actor_exists()) return;
                     };

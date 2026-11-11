@@ -64,11 +64,11 @@ export class GnomeMonitors {
 
         signals.connect(display, () => display.connect('workareas-changed', () => this.update()));
         signals.connect(ext.settings.mutter, mutter =>
-            mutter.connect('changed::workspaces-only-on-primary', () => ext.register_fn(() => this.update())),
+            mutter.connect('changed::workspaces-only-on-primary', () => ext.main_loop.later(() => this.update())),
         );
         signals.connect(layout, () =>
             // @ts-expect-error GObject.Object.connect types are borked
-            layout.connect('monitors-changed', () => ext.register_fn(() => this.update())),
+            layout.connect('monitors-changed', () => ext.main_loop.later(() => this.update())),
         );
     }
 
@@ -97,7 +97,7 @@ export class GnomeMonitors {
             this.stop_retry();
 
             this.retry = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-                ext.register_fn(() => this.update());
+                ext.main_loop.later(() => this.update());
 
                 this.retry = null;
                 return GLib.SOURCE_REMOVE;

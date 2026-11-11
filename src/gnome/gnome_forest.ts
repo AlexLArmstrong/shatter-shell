@@ -320,7 +320,7 @@ export class GnomeForest {
         const fork_entity = this.forest.fork_of(win);
         if (!fork_entity) return;
 
-        this.ext.register_fn(() => {
+        this.ext.main_loop.later(() => {
             const fork = fork_entity;
             if (fork) this.tile(fork, fork.area);
         });
@@ -341,7 +341,7 @@ export class GnomeForest {
         }
         focused.handle.reconsider_tiling();
 
-        this.ext.register_fn(() => focused.handle.request_activate(true));
+        this.ext.main_loop.later(() => focused.handle.request_activate(true));
     }
 
     toggle_orientation(window: Window<MutterWindow>) {

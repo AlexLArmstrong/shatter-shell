@@ -107,7 +107,7 @@ export class GnomeWindows {
 
                 // Delay in case the focused window was not focused yet.
                 // Note: Fixes Intellij IDE windows.
-                this.ext.register_fn(() => {
+                this.ext.main_loop.later(() => {
                     const meta_window = global.display.get_focus_window() as Meta.Window | null;
                     const focused =
                         meta_window === null
@@ -222,14 +222,14 @@ export class GnomeWindows {
 
     /** Runs `react` from the main loop, once it's idle, if the window is still there by then */
     private later(win: Window<mutter.MutterWindow>, react: () => void) {
-        this.ext.register_fn(() => {
+        this.ext.main_loop.later(() => {
             if (win.handle.actor_exists()) react();
         });
     }
 
     /** Adds a window that mutter created, once the main loop is idle, if it has an actor by then */
     add_later(meta: Meta.Window) {
-        this.ext.register_fn(() => {
+        this.ext.main_loop.later(() => {
             const actor = meta.get_compositor_private<Meta.WindowActor | null>();
             if (actor) this.on_window_create(meta, actor);
         });
@@ -238,7 +238,7 @@ export class GnomeWindows {
     /** Queues a movement of the window to `rect`, which is carried out once the main loop is idle */
     move_later(window: Window<mutter.MutterWindow>, rect: Rect) {
         this.ext.movements.set(window.entity, rect);
-        this.ext.register_fn(() => this.move(window));
+        this.ext.main_loop.later(() => this.move(window));
     }
 
     /** Carries out the movement queued for the window, if there still is one */
@@ -516,7 +516,7 @@ export class GnomeWindows {
             });
         } else {
             // Retile on unmaximize after waiting for other events to complete, such as animations
-            this.ext.register_fn(() => {
+            this.ext.main_loop.later(() => {
                 if (this.ext.gnome_forest) {
                     const fork_ent = this.ext.gnome_forest.forest.fork_of(win.entity);
                     if (fork_ent) {
@@ -668,7 +668,7 @@ export class GnomeWindows {
         const grab_focus = () => {
             this.when_moved(() => {
                 const window = this.ext.windows.get(entity);
-                if (window) this.ext.register_fn(() => window.handle.request_activate(false));
+                if (window) this.ext.main_loop.later(() => window.handle.request_activate(false));
             });
         };
 

@@ -42,7 +42,7 @@ export class GnomeWorkspaces {
     /** Activates a window on the workspace the user switched to, as {@link Windows.to_activate} picks it */
     private on_switched() {
         const { ext } = this;
-        ext.register_fn(() => {
+        ext.main_loop.later(() => {
             ext.exit_modes();
             this.restack();
 

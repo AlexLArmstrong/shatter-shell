@@ -31,7 +31,7 @@ export class Keybindings {
                 const win = ext.gnome_windows.get_focused_window();
                 if (win && ext.gnome_forest) {
                     ext.gnome_forest.toggle_orientation(win);
-                    ext.register_fn(() => win.handle.request_activate(true));
+                    ext.main_loop.later(() => win.handle.request_activate(true));
                 }
             },
 

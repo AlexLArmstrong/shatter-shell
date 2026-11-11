@@ -340,7 +340,7 @@ export class MutterWindow implements WindowHandle {
 
         overlay_color.alpha = overlay_alpha_uint8;
 
-        this.ext.overlay.set_style(`background: ${utils.fmtRgba(overlay_color)}`);
+        this.ext.overlay.actor.set_style(`background: ${utils.fmtRgba(overlay_color)}`);
 
         this.update_border_style();
     }
@@ -445,7 +445,7 @@ export class MutterWindow implements WindowHandle {
 
             const window = this.managed();
             if (window) this.ext.gnome_windows.move_later(window, rect);
-            if (on_complete) this.ext.register_fn(on_complete);
+            if (on_complete) this.ext.main_loop.later(on_complete);
             if (meta.appears_focused) {
                 this.update_border_layout();
                 this.ext.gnome_windows.show_border_on_focused();
