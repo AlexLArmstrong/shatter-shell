@@ -8,6 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { Grab, Target } from '../core/grab.js';
 import type { EdgeSide, Movement } from '../core/movement.js';
 import type { Signals } from '../core/signals.js';
+import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
 import type { MutterWindow } from './mutter_window.js';
 
@@ -96,8 +97,8 @@ export class GnomeGrab {
         const win = ext.get_window(meta);
         if (!win) return;
 
-        win.grab = true;
-        if (!win.is_tilable()) return;
+        win.handle.grab = true;
+        if (!win.handle.is_tilable()) return;
 
         this.cancel();
 
@@ -106,7 +107,7 @@ export class GnomeGrab {
             : lib.is_keyboard_op(op)
               ? GrabKind.KeyboardMove
               : GrabKind.Move;
-        const preview = this.grab.start(win, kind, overview.visible);
+        const preview = this.grab.start(win.handle, kind, overview.visible);
 
         ext.size_signals_block(win);
 
@@ -117,7 +118,7 @@ export class GnomeGrab {
     }
 
     /** Shows where the dragged window would go, while it's still being dragged */
-    private preview(win: MutterWindow, workspace: WorkspaceID): boolean {
+    private preview(win: Window<MutterWindow>, workspace: WorkspaceID): boolean {
         const { ext } = this;
         ext.overlay.visible = false;
 
@@ -130,7 +131,7 @@ export class GnomeGrab {
         const [cursor, monitor] = ext.cursor_status();
 
         // The tiled window under the pointer, or else the window's sibling in its fork
-        let attach_to: MutterWindow | null = null;
+        let attach_to: Window<MutterWindow> | null = null;
         for (const found of ext.windows_at_pointer(cursor, monitor, workspace)) {
             if (found !== win && at.attached.contains(found.entity)) {
                 attach_to = found;
@@ -159,10 +160,10 @@ export class GnomeGrab {
         }
 
         const target: Target | null = attach_to && {
-            frame: attach_to.meta.get_frame_rect(),
+            frame: attach_to.handle.meta.get_frame_rect(),
             sibling: at.windows_are_siblings(win.entity, attach_to.entity) !== null,
             fork_area: fork.area,
-            in_stack: win.stack !== null,
+            in_stack: win.handle.stack !== null,
         };
 
         const area = this.grab.overlay_for(
@@ -184,16 +185,16 @@ export class GnomeGrab {
         const win = this.ext.get_window(meta);
 
         if (win !== null) {
-            win.grab = false;
+            win.handle.grab = false;
         }
 
-        if (win !== null && win.is_tilable()) this.drop(win, op);
+        if (win !== null && win.handle.is_tilable()) this.drop(win, op);
 
         this.cancel();
     }
 
     /** Carries out what dropping the window means */
-    private drop(win: MutterWindow, op?: number) {
+    private drop(win: Window<MutterWindow>, op?: number) {
         const { ext } = this;
         const at = ext.auto_tiler;
 
@@ -202,14 +203,14 @@ export class GnomeGrab {
         const pointer = lib.cursor_rect();
         const monitor = ext.placement(win)[0];
 
-        const outcome = this.grab.end(win, {
+        const outcome = this.grab.end(win.handle, {
             kind: op === undefined ? GrabKind.Overview : lib.is_resize_op(op) ? GrabKind.Resize : GrabKind.Move,
-            minimized: win.meta.minimized,
-            maximized: win.is_maximized(),
+            minimized: win.handle.meta.minimized,
+            maximized: win.handle.is_maximized(),
             tiling: at !== null,
             tiled: at?.attached.contains(win.entity) ?? false,
-            other_monitor: monitor !== win.monitor_id(),
-            pointer_in_work_area: win.meta.get_work_area_for_monitor(monitor).contains_rect(pointer),
+            other_monitor: monitor !== win.handle.monitor_id(),
+            pointer_in_work_area: win.handle.meta.get_work_area_for_monitor(monitor).contains_rect(pointer),
             pointer: [pointer.x, pointer.y],
             snap_to_grid: ext.settings.get_snap_to_grid(),
         });
@@ -239,7 +240,7 @@ export class GnomeGrab {
     }
 
     /** Resizes the window's tree, as the window was resized by `movement` */
-    private resize(win: MutterWindow, movement: Movement) {
+    private resize(win: Window<MutterWindow>, movement: Movement) {
         const { ext } = this;
         const at = ext.auto_tiler;
         if (!at) return;
@@ -250,8 +251,8 @@ export class GnomeGrab {
             return;
         }
 
-        const crect = win.rect();
-        if (win.stack !== null) {
+        const crect = win.handle.rect();
+        if (win.handle.stack !== null) {
             const tab_dimension = ext.sizes.scale * stack.TAB_HEIGHT_UNSCALED;
             crect.height += tab_dimension;
             crect.y -= tab_dimension;
@@ -260,8 +261,8 @@ export class GnomeGrab {
         const top_level = at.forest.find_toplevel(ext.workspace_id());
         if (top_level) geom.clamp(crect, top_level.area);
 
-        const neighbour_rect = (side: EdgeSide) => ext.focus_selector.toward(ext, side, win)?.rect() ?? null;
-        const valid = movement_is_valid(movement, win.rect(), neighbour_rect);
+        const neighbour_rect = (side: EdgeSide) => ext.focus_selector.toward(ext, side, win)?.handle.rect() ?? null;
+        const valid = movement_is_valid(movement, win.handle.rect(), neighbour_rect);
 
         if (valid) {
             at.forest.resize(ext, fork, win.entity, movement, crect);

@@ -1,3 +1,4 @@
+import type { Window } from '../core/window.js';
 import type { WindowHandle } from '../core/window_handle.js';
 import type { Ext } from '../extension.js';
 import type { Fork } from '../fork.js';
@@ -60,30 +61,15 @@ export class MutterWindow implements WindowHandle {
     ext: Ext;
     grab: boolean = false;
     activate_after_move: boolean = false;
-    ignore_detach: boolean = false;
     was_attached_to?: [Fork, boolean | number];
     destroying: boolean = false;
-
-    // Awaiting reassignment after a display update
-    reassignment: boolean = false;
 
     // True if this window is currently smart-gapped
     smart_gapped: boolean = false;
 
-    /** Set when the user made this window float, though it would be tiled */
-    floating: boolean = false;
-
-    /** Set when the user made this window tile, though it would float */
-    force_tile: boolean = false;
-
-    /** Set while changes to this window's size are ignored, such as while it's being moved */
-    blocked: boolean = false;
-
     border: St.Bin | null = new St.Bin({
         style_class: 'shatter-shell-active-hint shatter-shell-border-normal',
     });
-
-    prev_rect: Mtk.Rectangle | null = null;
 
     window_app: Shell.App;
 
@@ -391,8 +377,9 @@ export class MutterWindow implements WindowHandle {
      * not included here.
      */
     is_tilable(): boolean {
-        if (this.force_tile) return true;
-        if (this.floating) return false;
+        const managed = this.managed();
+        if (managed?.force_tile) return true;
+        if (managed?.floating) return false;
 
         // Quake-style terminals such as Tilix's quake mode.
         if (this.meta.get_role() === 'quake') return false;
@@ -460,7 +447,8 @@ export class MutterWindow implements WindowHandle {
 
             this.ext.movements.set(this.entity, rect);
 
-            this.ext.register({ tag: 'window_move', window: this });
+            const window = this.managed();
+            if (window) this.ext.register({ tag: 'window_move', window });
             if (on_complete) this.ext.register_fn(on_complete);
             if (meta.appears_focused) {
                 this.update_border_layout();
@@ -469,6 +457,11 @@ export class MutterWindow implements WindowHandle {
                 this.hide_border();
             }
         }
+    }
+
+    /** This window's entity, which the extension keeps once the window is created */
+    private managed(): Window<MutterWindow> | undefined {
+        return this.ext.windows.get(this.entity);
     }
 
     name(): string {
@@ -523,7 +516,7 @@ export class MutterWindow implements WindowHandle {
             const permitted = () => {
                 return (
                     this.actor_exists()
-                    && this.ext.get_focused_window() == this
+                    && this.ext.get_focused_window()?.handle === this
                     && !this.meta.is_fullscreen()
                     && (!this.is_single_max_screen() || this.is_snap_edge())
                     && !this.meta.minimized
@@ -631,8 +624,8 @@ export class MutterWindow implements WindowHandle {
 
                 // Honor transient windows
                 for (const window of this.ext.windows.values()) {
-                    const parent = window.meta.get_transient_for();
-                    const window_actor = window.meta.get_compositor_private<Meta.WindowActor | null>();
+                    const parent = window.handle.meta.get_transient_for();
+                    const window_actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
                     if (!parent || !window_actor) continue;
                     const parent_actor = parent.get_compositor_private<Meta.WindowActor | null>();
                     if (!parent_actor && parent_actor !== actor) continue;
@@ -725,13 +718,16 @@ export class MutterWindow implements WindowHandle {
         if (this.was_tilable == is_tilable) return;
         this.was_tilable = is_tilable;
 
+        const managed = this.managed();
+        if (!managed) return;
+
         if (is_tilable) {
-            this.ext.connect_tilable_window_signals(this);
+            this.ext.connect_tilable_window_signals(managed);
             if (!this.meta.minimized) {
-                if (update_auto_tiler) this.ext.auto_tiler?.auto_tile(this.ext, this, this.ext.init);
+                if (update_auto_tiler) this.ext.auto_tiler?.auto_tile(this.ext, managed, this.ext.init);
             }
         } else {
-            this.ext.disconnect_tilable_window_signals(this);
+            this.ext.disconnect_tilable_window_signals(managed);
             if (this.is_maximized() || this.meta.is_fullscreen()) {
                 // Retain tiled position for when the window is unmaximized.
             } else {

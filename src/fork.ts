@@ -2,11 +2,12 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
+import type { Window } from './core/window.js';
 import type { Ext } from './extension.js';
 import type { Forest } from './forest.js';
+import type { MutterWindow } from './gnome/mutter_window.js';
 import type { Node } from './node.js';
 
-import { MutterWindow } from './gnome/mutter_window.js';
 import { workspaceID } from './lib.js';
 import * as node from './node.js';
 const { NodeKind } = node;
@@ -182,7 +183,7 @@ export class Fork {
     }
 
     /** Replaces the association of a window in a fork with another */
-    replace_window(ext: Ext, a: MutterWindow, b: MutterWindow): (() => void) | null {
+    replace_window(ext: Ext, a: Window<MutterWindow>, b: Window<MutterWindow>): (() => void) | null {
         const branch = this.left.has(a.entity) ? this.left : this.right?.has(a.entity) ? this.right : null;
         if (!branch?.is_leaf()) return null;
 
@@ -291,7 +292,7 @@ export class Fork {
                             if (window) {
                                 ext.size_signals_block(window);
                                 window.reassignment = false;
-                                window.meta.change_workspace_by_index(workspace, true);
+                                window.handle.meta.change_workspace_by_index(workspace, true);
                                 blocked.push(window);
                             }
                         }

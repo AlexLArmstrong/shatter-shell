@@ -4,6 +4,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { ControlsState } from 'resource:///org/gnome/shell/ui/overviewControls.js';
 
 import type { Config } from '../config.js';
+import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
 import type { MutterWindow } from './mutter_window.js';
 
@@ -79,7 +80,7 @@ export class GnomeExceptions {
     }
 
     /** Asks whether to add an exception for the picked window's app, or for only that window */
-    add(win: MutterWindow) {
+    add(win: Window<MutterWindow>) {
         this.picking = false;
 
         const d = new add_exception.AddExceptionDialog(
@@ -87,10 +88,10 @@ export class GnomeExceptions {
             () => this.open(),
             // this_app
             () => {
-                let wmclass = win.meta.get_wm_class();
+                let wmclass = win.handle.meta.get_wm_class();
                 if (wmclass != null) {
                     if (!wmclass.length) {
-                        wmclass = win.name();
+                        wmclass = win.handle.name();
                     }
                     if (wmclass.length) {
                         this.conf.add_app_exception(wmclass);
@@ -100,8 +101,8 @@ export class GnomeExceptions {
             },
             // current-window
             () => {
-                const wmclass = win.meta.get_wm_class();
-                if (wmclass !== null) this.conf.add_window_exception(wmclass, win.title());
+                const wmclass = win.handle.meta.get_wm_class();
+                if (wmclass !== null) this.conf.add_window_exception(wmclass, win.handle.title());
                 this.open();
             },
             // Reload the tiling config on dialog close
@@ -120,7 +121,7 @@ export class GnomeExceptions {
 
         for (const [entity, window] of ext.windows.entries()) {
             const attachment = at.attached.get(entity);
-            if (window.is_tilable()) {
+            if (window.handle.is_tilable()) {
                 if (!attachment) {
                     at.auto_tile(ext, window, ext.init);
                 }

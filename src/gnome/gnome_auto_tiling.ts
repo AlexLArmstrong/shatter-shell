@@ -69,10 +69,10 @@ export class GnomeAutoTiling {
         settings.set_tile_by_default(true);
 
         for (const window of ext.windows.values()) {
-            if (window.is_tilable()) {
-                const actor = window.meta.get_compositor_private<Meta.WindowActor | null>();
+            if (window.handle.is_tilable()) {
+                const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
                 if (actor) {
-                    if (!window.meta.minimized) {
+                    if (!window.handle.meta.minimized) {
                         tiler.auto_tile(ext, window, true);
                     }
                 }

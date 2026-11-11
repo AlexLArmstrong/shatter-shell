@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
+import type { Window } from './core/window.js';
 import type { Ext } from './extension.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 
@@ -129,15 +130,15 @@ export class Forest {
             if (!window) continue;
 
             let on_complete = () => {
-                if (!window.actor_exists()) return;
+                if (!window.handle.actor_exists()) return;
             };
 
             if (ext.tiler.window !== null) {
                 if (ext.tiler.window === entity) {
                     on_complete = () => {
-                        ext.set_overlay(window.rect());
+                        ext.set_overlay(window.handle.rect());
 
-                        if (!window.actor_exists()) return;
+                        if (!window.handle.actor_exists()) return;
                     };
                 }
             }
@@ -190,7 +191,7 @@ export class Forest {
                 this.on_attach(new_entity);
                 Node.stack_insert(ext, stack, new_entity, stack_from_left);
 
-                if (window.meta.has_focus()) {
+                if (window.handle.meta.has_focus()) {
                     container.activate(new_entity);
                 }
 
@@ -531,14 +532,14 @@ export class Forest {
     }
 
     /** Finds the largest tilable window on a monitor + workspace. */
-    largest_window_on(ext: Ext, fork: Fork.Fork): MutterWindow | null {
+    largest_window_on(ext: Ext, fork: Fork.Fork): Window<MutterWindow> | null {
         let largest_window = null;
         let largest_size = 0;
 
         const window_compare = (entity: WindowId) => {
             const window = ext.windows.get(entity);
-            if (window && window.is_tilable()) {
-                const rect = window.rect();
+            if (window && window.handle.is_tilable()) {
+                const rect = window.handle.rect();
                 const size = rect.width * rect.height;
                 if (size > largest_size) {
                     largest_size = size;
@@ -757,7 +758,7 @@ export class Forest {
                 const lone = branch.lone_window();
                 if (lone !== null) {
                     const window = ext.windows.get(lone);
-                    const area = window ? geom.fmt(window.rect()) : 'unknown area';
+                    const area = window ? geom.fmt(window.handle.rect()) : 'unknown area';
                     const parent = ext.auto_tiler?.attached.get(lone);
                     return `Window(${lone}) (${area}; parent: ${parent?.id})`;
                 }
@@ -766,7 +767,7 @@ export class Forest {
 
                 for (const entity of branch.inner.entities) {
                     const window = ext.windows.get(entity);
-                    fmt += `Window(${entity}) (${window ? geom.fmt(window.rect()) : 'unknown area'}), `;
+                    fmt += `Window(${entity}) (${window ? geom.fmt(window.handle.rect()) : 'unknown area'}), `;
                 }
 
                 return fmt + ')';
@@ -792,13 +793,13 @@ export class Forest {
     }
 }
 
-function move_window(ext: Ext, window: MutterWindow, rect: Mtk.Rectangle, on_complete: () => void) {
-    if (!(window.meta instanceof Meta.Window)) {
+function move_window(ext: Ext, window: Window<MutterWindow>, rect: Mtk.Rectangle, on_complete: () => void) {
+    if (!(window.handle.meta instanceof Meta.Window)) {
         Log.error(`attempting to a window entity in a tree which lacks a Meta.Window`);
         return;
     }
 
-    const actor = window.meta.get_compositor_private<Meta.WindowActor | null>();
+    const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
 
     if (!actor) {
         Log.warn(`Window(${window.entity}) does not have an actor, and therefore cannot be moved`);
@@ -806,7 +807,7 @@ function move_window(ext: Ext, window: MutterWindow, rect: Mtk.Rectangle, on_com
     }
 
     ext.size_signals_block(window);
-    window.move(rect, () => {
+    window.handle.move(rect, () => {
         on_complete();
         ext.size_signals_unblock(window);
     });

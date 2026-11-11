@@ -29,7 +29,7 @@ export class Keybindings {
                 const win = ext.get_focused_window();
                 if (win && ext.auto_tiler) {
                     ext.auto_tiler.toggle_orientation(ext, win);
-                    ext.register_fn(() => win.request_activate(true));
+                    ext.register_fn(() => win.handle.request_activate(true));
                 }
             },
 

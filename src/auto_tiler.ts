@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
+import type { Window } from './core/window.js';
 import type { Ext } from './extension.js';
 import type { Forest, MoveBy, MoveByCursor } from './forest.js';
 import type { Fork } from './fork.js';
@@ -17,8 +18,8 @@ import * as tiling from './tiling.js';
 
 const { NodeKind } = node;
 
-type TreeState = WorkspaceEvents.TreeState<Fork, MutterWindow, Meta.Workspace>;
-type WindowState = WorkspaceEvents.WindowState<MutterWindow, Meta.Workspace>;
+type TreeState = WorkspaceEvents.TreeState<Fork, Window<MutterWindow>, Meta.Workspace>;
+type WindowState = WorkspaceEvents.WindowState<Window<MutterWindow>, Meta.Workspace>;
 import { Log } from './log.js';
 
 /**
@@ -73,8 +74,8 @@ export class AutoTiler {
         if (!a_fork || !b_fork) return;
 
         if (ext.auto_tiler) {
-            if (a_win.stack !== null) {
-                const stack = ext.auto_tiler.forest.stacks.get(a_win.stack);
+            if (a_win.handle.stack !== null) {
+                const stack = ext.auto_tiler.forest.stacks.get(a_win.handle.stack);
                 if (stack) {
                     a = stack.active;
                     a_win = ext.windows.get(a);
@@ -82,8 +83,8 @@ export class AutoTiler {
                 }
             }
 
-            if (b_win.stack !== null) {
-                const stack = ext.auto_tiler.forest.stacks.get(b_win.stack);
+            if (b_win.handle.stack !== null) {
+                const stack = ext.auto_tiler.forest.stacks.get(b_win.handle.stack);
                 if (stack) {
                     b = stack.active;
                     b_win = ext.windows.get(b);
@@ -98,8 +99,8 @@ export class AutoTiler {
         if (a_fn) a_fn();
         if (b_fn) b_fn();
 
-        a_win.show_now();
-        b_win.show_now();
+        a_win.handle.show_now();
+        b_win.handle.show_now();
 
         this.tile(ext, a_fork, a_fork.area);
         this.tile(ext, b_fork, b_fork.area);
@@ -121,7 +122,7 @@ export class AutoTiler {
         if (lone !== null) {
             const win = ext.windows.get(lone);
             if (win) {
-                win.smart_gapped = fork.smart_gapped;
+                win.handle.smart_gapped = fork.smart_gapped;
             }
         }
 
@@ -131,7 +132,7 @@ export class AutoTiler {
     }
 
     /** Attaches `win` to an optionally-given monitor */
-    attach_to_monitor(ext: Ext, win: MutterWindow, workspace_id: MonitorWorkspaceID, smart_gaps: boolean) {
+    attach_to_monitor(ext: Ext, win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID, smart_gaps: boolean) {
         const rect = ext.monitor_work_area(workspace_id[0]);
 
         if (!smart_gaps) {
@@ -144,7 +145,7 @@ export class AutoTiler {
         const fork = this.forest.create_toplevel(win.entity, rect.copy(), workspace_id);
         this.forest.on_attach(win.entity);
         fork.smart_gapped = smart_gaps;
-        win.smart_gapped = smart_gaps;
+        win.handle.smart_gapped = smart_gaps;
 
         this.tile(ext, fork, rect);
     }
@@ -152,8 +153,8 @@ export class AutoTiler {
     /** Tiles a window into another */
     attach_to_window(
         ext: Ext,
-        attachee: MutterWindow,
-        attacher: MutterWindow,
+        attachee: Window<MutterWindow>,
+        attacher: Window<MutterWindow>,
         move_by: MoveBy,
         stack_from_left: boolean = true,
     ): boolean {
@@ -181,7 +182,7 @@ export class AutoTiler {
     }
 
     /** Tile a window onto a workspace */
-    attach_to_workspace(ext: Ext, win: MutterWindow, id: MonitorWorkspaceID) {
+    attach_to_workspace(ext: Ext, win: Window<MutterWindow>, id: MonitorWorkspaceID) {
         if (ext.should_ignore_workspace(id[0])) {
             id = [id[0], 0];
         }
@@ -207,7 +208,7 @@ export class AutoTiler {
      * - First tries to tile onto the focused window
      * - Then tries to tile onto a monitor
      */
-    auto_tile(ext: Ext, win: MutterWindow, ignore_focus: boolean = false) {
+    auto_tile(ext: Ext, win: Window<MutterWindow>, ignore_focus: boolean = false) {
         const result = this.fetch_mode(ext, win, ignore_focus);
         this.detach_window(ext, win.entity);
         if (!result.ok) {
@@ -303,9 +304,9 @@ export class AutoTiler {
 
                 for (const entity of branch.inner.entities) {
                     const window = ext.windows.get(entity);
-                    if (!window?.actor_exists() || window.meta.is_on_all_workspaces()) continue;
+                    if (!window?.handle.actor_exists() || window.handle.meta.is_on_all_workspaces()) continue;
 
-                    const workspace = window.meta.get_workspace();
+                    const workspace = window.handle.meta.get_workspace();
                     windows.push({ window, workspace, index: indices.get(workspace) ?? -1 });
                 }
             }
@@ -317,8 +318,8 @@ export class AutoTiler {
     }
 
     /** Takes a window out of its tree, and tiles it on the workspace where mutter has it now */
-    private retile_on_its_workspace(ext: Ext, window: MutterWindow) {
-        if (window.is_tilable()) {
+    private retile_on_its_workspace(ext: Ext, window: Window<MutterWindow>) {
+        if (window.handle.is_tilable()) {
             window.ignore_detach = true;
             this.detach_window(ext, window.entity);
             this.attach_to_workspace(ext, window, ext.workspace_id(window));
@@ -379,7 +380,7 @@ export class AutoTiler {
                 if (left !== null && right !== null && fork.right) {
                     const sibling = ext.windows.get(left === win ? right : left);
                     if (sibling && (left === win || right === win)) {
-                        if (sibling.rect().contains_rect(cursor)) {
+                        if (sibling.handle.rect().contains_rect(cursor)) {
                             if (swap) {
                                 // Both are leaves of one window without tabs, so swapping the leaves
                                 // swaps the windows
@@ -426,7 +427,7 @@ export class AutoTiler {
         return fork;
     }
 
-    largest_on_workspace(ext: Ext, monitor: MonitorID, workspace: WorkspaceID): MutterWindow | null {
+    largest_on_workspace(ext: Ext, monitor: MonitorID, workspace: WorkspaceID): Window<MutterWindow> | null {
         const workspace_id: MonitorWorkspaceID = [monitor, workspace];
         const toplevel = this.forest.find_toplevel(workspace_id);
         if (toplevel) {
@@ -443,11 +444,11 @@ export class AutoTiler {
      * - If the window is dropped onto a window, tile onto it
      * - If no window is present, tile onto the monitor
      */
-    on_drop(ext: Ext, win: MutterWindow, via_overview: boolean = false) {
+    on_drop(ext: Ext, win: Window<MutterWindow>, via_overview: boolean = false) {
         const [cursor, monitor] = ext.cursor_status();
         const workspace = ext.active_workspace();
 
-        if (win.rect().contains_rect(cursor)) {
+        if (win.handle.rect().contains_rect(cursor)) {
             via_overview = false;
         }
 
@@ -502,21 +503,27 @@ export class AutoTiler {
         }
     }
 
-    place_or_stack(ext: Ext, win: MutterWindow, attach_to: MutterWindow, cursor: Mtk.Rectangle): boolean {
+    place_or_stack(
+        ext: Ext,
+        win: Window<MutterWindow>,
+        attach_to: Window<MutterWindow>,
+        cursor: Mtk.Rectangle,
+    ): boolean {
         const fork = this.get_parent_fork(attach_to.entity);
         if (!fork) return true;
 
         const is_sibling = this.windows_are_siblings(win.entity, attach_to.entity);
 
         const attach_area: Mtk.Rectangle =
-            (win.stack === null && attach_to.stack === null && is_sibling) || (win.stack === null && is_sibling)
+            (win.handle.stack === null && attach_to.handle.stack === null && is_sibling)
+            || (win.handle.stack === null && is_sibling)
                 ? fork.area
-                : attach_to.meta.get_frame_rect();
+                : attach_to.handle.meta.get_frame_rect();
 
         let placement: MoveBy | null = cursor_placement(ext, attach_area, cursor);
         const stack = ext.auto_tiler?.find_stack(attach_to.entity);
 
-        const matching_stack = win.stack !== null && win.stack === attach_to.stack;
+        const matching_stack = win.handle.stack !== null && win.handle.stack === attach_to.handle.stack;
         const { Left, Up, Right, Down } = tiling.Direction;
 
         const swap = (o: Clutter.Orientation, d: tiling.Direction) => {
@@ -545,10 +552,10 @@ export class AutoTiler {
                 if (matching_stack) {
                     ext.tiler.move_from_stack(ext, stack, win, direction, true);
                     return true;
-                } else if (attach_to.stack !== null) {
+                } else if (attach_to.handle.stack !== null) {
                     const onto_stack = ext.auto_tiler?.find_stack(attach_to.entity);
                     if (onto_stack) {
-                        if (is_sibling && win.stack === null) {
+                        if (is_sibling && win.handle.stack === null) {
                             swap(placement.orientation, direction);
                             return true;
                         } else {
@@ -558,7 +565,7 @@ export class AutoTiler {
                         return true;
                     }
                 }
-            } else if (is_sibling && win.stack === null) {
+            } else if (is_sibling && win.handle.stack === null) {
                 swap(placement.orientation, direction);
                 return true;
             } else if (fork.is_toplevel && fork.right === null) {
@@ -571,7 +578,7 @@ export class AutoTiler {
             this.tile(ext, fork, fork.area);
             return true;
         } else {
-            if (attach_to.stack === null) this.create_stack(ext, attach_to);
+            if (attach_to.handle.stack === null) this.create_stack(ext, attach_to);
 
             placement = { auto: 0 };
         }
@@ -599,7 +606,7 @@ export class AutoTiler {
         const focused = ext.get_focused_window();
         if (!focused) return;
 
-        if (focused.was_tilable) {
+        if (focused.handle.was_tilable) {
             focused.force_tile = false;
             const fork_entity = this.attached.get(focused.entity);
             if (fork_entity) {
@@ -611,19 +618,19 @@ export class AutoTiler {
             focused.force_tile = true;
             this.auto_tile(ext, focused, false);
         }
-        focused.reconsider_tiling();
+        focused.handle.reconsider_tiling();
 
-        ext.register_fn(() => focused.request_activate(true));
+        ext.register_fn(() => focused.handle.request_activate(true));
     }
 
-    toggle_orientation(ext: Ext, window: MutterWindow) {
+    toggle_orientation(ext: Ext, window: Window<MutterWindow>) {
         const result = this.toggle_orientation_(ext, window);
         if (!result.ok) {
             Log.warn(`toggle_orientation: ${result.why}`);
         }
     }
 
-    toggle_stacking(ext: Ext, window?: MutterWindow) {
+    toggle_stacking(ext: Ext, window?: Window<MutterWindow>) {
         const focused = window ?? ext.get_focused_window();
         if (!focused) return;
 
@@ -643,7 +650,7 @@ export class AutoTiler {
         }
     }
 
-    unstack(ext: Ext, fork: Fork, win: MutterWindow, toggled: boolean = false) {
+    unstack(ext: Ext, fork: Fork, win: Window<MutterWindow>, toggled: boolean = false) {
         if (toggled && fork.left.is_window(win.entity)) {
             this.add_tabs(ext, fork, fork.left);
             fork.measure(this.forest, ext, fork.area, this.forest.on_record());
@@ -684,7 +691,7 @@ export class AutoTiler {
     }
 
     /** Gives the leaf of a window tabs, if it has none yet */
-    create_stack(ext: Ext, window: MutterWindow) {
+    create_stack(ext: Ext, window: Window<MutterWindow>) {
         const entity = this.attached.get(window.entity);
         if (!entity) return;
 
@@ -723,7 +730,11 @@ export class AutoTiler {
         return null;
     }
 
-    private fetch_mode(ext: Ext, win: MutterWindow, ignore_focus: boolean = false): Result<MutterWindow, string> {
+    private fetch_mode(
+        ext: Ext,
+        win: Window<MutterWindow>,
+        ignore_focus: boolean = false,
+    ): Result<Window<MutterWindow>, string> {
         if (ignore_focus) {
             return Err('ignoring focus');
         }
@@ -744,11 +755,11 @@ export class AutoTiler {
             return Err('tiled window and attach window are the same window');
         }
 
-        if (!onto.is_tilable()) {
+        if (!onto.handle.is_tilable()) {
             return Err('focused window is not tilable');
         }
 
-        if (onto.meta.minimized) {
+        if (onto.handle.meta.minimized) {
             return Err('previous window was minimized');
         }
 
@@ -756,13 +767,14 @@ export class AutoTiler {
             return Err('focused window is not attached');
         }
 
-        return onto.monitor_id() == win.monitor_id() && onto.workspace_id() == win.workspace_id()
+        return onto.handle.monitor_id() == win.handle.monitor_id()
+            && onto.handle.workspace_id() == win.handle.workspace_id()
             ? Ok(onto)
             : Err('window is not on the same monitor or workspace');
     }
 
-    private toggle_orientation_(ext: Ext, focused: MutterWindow): Result<void, string> {
-        if (focused.is_maximized()) {
+    private toggle_orientation_(ext: Ext, focused: Window<MutterWindow>): Result<void, string> {
+        if (focused.handle.is_maximized()) {
             return Err('cannot toggle maximized window');
         }
 

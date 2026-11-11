@@ -1,3 +1,4 @@
+import type { Window } from './core/window.js';
 import type { Ext } from './extension.js';
 import type { MutterWindow } from './gnome/mutter_window.js';
 import type { NodeStack } from './node.js';
@@ -56,10 +57,10 @@ const TabButton = GObject.registerClass(
         declare _title: St.Label;
         declare _settings: Settings.ExtensionSettings;
 
-        override _init(window: MutterWindow, settings: Settings.ExtensionSettings) {
+        override _init(window: Window<MutterWindow>, settings: Settings.ExtensionSettings) {
             this._settings = settings;
 
-            const icon = window.icon(Math.floor(TAB_HEIGHT_UNSCALED * 0.4));
+            const icon = window.handle.icon(Math.floor(TAB_HEIGHT_UNSCALED * 0.4));
             icon.set_x_align(Clutter.ActorAlign.START);
             icon.set_style('padding: 4px; margin-left: 4px;');
 
@@ -69,7 +70,7 @@ const TabButton = GObject.registerClass(
                 x_align: Clutter.ActorAlign.CENTER,
                 y_align: Clutter.ActorAlign.CENTER,
                 style: 'padding-left: 4px; padding-right: 4px;',
-                text: window.title(),
+                text: window.handle.title(),
             }));
 
             const close_button = new St.Button({
@@ -84,7 +85,7 @@ const TabButton = GObject.registerClass(
                 style_class: 'shatter-shell-window-close',
             });
             const on_close = close_button.connect('clicked', () => {
-                window.meta.delete(global.get_current_time());
+                window.handle.meta.delete(global.get_current_time());
                 close_button.disconnect(on_close);
             });
 
@@ -222,7 +223,7 @@ export class Stack {
     sync() {
         if (!this.widgets) return;
 
-        const windows: Array<MutterWindow> = [];
+        const windows: Array<Window<MutterWindow>> = [];
         for (const entity of this.node.entities) {
             const window = this.ext.windows.get(entity);
             if (window) windows.push(window);
@@ -269,7 +270,7 @@ export class Stack {
     }
 
     /** Adds a tab for the window, without changing whether the window is shown */
-    private add_tab(window: MutterWindow) {
+    private add_tab(window: Window<MutterWindow>) {
         if (!this.widgets) return;
 
         const entity = window.entity;
@@ -314,7 +315,7 @@ export class Stack {
             this.window_exec(tab, tab.entity, window => {
                 const active = tab.entity === this.active;
                 const is_new = added.some(entity => entity === tab.entity);
-                window.update_visibility(!is_new);
+                window.handle.update_visibility(!is_new);
 
                 this.buttons.get(tab.button)?.set_active(active ? TabActive.active : TabActive.inactive);
             });
@@ -332,7 +333,7 @@ export class Stack {
             this.on_grab(() => {
                 const window = this.ext.windows.get(this.active);
                 if (window) {
-                    this.update_positions(window.meta.get_frame_rect());
+                    this.update_positions(window.handle.meta.get_frame_rect());
                     this.window_changed();
                 } else {
                     this.unfollow();
@@ -340,9 +341,9 @@ export class Stack {
             });
 
         this.followed = [
-            window.meta,
-            window.meta.connect('size-changed', on_window_changed),
-            window.meta.connect('position-changed', on_window_changed),
+            window.handle.meta,
+            window.handle.meta.connect('size-changed', on_window_changed),
+            window.handle.meta.connect('position-changed', on_window_changed),
         ];
     }
 
@@ -357,7 +358,7 @@ export class Stack {
     }
 
     private active_meta(): Meta.Window | undefined {
-        return this.ext.windows.get(this.active)?.meta;
+        return this.ext.windows.get(this.active)?.handle.meta;
     }
 
     private bind_hint_events(tab: Tab) {
@@ -386,14 +387,14 @@ export class Stack {
      */
     tab_disconnect(c: Tab) {
         this.unwatch(c);
-        this.ext.windows.get(c.entity)?.update_visibility();
+        this.ext.windows.get(c.entity)?.handle.update_visibility();
     }
 
     /** Disconnects the signals of a tab, without changing whether its window is shown */
     private unwatch(c: Tab) {
         const window = this.ext.windows.get(c.entity);
         if (window) {
-            for (const s of c.signals) window.meta.disconnect(s);
+            for (const s of c.signals) window.handle.meta.disconnect(s);
         }
 
         c.signals = [];
@@ -495,7 +496,7 @@ export class Stack {
         const window = this.ext.windows.get(this.active);
         if (!window) return;
 
-        const actor = window.meta.get_compositor_private<Meta.WindowActor | null>();
+        const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
         if (!actor) {
             this.unfollow();
             return;
@@ -515,7 +516,11 @@ export class Stack {
         parent.add_child(this.widgets.tabs);
 
         // Reposition actors on the screen, being careful about not displaying over maximized windows
-        if (!window.meta.is_fullscreen() && !window.is_maximized() && !this.ext.maximized_on_active_display()) {
+        if (
+            !window.handle.meta.is_fullscreen()
+            && !window.handle.is_maximized()
+            && !this.ext.maximized_on_active_display()
+        ) {
             parent.set_child_above_sibling(this.widgets.tabs, actor);
         } else {
             parent.set_child_below_sibling(this.widgets.tabs, actor);
@@ -549,7 +554,7 @@ export class Stack {
     /** Draws the tabs at half opacity unless the stack has the focused window, as libadwaita does with unfocused header bars. */
     private update_focus() {
         const focus_window = global.display.focus_window;
-        const focused = this.tabs.some(tab => this.ext.windows.get(tab.entity)?.meta === focus_window);
+        const focused = this.tabs.some(tab => this.ext.windows.get(tab.entity)?.handle.meta === focus_window);
 
         for (const tab of this.tabs) {
             const button = this.buttons.get(tab.button);
@@ -592,7 +597,7 @@ export class Stack {
         this.widgets.tabs.width = rect.width;
     }
 
-    private watch_signals(tab: Tab, window: MutterWindow) {
+    private watch_signals(tab: Tab, window: Window<MutterWindow>) {
         const entity = window.entity;
         const widget = this.buttons.get(tab.button);
         if (!widget) return;
@@ -604,25 +609,25 @@ export class Stack {
         tab.button_signal = widget.connect('clicked', () => {
             this.activate(entity);
             this.window_exec(tab, entity, window => {
-                this.ext.register_fn(() => window.request_activate(false));
+                this.ext.register_fn(() => window.handle.request_activate(false));
                 this.reposition();
             });
         });
 
         // Detach signals if they're still attached
-        for (const signal of tab.signals) window.meta.disconnect(signal);
+        for (const signal of tab.signals) window.handle.meta.disconnect(signal);
 
         // Attach new signals
         tab.signals = [
-            window.meta.connect('notify::title', () => {
+            window.handle.meta.connect('notify::title', () => {
                 this.window_exec(tab, entity, window => {
-                    this.buttons.get(tab.button)?.set_title(window.title());
+                    this.buttons.get(tab.button)?.set_title(window.handle.title());
                 });
             }),
 
-            window.meta.connect('notify::urgent', () => {
+            window.handle.meta.connect('notify::urgent', () => {
                 this.window_exec(tab, entity, window => {
-                    if (!window.meta.has_focus()) {
+                    if (!window.handle.meta.has_focus()) {
                         this.buttons.get(tab.button)?.set_active(TabActive.urgent);
                     }
                 });
@@ -634,9 +639,9 @@ export class Stack {
         this.ext.show_border_on_focused();
     }
 
-    private window_exec(tab: Tab, entity: WindowId, func: (window: MutterWindow) => void) {
+    private window_exec(tab: Tab, entity: WindowId, func: (window: Window<MutterWindow>) => void) {
         const window = this.ext.windows.get(entity);
-        if (window && window.actor_exists()) {
+        if (window && window.handle.actor_exists()) {
             func(window);
         } else {
             this.tab_disconnect(tab);
