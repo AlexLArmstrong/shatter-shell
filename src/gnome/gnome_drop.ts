@@ -89,7 +89,7 @@ export class GnomeDrop {
         if (!fork) return true;
 
         const sibling = gnome_forest.forest.siblings(win.entity, attach_to.entity) !== null;
-        const win_stack = gnome_forest.forest.stack_id(win.entity);
+        const win_stack = gnome_forest.forest.stack_of(win.entity)?.[1].inner ?? null;
 
         // Beside its sibling, a window that isn't stacked takes a side of their fork
         const area: Rect = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
@@ -99,7 +99,7 @@ export class GnomeDrop {
         const action = drop_action({
             placement,
             target_stacked: stack !== null,
-            same_stack: win_stack !== null && win_stack === gnome_forest.forest.stack_id(attach_to.entity),
+            same_stack: win_stack !== null && win_stack === stack?.[1].inner,
             in_stack: win_stack !== null,
             sibling,
             lone_tree: fork.is_toplevel && fork.right === null,

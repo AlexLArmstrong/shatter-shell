@@ -4,18 +4,18 @@ import { describe, test } from 'node:test';
 import { Forest } from '../src/core/forest.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { LayoutSizes } from '../src/core/layout_sizes.js';
-import { AUTO, at, env_of, FakeTabBar, forest_with_one } from './fake_tree.js';
+import { AUTO, at, env_of, forest_with_one } from './fake_tree.js';
 
 describe('Trees', () => {
     describe('moving and fitting trees', () => {
-        const layout = (forest: Forest<FakeTabBar>) =>
+        const layout = (forest: Forest) =>
             forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });
 
         /** A forest with workspaces A, B and C, and a tree of one window on each workspace in `trees` */
         function forest_of(trees: Array<[monitor: number, workspace: number]>) {
             const { env, workspaces, screen } = env_of([1, 2, 3, 4]);
             workspaces.push({ name: 'C' });
-            const forest = new Forest<FakeTabBar>(env);
+            const forest = new Forest(env);
             const forks = trees.map(([m, w], i) =>
                 forest.create_toplevel(i + 1, at(0, 0, 1000, 500), [monitorID(m), workspaceID(w)]),
             );
@@ -160,7 +160,7 @@ describe('Trees', () => {
 
         test('with workspaces only on the primary monitor, another monitor has its tree on its first workspace', () => {
             const { env, screen } = env_of([1, 2]);
-            const forest = new Forest<FakeTabBar>(env);
+            const forest = new Forest(env);
             forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(1), workspaceID(0)]);
             screen.workspaces_only_on_primary = true;
 
@@ -203,7 +203,7 @@ describe('Trees', () => {
 
         test("a tree whose workspace was removed moves whole where its windows went, if there's no tree there", () => {
             const { env, workspaces } = env_of([1, 2]);
-            const forest = new Forest<FakeTabBar>(env);
+            const forest = new Forest(env);
             const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
             const a = workspaces[0]!;
             workspaces.splice(1, 1);
@@ -219,7 +219,7 @@ describe('Trees', () => {
 
         test('and its windows are tiled there one by one, if a tree is there already', () => {
             const { env, workspaces } = env_of([1, 2]);
-            const forest = new Forest<FakeTabBar>(env);
+            const forest = new Forest(env);
             forest.create_toplevel(2, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
             const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
             const a = workspaces[0]!;

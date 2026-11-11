@@ -1,7 +1,6 @@
 import type { Rect } from './geom.js';
 import type { LayoutSizes } from './layout_sizes.js';
 
-import * as arena from './arena.js';
 import * as Fork from './fork.js';
 import * as geom from './geom.js';
 import { stack_insert, stack_remove } from './leaf.js';
@@ -11,8 +10,6 @@ import { Err, Ok, type Result } from './result.js';
 import { Root, type WorkspaceList } from './root.js';
 import { Tabs } from './tabs.js';
 import { Trees } from './trees.js';
-
-const { Arena } = arena;
 
 export interface MoveByCursor {
     orientation: Orientation;
@@ -49,7 +46,6 @@ interface Request {
 /** What a forest needs from outside of it */
 export interface TreeEnv {
     readonly workspaces: WorkspaceList;
-    readonly tabs: Node.TabBars;
     readonly sizes: LayoutSizes;
     /** Whether the window is managed */
     has_window(window: WindowId): boolean;
@@ -68,19 +64,12 @@ export interface TreeEnv {
     warn(message: string): void;
 }
 
-/** The widget that draws the tab bar of a tabbed leaf */
-export interface TabBar {
-    /** Shows the tab of this window as the active one */
-    activate(window: WindowId): void;
-    destroy(): void;
-}
-
-export class Forest<S extends TabBar = TabBar> {
+export class Forest {
     /** Gives leaves tabs and takes them away, and moves windows into and out of stacks */
-    readonly tabs: Tabs<S>;
+    readonly tabs: Tabs;
 
     /** The trees as a whole: starting, fitting and moving them, and where a new window goes */
-    readonly trees: Trees<S>;
+    readonly trees: Trees;
 
     constructor(private readonly env: TreeEnv) {
         this.tabs = new Tabs(this, env);
@@ -98,9 +87,6 @@ export class Forest<S extends TabBar = TabBar> {
 
     /** The top fork of every tree, so that finding a tree doesn't walk all of their forks */
     private readonly tops: Set<Fork.Fork> = new Set();
-
-    /** The tab bars of the leaves that have tabs, by NodeStack.idx */
-    stacks: arena.Arena<S> = new Arena();
 
     /**
      * The leaf of every tiled window. The forks keep it up to date as they take and drop branches, as
@@ -155,15 +141,9 @@ export class Forest<S extends TabBar = TabBar> {
         return null;
     }
 
-    /** The index of the tab bar of the stack that a window is in, if it's in one */
-    stack_id(window: WindowId): number | null {
-        return this.stack_of(window)?.[1].inner.idx ?? null;
-    }
-
     /** The tab bar of the stack that a window is in, if it's in one */
-    bar_of(window: WindowId): S | null {
-        const id = this.stack_id(window);
-        return id === null ? null : this.stacks.get(id);
+    bar_of(window: WindowId): Node.TabBar | null {
+        return this.stack_of(window)?.[1].inner.bar ?? null;
     }
 
     /**
@@ -182,8 +162,8 @@ export class Forest<S extends TabBar = TabBar> {
         a = shown(a);
         b = shown(b);
 
-        const a_fn = a_fork.replace_window(this.env.tabs, a, b);
-        const b_fn = b_fork.replace_window(this.env.tabs, b, a);
+        const a_fn = a_fork.replace_window(a, b);
+        const b_fn = b_fork.replace_window(b, a);
         if (a_fn) a_fn();
         if (b_fn) b_fn();
 
@@ -225,17 +205,28 @@ export class Forest<S extends TabBar = TabBar> {
      * Untiles every window, as auto-tiling stops, and forgets the tab bars, which it returns for the
      * caller to destroy, so that their windows no longer find themselves in a stack first
      */
-    release_all(): Array<S> {
+    release_all(): Array<Node.TabBar> {
+        const bars = [];
         for (const tree of this.tops) {
             for (const branch of this.iter(tree)) {
                 if (!branch.is_leaf()) continue;
                 for (const window of branch.inner.entities) this.on_detach(window);
+
+                if (branch.inner.bar) bars.push(branch.inner.bar);
+                branch.inner.bar = null;
             }
         }
 
-        const bars = Array.from(this.stacks.values());
-        this.stacks.truncate(0);
         return bars;
+    }
+
+    /** The tab bar of every leaf with tabs, of every tree */
+    *bars(): Generator<Node.TabBar, void> {
+        for (const tree of this.tops) {
+            for (const branch of this.iter(tree)) {
+                if (branch.is_leaf() && branch.inner.bar) yield branch.inner.bar;
+            }
+        }
     }
 
     /** Every tiled window, with the fork that holds its leaf */
@@ -247,11 +238,6 @@ export class Forest<S extends TabBar = TabBar> {
                 }
             }
         }
-    }
-
-    /** The Stack that draws a leaf, which only one with tabs has */
-    view_of(leaf: Node.NodeStack): S | null {
-        return leaf.idx === null ? null : this.stacks.get(leaf.idx);
     }
 
     /**
@@ -295,11 +281,11 @@ export class Forest<S extends TabBar = TabBar> {
         new_entity: WindowId,
         stack_from_left: boolean,
     ): Fork.Fork | null {
-        const container = this.view_of(stack);
+        const container = stack.bar;
         if (container) {
             if (this.env.has_window(new_entity)) {
                 this.on_attach(new_entity);
-                stack_insert(this.env.tabs, stack, new_entity, stack_from_left);
+                stack_insert(stack, new_entity, stack_from_left);
 
                 if (this.env.has_focus(new_entity)) {
                     container.activate(new_entity);
@@ -495,10 +481,11 @@ export class Forest<S extends TabBar = TabBar> {
             // The window only leaves its stack, which keeps its place in the tree
             reflow_fork = fork;
             stack_detach = true;
-            stack_remove(this.env.tabs, branch.inner, window);
+            stack_remove(branch.inner, window);
         } else if (branch?.is_leaf()) {
             // The leaf leaves the tree along with its last window, whether or not it has tabs
-            if (branch.inner.idx !== null) this.stacks.remove(branch.inner.idx)?.destroy();
+            branch.inner.bar?.destroy();
+            branch.inner.bar = null;
 
             if (on_left) {
                 if (parent && fork.right) {

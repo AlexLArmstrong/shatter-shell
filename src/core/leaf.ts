@@ -6,11 +6,11 @@
  * again before returning, so that what is drawn is never behind the tree.
  */
 
-import type { NodeStack, TabBars } from './node.js';
+import type { NodeStack } from './node.js';
 
 /** Draws the stack again from the tree */
-function sync_tabs(tabs: TabBars, node: NodeStack) {
-    tabs.update(node);
+function sync_tabs(node: NodeStack) {
+    node.bar?.update();
 }
 
 /** Records in the forest that a window joined a leaf, once the leaf is in a tree */
@@ -30,7 +30,7 @@ export function stack_find(node: NodeStack, entity: WindowId) {
 }
 
 /** Shows this window of the stack, and remembers the one that was shown before */
-export function stack_activate(tabs: TabBars, node: NodeStack, entity: WindowId) {
+export function stack_activate(node: NodeStack, entity: WindowId) {
     if (stack_find(node, entity) === null) return;
 
     if (node.active !== entity) {
@@ -38,11 +38,11 @@ export function stack_activate(tabs: TabBars, node: NodeStack, entity: WindowId)
         node.active = entity;
     }
 
-    sync_tabs(tabs, node);
+    sync_tabs(node);
 }
 
 /** Adds a window at either end of a stack, behind its active window */
-export function stack_insert(tabs: TabBars, node: NodeStack, entity: WindowId, at_end: boolean) {
+export function stack_insert(node: NodeStack, entity: WindowId, at_end: boolean) {
     if (at_end) {
         node.entities.push(entity);
     } else {
@@ -50,14 +50,14 @@ export function stack_insert(tabs: TabBars, node: NodeStack, entity: WindowId, a
     }
 
     track(node, entity);
-    sync_tabs(tabs, node);
+    sync_tabs(node);
 }
 
 /**
  * Removes a window from a stack, returning where it was. If it was the active one, the previously
  * active window takes over if it's still there, and otherwise the one that is now in its place.
  */
-export function stack_remove(tabs: TabBars, node: NodeStack, entity: WindowId): number | null {
+export function stack_remove(node: NodeStack, entity: WindowId): number | null {
     const idx = stack_find(node, entity);
     if (idx === null) return null;
 
@@ -72,7 +72,7 @@ export function stack_remove(tabs: TabBars, node: NodeStack, entity: WindowId): 
         node.prev_active = null;
     }
 
-    sync_tabs(tabs, node);
+    sync_tabs(node);
     return idx;
 }
 
@@ -81,7 +81,7 @@ export function stack_remove(tabs: TabBars, node: NodeStack, entity: WindowId): 
  * over whether that window was active, so that a swap never shows an inactive tab, not even between
  * replacing the two windows.
  */
-export function stack_replace(tabs: TabBars, node: NodeStack, old: WindowId, entity: WindowId) {
+export function stack_replace(node: NodeStack, old: WindowId, entity: WindowId) {
     const idx = stack_find(node, old);
     if (idx === null) return;
 
@@ -91,44 +91,44 @@ export function stack_replace(tabs: TabBars, node: NodeStack, old: WindowId, ent
     if (node.active === old) node.active = entity;
     if (node.prev_active === old) node.prev_active = entity;
 
-    sync_tabs(tabs, node);
+    sync_tabs(node);
 }
 
-function stack_swap(tabs: TabBars, node: NodeStack, from: number, to: number) {
+function stack_swap(node: NodeStack, from: number, to: number) {
     const a = node.entities[from];
     const b = node.entities[to];
     if (a === undefined || b === undefined) return;
 
     node.entities[from] = b;
     node.entities[to] = a;
-    sync_tabs(tabs, node);
+    sync_tabs(node);
 }
 
 /** Move the window in a stack to the left, and detach if it it as the end. */
-export function stack_move_left(tabs: TabBars, node: NodeStack, entity: WindowId): boolean {
+export function stack_move_left(node: NodeStack, entity: WindowId): boolean {
     const idx = stack_find(node, entity);
     if (idx === null) return false;
 
     if (idx === 0) {
-        stack_remove(tabs, node, entity);
+        stack_remove(node, entity);
         return false;
     }
 
-    stack_swap(tabs, node, idx - 1, idx);
+    stack_swap(node, idx - 1, idx);
     return true;
 }
 
 /** Move the window in a stack to the right, and detach if it is at the end. */
-export function stack_move_right(tabs: TabBars, node: NodeStack, entity: WindowId): boolean {
+export function stack_move_right(node: NodeStack, entity: WindowId): boolean {
     const idx = stack_find(node, entity);
     if (idx === null) return false;
 
     if (idx === node.entities.length - 1) {
-        stack_remove(tabs, node, entity);
+        stack_remove(node, entity);
         return false;
     }
 
-    stack_swap(tabs, node, idx + 1, idx);
+    stack_swap(node, idx + 1, idx);
     return true;
 }
 

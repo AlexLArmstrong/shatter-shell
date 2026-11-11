@@ -22,7 +22,6 @@ function forest_of(trees: Array<[monitor: number, workspace: number]>) {
             count: () => workspaces.length,
             append: () => workspaces.push({ name: `${workspaces.length}` }),
         },
-        tabs: { update: () => {} },
         sizes: new LayoutSizes(1),
         has_window: () => true,
         has_focus: () => false,

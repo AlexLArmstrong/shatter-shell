@@ -1,5 +1,5 @@
 import type { LayoutSizes } from './layout_sizes.js';
-import type { Layout, Node, NodeStack, TabBars } from './node.js';
+import type { Layout, Node, NodeStack } from './node.js';
 import type { Root } from './root.js';
 
 import { copy_rect, type Rect } from './geom.js';
@@ -220,12 +220,12 @@ export class Fork {
     }
 
     /** Replaces the association of a window in a fork with another */
-    replace_window(tabs: TabBars, a: WindowId, b: WindowId): (() => void) | null {
+    replace_window(a: WindowId, b: WindowId): (() => void) | null {
         const branch = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
         if (!branch?.is_leaf()) return null;
 
         const leaf = branch.inner;
-        return () => stack_replace(tabs, leaf, a, b);
+        return () => stack_replace(leaf, a, b);
     }
 
     /** Sets a new area for this fork */

@@ -161,15 +161,15 @@ export class Windows<H extends WindowHandle = WindowHandle> {
      * it left when it dissolved. None if the focus can stay where it is.
      *
      * @param current The window that has the focus now
-     * @param current_stack The tab bar of the stack that `current` is in, if it's in one
+     * @param current_stack The stack that `current` is in, if it's in one
      * @param stack_active The active window of the stack, if the stack is still there
      * @param remaining The one window that's left, if the stack dissolved
      */
-    focus_after_stack_close(
+    focus_after_stack_close<S>(
         closed: number,
-        stack: number,
+        stack: S,
         current: number | null,
-        current_stack: number | null,
+        current_stack: S | null,
         stack_active: number | null,
         remaining: number | null,
     ): number | null {

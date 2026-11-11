@@ -49,7 +49,7 @@ export class GnomeFocus {
             : undefined;
         if (!leaf) return false;
 
-        const view = this.gnome_auto_tiling.gnome_forest.forest.view_of(leaf);
+        const view = leaf.bar;
         if (!view) return false;
 
         const next = tab_beside(leaf, to_right);

@@ -1,5 +1,6 @@
-import type { Forest, TabBar, TreeEnv } from './forest.js';
+import type { Forest, TreeEnv } from './forest.js';
 import type { Fork } from './fork.js';
+import type { TabBar } from './node.js';
 
 import { stack_move_left, stack_move_right, stack_remove } from './leaf.js';
 import * as node from './node.js';
@@ -10,26 +11,26 @@ import { Direction } from './placement.js';
  * Giving the leaves of a forest tabs, which lets them hold more than one window, and taking them
  * away, and moving windows into and out of the stacks that they make
  */
-export class Tabs<S extends TabBar = TabBar> {
+export class Tabs {
     constructor(
-        private readonly forest: Forest<S>,
+        private readonly forest: Forest,
         private readonly env: TreeEnv,
     ) {}
 
     /** Gives a leaf tabs, along with the tab bar that draws them, so that it can hold more windows */
-    add_tabs(leaf: node.NodeStack, make_bar: (leaf: node.NodeStack) => S) {
+    add_tabs(leaf: node.NodeStack, make_bar: (leaf: node.NodeStack) => TabBar) {
         if (leaf.tabbed) return;
 
         leaf.tabbed = true;
-        leaf.idx = this.forest.stacks.insert(make_bar(leaf));
+        leaf.bar = make_bar(leaf);
     }
 
     /** Takes the tabs from a leaf of one window, which releases the window */
     remove_tabs(leaf: node.NodeStack) {
-        if (leaf.idx !== null) this.forest.stacks.remove(leaf.idx)?.destroy();
+        leaf.bar?.destroy();
 
         leaf.tabbed = false;
-        leaf.idx = null;
+        leaf.bar = null;
     }
 
     /**
@@ -42,7 +43,7 @@ export class Tabs<S extends TabBar = TabBar> {
         fork: Fork,
         window: WindowId,
         toggled: boolean,
-        make_bar: (leaf: node.NodeStack) => S,
+        make_bar: (leaf: node.NodeStack) => TabBar,
     ) {
         if (toggled && fork.left.is_window(window)) {
             this.add_tabs(fork.left.inner, make_bar);
@@ -66,7 +67,7 @@ export class Tabs<S extends TabBar = TabBar> {
     }
 
     /** Gives the leaf of a window tabs, if it has none yet */
-    create_stack(layout: node.Layout, window: WindowId, make_bar: (leaf: node.NodeStack) => S) {
+    create_stack(layout: node.Layout, window: WindowId, make_bar: (leaf: node.NodeStack) => TabBar) {
         const fork = this.forest.fork_of(window);
         if (!fork) return;
 
@@ -122,16 +123,15 @@ export class Tabs<S extends TabBar = TabBar> {
         if (!branch?.is_leaf()) return false;
 
         const leaf = branch.inner;
-        const tabs = this.env.tabs;
 
         let left_stack: boolean;
         if (leave || direction === Direction.Up || direction === Direction.Down) {
-            stack_remove(tabs, leaf, window);
+            stack_remove(leaf, window);
             left_stack = true;
         } else if (direction === Direction.Left) {
-            left_stack = !stack_move_left(tabs, leaf, window);
+            left_stack = !stack_move_left(leaf, window);
         } else {
-            left_stack = !stack_move_right(tabs, leaf, window);
+            left_stack = !stack_move_right(leaf, window);
         }
 
         if (left_stack) this.put_beside_stack(fork, is_left, window, direction);

@@ -8,7 +8,7 @@ import type { LayoutSizes } from '../core/layout_sizes.js';
 import type { Migrations } from '../core/migrations.js';
 import type { Migration } from '../core/monitor_changes.js';
 import type { Movement } from '../core/movement.js';
-import type { Layout, NodeStack } from '../core/node.js';
+import type { Layout } from '../core/node.js';
 import type { TilingMode } from '../core/tiling_mode.js';
 import type { Window } from '../core/window.js';
 import type { Windows } from '../core/windows.js';
@@ -19,7 +19,7 @@ import type { MutterWindow } from './mutter_window.js';
 
 import { resize } from '../core/resize.js';
 import { Log } from '../log.js';
-import { type Stack, TAB_HEIGHT_UNSCALED } from './stack.js';
+import { TAB_HEIGHT_UNSCALED } from './stack.js';
 
 /**
  * The GNOME side of the tree: it lays the trees out with the extension's sizes, moves the windows to
@@ -37,7 +37,7 @@ export class GnomeLayout {
     ) {}
 
     /** The layout of `forest`'s trees, with the extension's sizes, and whether the user is moving a window */
-    layout(forest: Forest<Stack>): Layout {
+    layout(forest: Forest): Layout {
         return forest.layout({
             gap_inner_half: this.sizes.gap_inner_half,
             tab_height: () => this.sizes.scale * TAB_HEIGHT_UNSCALED,
@@ -46,23 +46,23 @@ export class GnomeLayout {
     }
 
     /** Works out where the windows of the tree from `fork` go, in `area` */
-    measure(forest: Forest<Stack>, fork: Fork, area: Rect) {
+    measure(forest: Forest, fork: Fork, area: Rect) {
         fork.measure(this.layout(forest), area);
     }
 
     /** Lays out the tree from `fork` in `area`, and moves its windows there */
-    tile(forest: Forest<Stack>, fork: Fork, area: Rect) {
+    tile(forest: Forest, fork: Fork, area: Rect) {
         this.measure(forest, fork, area);
         this.arrange(forest);
     }
 
     /** Resizes the tree around a window that the user resized by `movement` to `rect` */
-    resize(forest: Forest<Stack>, fork: Fork, window: WindowId, movement: Movement, rect: Rect) {
+    resize(forest: Forest, fork: Fork, window: WindowId, movement: Movement, rect: Rect) {
         resize(forest, this.layout(forest), fork, window, movement, rect);
     }
 
     /** Moves every window to where the tree put it, and places the tab bars that need it */
-    arrange(forest: Forest<Stack>) {
+    arrange(forest: Forest) {
         for (const [entity, r] of forest.requested) {
             const window = this.windows.get(entity);
             if (!window) continue;
@@ -87,22 +87,12 @@ export class GnomeLayout {
         forest.requested.clear();
 
         for (const [stack] of forest.stack_updates.splice(0)) {
-            this.update_stack(forest, stack);
+            stack.bar?.update();
         }
     }
 
-    /** Draws a stack again from the tree, and places its tab bar if it has been measured */
-    update_stack(forest: Forest<Stack>, stack: NodeStack) {
-        const container = forest.view_of(stack);
-        if (!container) return;
-
-        // Only what differs from the last time is changed, so a retile leaves the windows as they are
-        container.sync();
-        if (stack.rect) container.update_positions(stack.rect);
-    }
-
     /** Moves the tree of one step of `migrations` to its monitor and workspace, along with its windows */
-    migrate(forest: Forest<Stack>, migrations: Migrations<Stack>, step: Migration<Fork, MonitorID>) {
+    migrate(forest: Forest, migrations: Migrations, step: Migration<Fork, MonitorID>) {
         const windows = [];
         for (const leaf of forest.iter(step.tree)) {
             if (!leaf.is_leaf()) continue;
@@ -123,7 +113,7 @@ export class GnomeLayout {
     }
 
     /** Fits a tree to a work area, as {@link Forest.fit} does, and moves its windows there */
-    fit(forest: Forest<Stack>, fork: Fork) {
+    fit(forest: Forest, fork: Fork) {
         forest.trees.fit(this.layout(forest), fork);
 
         const lone = fork.left.lone_window();

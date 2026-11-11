@@ -13,7 +13,7 @@ import type { MutterDesktop } from './mutter_desktop.js';
 import type { MutterWindow, StackLookup } from './mutter_window.js';
 
 import { Forest } from '../core/forest.js';
-import { type Stack } from './stack.js';
+import { Stack } from './stack.js';
 
 /**
  * Switches auto-tiling on and off: it builds the auto-tiler over a new forest and tiles the windows
@@ -33,14 +33,14 @@ export class GnomeAutoTiling implements StackLookup {
         private readonly tree_env: TreeEnv,
         private readonly gnome_windows: GnomeWindows,
         /** Makes an auto-tiler over a forest */
-        private readonly make_gnome_forest: (forest: Forest<Stack>) => GnomeForest,
+        private readonly make_gnome_forest: (forest: Forest) => GnomeForest,
     ) {}
 
     tabs_of(window: WindowId): { tab_height: number; hides: boolean } | null {
         const forest = this.gnome_forest?.forest;
         const leaf = forest?.stack_of(window)?.[1].inner;
-        const bar = leaf ? forest?.view_of(leaf) : null;
-        return leaf && bar ? { tab_height: bar.tab_height, hides: leaf.active !== window } : null;
+        const bar = leaf?.bar;
+        return leaf && bar instanceof Stack ? { tab_height: bar.tab_height, hides: leaf.active !== window } : null;
     }
 
     /** Has the auto-tiler, while there is one, react to what happens to the windows */
@@ -99,7 +99,7 @@ export class GnomeAutoTiling implements StackLookup {
     /** An auto-tiler over a new, empty forest */
     private create(): GnomeForest {
         return this.make_gnome_forest(
-            new Forest<Stack>(this.tree_env)
+            new Forest(this.tree_env)
                 .connect_on_attach(window => this.on_tile_attach(window))
                 .connect_on_detach(window => this.on_tile_detach(window)),
         );

@@ -104,15 +104,15 @@ describe('Forest', () => {
             assert.ok(leaf.kind === NodeKind.STACK);
             const bar = new FakeTabBar();
             leaf.tabbed = true;
-            leaf.idx = made.forest.stacks.insert(bar);
+            leaf.bar = bar;
             return { ...made, leaf, bar };
         }
 
         test('a window attached to a window in a stack joins the stack', () => {
-            const { forest, top, leaf, updated } = stacked();
+            const { forest, top, leaf, bar } = stacked();
             assert.equal(forest.attach_window(1, 2, AUTO, true), top);
             assert.deepEqual(leaf.entities, [1, 2]);
-            assert.equal(updated.length, 1);
+            assert.equal(bar.updates, 1);
         });
 
         test('its tab is shown if it has the focus', () => {
@@ -170,10 +170,10 @@ describe('Forest', () => {
 
     describe('looking up the fork of a window or a fork', () => {
         /** Finds the fork that holds a window's leaf by walking every fork, as the forest once did */
-        const scan_fork_of = (forest: Forest<FakeTabBar>, window: number) =>
+        const scan_fork_of = (forest: Forest, window: number) =>
             [...forest.forks].find(f => f.left.has(window) || f.right?.has(window)) ?? null;
 
-        const scan_parent_of = (forest: Forest<FakeTabBar>, child: Fork) =>
+        const scan_parent_of = (forest: Forest, child: Fork) =>
             [...forest.forks].find(f => f.left.is_fork(child) || f.right?.is_fork(child)) ?? null;
 
         /** A generator of numbers in [0, 1) that gives the same ones for the same seed */
@@ -194,7 +194,7 @@ describe('Forest', () => {
                 const next = random(seed);
                 const pick = <T>(items: Array<T>): T | undefined => items[Math.floor(next() * items.length)];
                 const { env } = env_of(all);
-                const forest = new Forest<FakeTabBar>(env);
+                const forest = new Forest(env);
                 const layout = forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
                 const make = () => new FakeTabBar();
 
@@ -241,8 +241,8 @@ describe('Forest', () => {
                             const other = pick(tiled);
                             const other_fork = other === undefined ? null : scan_fork_of(forest, other);
                             if (!fork || !other_fork || w === undefined || other === undefined || w === other) break;
-                            const a = fork.replace_window(env.tabs, w, other);
-                            const b = other_fork.replace_window(env.tabs, other, w);
+                            const a = fork.replace_window(w, other);
+                            const b = other_fork.replace_window(other, w);
                             if (a && b) {
                                 a();
                                 b();
@@ -253,7 +253,7 @@ describe('Forest', () => {
                             // Takes a window out of its stack before detaching it, as the keyboard does
                             const branch = fork && w !== undefined ? fork.find_branch(w) : null;
                             if (!branch?.is_leaf() || !branch.inner.tabbed || w === undefined) break;
-                            stack_remove(env.tabs, branch.inner, w);
+                            stack_remove(branch.inner, w);
                             forest.detach(fork!, w);
                             break;
                         }
@@ -302,7 +302,7 @@ describe('Forest', () => {
     });
 
     describe('auto-tiling decisions', () => {
-        const layout = (forest: Forest<FakeTabBar>) =>
+        const layout = (forest: Forest) =>
             forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
         const make = () => new FakeTabBar();
 
@@ -333,17 +333,17 @@ describe('Forest', () => {
         test("a window's stack is known only from the tree: its tab bar while it has one, and none after", () => {
             const { forest } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
-            assert.equal(forest.stack_id(1), null);
+            assert.equal(forest.stack_of(1), null);
             assert.equal(forest.bar_of(1), null);
 
             const bar = new FakeTabBar();
             forest.tabs.create_stack(layout(forest), 1, () => bar);
-            assert.notEqual(forest.stack_id(1), null);
+            assert.notEqual(forest.stack_of(1), null);
             assert.equal(forest.bar_of(1), bar);
             assert.equal(forest.bar_of(2), null);
 
             forest.detach(forest.fork_of(1)!, 1);
-            assert.equal(forest.stack_id(1), null);
+            assert.equal(forest.stack_of(1), null);
             assert.equal(forest.bar_of(1), null);
         });
 
@@ -386,7 +386,7 @@ describe('Forest', () => {
                 [1, 2],
             );
             assert.equal(bars.length, 1);
-            assert.equal([...forest.stacks.values()].length, 0);
+            assert.equal([...forest.bars()].length, 0);
         });
     });
 });

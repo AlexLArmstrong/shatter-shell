@@ -14,7 +14,7 @@ import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
 import type { Grab } from '../core/grab.js';
-import type { TabBars } from '../core/node.js';
+import type { TabBar } from '../core/node.js';
 import type { Windows } from '../core/windows.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MainLoop } from './main_loop.js';
@@ -50,7 +50,7 @@ function stack_widgets_new(): StackWidgets {
     return { tabs };
 }
 
-export class Stack {
+export class Stack implements TabBar {
     /**
      * The leaf of the tree that this draws, which holds everything there is to know about the stack:
      * its windows, their order, and which of them is active. A leaf and its Stack are created and
@@ -92,7 +92,6 @@ export class Stack {
         private readonly settings: Settings.ExtensionSettings,
         private readonly sizes: LayoutSizes,
         private readonly windows: Windows<MutterWindow>,
-        private readonly tab_bars: TabBars,
         private readonly main_loop: MainLoop,
         private readonly grab: Grab,
         private readonly gnome_windows: GnomeWindows,
@@ -113,6 +112,13 @@ export class Stack {
     }
 
     /** The window that is shown, which the leaf decides */
+    /** Draws the bar again from its leaf, and places it if the leaf has been measured */
+    update() {
+        // Only what differs from the last time is changed, so a retile leaves the windows as they are
+        this.sync();
+        if (this.node.rect) this.update_positions(this.node.rect);
+    }
+
     get active(): WindowId {
         return this.node.active;
     }
@@ -213,7 +219,7 @@ export class Stack {
 
     /** Shows this window of the stack, by changing the leaf */
     activate(entity: WindowId) {
-        stack_activate(this.tab_bars, this.node, entity);
+        stack_activate(this.node, entity);
     }
 
     /**

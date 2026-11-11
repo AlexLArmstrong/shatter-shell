@@ -10,7 +10,7 @@ import { AUTO, at, env_of, FakeTabBar, forest_with_one } from './fake_tree.js';
 
 describe('Tabs', () => {
     describe('tabs', () => {
-        const layout = (forest: Forest<FakeTabBar>) =>
+        const layout = (forest: Forest) =>
             forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
 
         test('toggling a lone window gives its leaf tabs and a tab bar', () => {
@@ -27,7 +27,7 @@ describe('Tabs', () => {
             const leaf = top.left.inner;
             assert.ok(leaf.kind === NodeKind.STACK);
             assert.equal(leaf.tabbed, true);
-            assert.equal(forest.view_of(leaf), bars[0]);
+            assert.equal(leaf.bar, bars[0]);
             assert.equal(forest.requested.get(1)?.rect.y, 20);
         });
 
@@ -78,7 +78,7 @@ describe('Tabs', () => {
     });
 
     describe('keyboard moves out of stacks', () => {
-        const layout = (forest: Forest<FakeTabBar>) =>
+        const layout = (forest: Forest) =>
             forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
 
         test('a window that leaves a stack of a lone tree takes the empty side, and they line up its way', () => {
@@ -96,7 +96,7 @@ describe('Tabs', () => {
 
         test('one that leaves a stack beside another window gets a new fork with the stack', () => {
             const { env } = env_of([1, 2, 3]);
-            const forest = new Forest<FakeTabBar>(env);
+            const forest = new Forest(env);
             const top = forest.create_toplevel(3, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
             forest.attach_window(3, 1, AUTO, false);
             forest.tabs.create_stack(layout(forest), 1, () => new FakeTabBar());

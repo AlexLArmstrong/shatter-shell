@@ -1,7 +1,6 @@
 import Mtk from 'gi://Mtk';
 
 import type { LayoutSizes } from '../core/layout_sizes.js';
-import type { TabBars } from '../core/node.js';
 import type { TilingMode } from '../core/tiling_mode.js';
 import type { TilingRules } from '../core/window.js';
 import type { Windows } from '../core/windows.js';
@@ -64,7 +63,6 @@ export class GnomeTilingMode {
         private readonly sizes: LayoutSizes,
         private readonly tiling_mode: TilingMode,
         private readonly overlay: GnomeOverlay,
-        private readonly tab_bars: TabBars,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_layout: GnomeLayout,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
@@ -300,7 +298,7 @@ export class GnomeTilingMode {
                 const [stack_fork, branch] = stack!;
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
-                this.gnome_layout.update_stack(gnome_forest.forest, branch.inner);
+                branch.inner.bar?.update();
                 gnome_forest.tile(stack_fork, stack_fork.area);
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
@@ -312,7 +310,7 @@ export class GnomeTilingMode {
                 gnome_forest.tile(sibling!, sibling!.area);
                 break;
             case 'leave_left_stack':
-                if (sibling!.left.is_leaf()) stack_remove(this.tab_bars, sibling!.left.inner, focused.entity);
+                if (sibling!.left.is_leaf()) stack_remove(sibling!.left.inner, focused.entity);
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
                 gnome_forest.attach_to_window(target!, focused, { src: focused.handle.meta.get_frame_rect() }, false);

@@ -1,4 +1,4 @@
-import type { Forest, TabBar } from './forest.js';
+import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
 import type { Layout } from './node.js';
 
@@ -9,7 +9,7 @@ import { type Migration, unchanged_monitors, workspace_on } from './monitor_chan
  * that move to another monitor give up their workspaces first, so that each one can take the lowest
  * workspace that's free where it goes.
  */
-export class Migrations<S extends TabBar = TabBar> {
+export class Migrations {
     /** The trees of the plan that haven't been moved yet, which don't occupy their workspaces */
     private readonly moving = new Set<Fork>();
 
@@ -17,7 +17,7 @@ export class Migrations<S extends TabBar = TabBar> {
     private readonly claimed: Set<MonitorID>;
 
     constructor(
-        private readonly forest: Forest<S>,
+        private readonly forest: Forest,
         plan: Iterable<Migration<Fork, MonitorID>>,
         changes: Map<MonitorID, MonitorID>,
     ) {

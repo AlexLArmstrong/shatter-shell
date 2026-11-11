@@ -4,7 +4,6 @@ import St from 'gi://St';
 
 import type { Config } from './config.js';
 import type { TreeEnv } from './core/forest.js';
-import type { TabBars } from './core/node.js';
 import type { TilingRules } from './core/window.js';
 import type { ShellSignals } from './gnome/shell_signals.js';
 
@@ -86,18 +85,9 @@ export function build_parts(conf: Config): Parts {
         shall_float: (wm_class, title) => conf.window_shall_float(wm_class, title),
     };
 
-    /** Draws the tab bars of the tree's tabbed leaves again */
-    const tab_bars: TabBars = {
-        update: leaf => {
-            const gnome_forest = gnome_auto_tiling.gnome_forest;
-            if (gnome_forest) gnome_layout.update_stack(gnome_forest.forest, leaf);
-        },
-    };
-
     /** What the tree needs from GNOME */
     const tree_env: TreeEnv = {
         workspaces: new MutterWorkspaces(),
-        tabs: tab_bars,
         sizes,
         has_window: window => windows.has(window),
         has_focus: window => windows.get(window)?.handle.meta.has_focus() ?? false,
@@ -152,10 +142,9 @@ export function build_parts(conf: Config): Parts {
                 focus_history,
                 overlay,
                 startup,
-                tab_bars,
                 gnome_windows,
                 gnome_layout,
-                leaf => new Stack(leaf, settings, sizes, windows, tab_bars, main_loop, grab, gnome_windows),
+                leaf => new Stack(leaf, settings, sizes, windows, main_loop, grab, gnome_windows),
                 forest,
             ),
     );
@@ -180,7 +169,6 @@ export function build_parts(conf: Config): Parts {
         sizes,
         tiling_mode,
         overlay,
-        tab_bars,
         gnome_windows,
         gnome_layout,
         gnome_auto_tiling,

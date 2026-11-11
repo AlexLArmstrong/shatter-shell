@@ -29,7 +29,7 @@ export interface NodeFork {
 
 /**
  * A leaf of the tree, which holds windows and shows one of them at a time. This is everything there
- * is to know about it: a tabbed leaf also has a Stack in Forest.stacks, which only draws it.
+ * is to know about it: a tabbed leaf also has a tab bar, which only draws it.
  *
  * A leaf without tabs holds exactly one window, and is what used to be a window node.
  */
@@ -37,8 +37,8 @@ export interface NodeStack {
     kind: NodeKind.STACK;
     /** Whether the leaf has a tab bar, and so can hold more than one window */
     tabbed: boolean;
-    /** The index of the Stack in Forest.stacks that draws this leaf, which only a tabbed one has */
-    idx: number | null;
+    /** The tab bar that draws this leaf, which only a tabbed one has */
+    bar: TabBar | null;
     /** The windows, in the order of their tabs */
     entities: Array<WindowId>;
     /** The window that is shown. It's always one of the entities while there are any. */
@@ -50,9 +50,13 @@ export interface NodeStack {
     parent: Fork | null;
 }
 
-/** Draws the tab bars of leaves again from the tree */
-export interface TabBars {
-    update(leaf: NodeStack): void;
+/** The widget that draws the tab bar of a tabbed leaf */
+export interface TabBar {
+    /** Shows the tab of this window as the active one */
+    activate(window: WindowId): void;
+    /** Draws the bar again from its leaf, and places it, as the leaf changed */
+    update(): void;
+    destroy(): void;
 }
 
 /** What laying out a tree needs from outside of it, and where its results go */
@@ -94,7 +98,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node({
             kind: NodeKind.STACK,
             tabbed: false,
-            idx: null,
+            bar: null,
             entities: [entity],
             active: entity,
             prev_active: null,

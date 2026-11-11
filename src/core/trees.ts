@@ -1,4 +1,4 @@
-import type { Forest, TabBar, TreeEnv } from './forest.js';
+import type { Forest, TreeEnv } from './forest.js';
 import type { Fork } from './fork.js';
 import type { Layout } from './node.js';
 
@@ -12,9 +12,9 @@ import * as WorkspaceEvents from './workspace_events.js';
  * their monitors with or without smart gaps, moving them to other monitors and workspaces, where a new
  * window goes among them, and bringing them up to date with what happened to the workspaces
  */
-export class Trees<S extends TabBar = TabBar> {
+export class Trees {
     constructor(
-        private readonly forest: Forest<S>,
+        private readonly forest: Forest,
         private readonly env: TreeEnv,
     ) {}
 
