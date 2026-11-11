@@ -57,6 +57,7 @@ import {
 } from './core/monitor_changes.js';
 import { Signals } from './core/signals.js';
 import { type TilingRules, Window } from './core/window.js';
+import { Windows } from './core/windows.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
@@ -165,7 +166,7 @@ export class Ext {
     snapped: Set<WindowId> = new Set();
 
     /** Every window that the extension manages */
-    windows: Map<WindowId, Window<mutter.MutterWindow>> = new Map();
+    readonly windows = new Windows<mutter.MutterWindow>();
 
     // Systems
 
@@ -1484,21 +1485,13 @@ export class Ext {
         const actor = meta.get_compositor_private<Meta.WindowActor | null>();
         if (!actor) return null;
 
-        // Only permit normal, dialog, and modal dialogs
-        const window_type = meta.get_window_type();
-        if (
-            window_type !== Meta.WindowType.NORMAL
-            && window_type !== Meta.WindowType.DIALOG
-            && window_type !== Meta.WindowType.MODAL_DIALOG
-        ) {
-            return null;
-        }
+        if (!Windows.admits(mutter.window_kind(meta))) return null;
 
         const window_app = mutter.window_tracker.get_window_app(meta) as Shell.App | null;
         if (!window_app) return null;
 
         const win = new Window(new mutter.MutterWindow(entity, meta, window_app, this));
-        this.windows.set(entity, win);
+        this.windows.add(win);
 
         const grab_focus = () => {
             this.when_movements_empty(() => {

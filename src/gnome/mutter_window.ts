@@ -3,6 +3,7 @@ import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 import type { Ext } from '../extension.js';
 import type { Fork } from '../fork.js';
 
+import { WindowKind } from '../core/windows.js';
 import * as focus from '../focus.js';
 import * as lib from '../lib.js';
 import * as utils from '../utils.js';
@@ -43,6 +44,20 @@ enum RESTACK_SPEED {
     RAISED = 430,
     WORKSPACE_CHANGED = 300,
     NORMAL = 200,
+}
+
+/** What kind of window mutter says `meta` is */
+export function window_kind(meta: Meta.Window): WindowKind {
+    switch (meta.get_window_type()) {
+        case Meta.WindowType.NORMAL:
+            return WindowKind.Normal;
+        case Meta.WindowType.DIALOG:
+            return WindowKind.Dialog;
+        case Meta.WindowType.MODAL_DIALOG:
+            return WindowKind.ModalDialog;
+        default:
+            return WindowKind.Other;
+    }
 }
 
 export class MutterWindow implements WindowHandle {
