@@ -247,14 +247,7 @@ export class Tiler {
 
         if (fork.is_toplevel && fork.smart_gapped) {
             fork.smart_gapped = false;
-            const rect = ext.monitor_work_area(fork.monitor);
-
-            rect.x += ext.sizes.gap_outer;
-            rect.y += ext.sizes.gap_outer;
-            rect.width -= ext.sizes.gap_outer * 2;
-            rect.height -= ext.sizes.gap_outer * 2;
-
-            fork.set_area(rect);
+            fork.set_area(ext.sizes.outer_area(ext.monitor_work_area(fork.monitor)));
         }
 
         let orientation: Orientation, reverse: boolean;
@@ -330,14 +323,7 @@ export class Tiler {
 
         if (fork.is_toplevel && fork.smart_gapped) {
             fork.smart_gapped = false;
-            const rect = ext.monitor_work_area(fork.monitor);
-
-            rect.x += ext.sizes.gap_outer;
-            rect.y += ext.sizes.gap_outer;
-            rect.width -= ext.sizes.gap_outer * 2;
-            rect.height -= ext.sizes.gap_outer * 2;
-
-            fork.set_area(rect);
+            fork.set_area(ext.sizes.outer_area(ext.monitor_work_area(fork.monitor)));
         }
 
         const fentity = focused.entity;

@@ -60,6 +60,17 @@ describe('LayoutSizes', () => {
         assert.equal(sizes.gap_inner_half, 12);
     });
 
+    test('the outer area is the work area less the outer gap on every side', () => {
+        const sizes = sizes_at(2);
+        const gap = 3 * GAP_UNIT * 2;
+        assert.deepEqual(sizes.outer_area({ x: 100, y: 50, width: 1000, height: 500 }), {
+            x: 100 + gap,
+            y: 50 + gap,
+            width: 1000 - gap * 2,
+            height: 500 - gap * 2,
+        });
+    });
+
     test('starts with no gaps', () => {
         const sizes = new LayoutSizes(2);
         assert.equal(sizes.gap_inner, 0);

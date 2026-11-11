@@ -108,13 +108,9 @@ export class GnomeLayout {
                 }
             }
 
-            area.x += ext.sizes.gap_outer;
-            area.y += ext.sizes.gap_outer;
-            area.width -= ext.sizes.gap_outer * 2;
-            area.height -= ext.sizes.gap_outer * 2;
-
-            fork.set_area(copy_rect(area));
-            fork.measure(this.layout(forest), area);
+            const outer = ext.sizes.outer_area(area);
+            fork.set_area(copy_rect(outer));
+            fork.measure(this.layout(forest), outer);
             this.arrange(forest);
 
             for (const window of blocked) {

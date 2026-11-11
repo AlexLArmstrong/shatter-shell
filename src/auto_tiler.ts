@@ -132,16 +132,11 @@ export class AutoTiler {
     }
 
     update_toplevel(ext: Ext, fork: Fork, monitor: MonitorID, smart_gaps: boolean) {
-        const rect = ext.monitor_work_area(monitor);
+        const work_area = ext.monitor_work_area(monitor);
 
         fork.smart_gapped = smart_gaps && fork.right === null;
 
-        if (!fork.smart_gapped) {
-            rect.x += ext.sizes.gap_outer;
-            rect.y += ext.sizes.gap_outer;
-            rect.width -= ext.sizes.gap_outer * 2;
-            rect.height -= ext.sizes.gap_outer * 2;
-        }
+        const rect = fork.smart_gapped ? copy_rect(work_area) : ext.sizes.outer_area(work_area);
 
         const lone = fork.left.lone_window();
         if (lone !== null) {
@@ -151,23 +146,17 @@ export class AutoTiler {
             }
         }
 
-        fork.area = fork.set_area(rect.copy());
+        fork.area = fork.set_area(copy_rect(rect));
         fork.length_left = Math.round(fork.prev_ratio * fork.length());
         this.tile(ext, fork, fork.area);
     }
 
     /** Attaches `win` to an optionally-given monitor */
     attach_to_monitor(ext: Ext, win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID, smart_gaps: boolean) {
-        const rect = ext.monitor_work_area(workspace_id[0]);
+        const work_area = ext.monitor_work_area(workspace_id[0]);
+        const rect = smart_gaps ? copy_rect(work_area) : ext.sizes.outer_area(work_area);
 
-        if (!smart_gaps) {
-            rect.x += ext.sizes.gap_outer;
-            rect.y += ext.sizes.gap_outer;
-            rect.width -= ext.sizes.gap_outer * 2;
-            rect.height -= ext.sizes.gap_outer * 2;
-        }
-
-        const fork = this.forest.create_toplevel(win.entity, rect.copy(), workspace_id);
+        const fork = this.forest.create_toplevel(win.entity, copy_rect(rect), workspace_id);
         this.forest.on_attach(win.entity);
         fork.smart_gapped = smart_gaps;
         win.handle.smart_gapped = smart_gaps;
@@ -189,14 +178,7 @@ export class AutoTiler {
             const fork = attached;
             if (fork.is_toplevel && fork.smart_gapped && fork.right) {
                 fork.smart_gapped = false;
-                const rect = ext.monitor_work_area(fork.monitor);
-
-                rect.x += ext.sizes.gap_outer;
-                rect.y += ext.sizes.gap_outer;
-                rect.width -= ext.sizes.gap_outer * 2;
-                rect.height -= ext.sizes.gap_outer * 2;
-
-                fork.set_area(rect);
+                fork.set_area(ext.sizes.outer_area(ext.monitor_work_area(fork.monitor)));
             }
 
             this.tile(ext, fork, copy_rect(fork.area));
