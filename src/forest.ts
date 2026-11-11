@@ -1,4 +1,3 @@
-import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
@@ -9,6 +8,7 @@ import type { MutterWindow } from './gnome/mutter_window.js';
 import * as arena from './arena.js';
 import * as geom from './core/geom.js';
 import * as movement from './core/movement.js';
+import { Orientation } from './core/orientation.js';
 import * as Fork from './fork.js';
 import { Log } from './log.js';
 import * as Node from './node.js';
@@ -20,7 +20,7 @@ const { Movement } = movement;
 const { DOWN, UP, LEFT, RIGHT } = Movement;
 
 export interface MoveByCursor {
-    orientation: Clutter.Orientation;
+    orientation: Orientation;
     swap: boolean;
 }
 
@@ -329,7 +329,7 @@ export class Forest {
 
     /** Create a new fork */
     create_fork(left: Node.Node, right: Node.Node | null, area: Mtk.Rectangle, root: Fork.Root): Fork.Fork {
-        const orientation = area.width > area.height ? Clutter.Orientation.HORIZONTAL : Clutter.Orientation.VERTICAL;
+        const orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL;
         const fork = new Fork.Fork(left, right, area, root, orientation);
         this.forks.add(fork);
         return fork;
