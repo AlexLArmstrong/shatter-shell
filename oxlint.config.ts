@@ -35,7 +35,7 @@ export default defineConfig({
     overrides: [
         {
             // Code in src/core/ is unit-tested under Node, so it mustn't load GNOME libraries, nor
-            // the extension's other modules, which do
+            // the extension's other modules outside src/core/, which do. Every file is a folder down.
             files: ['src/core/**'],
             rules: {
                 'no-restricted-imports': [
@@ -44,7 +44,7 @@ export default defineConfig({
                         patterns: [
                             {
                                 // `*` stops at a `/`, so `**` is needed for paths like resource:///org/gnome/…
-                                group: ['gi://**', 'resource://**', '../**'],
+                                group: ['gi://**', 'resource://**', '../../**'],
                                 allowTypeImports: true,
                                 message: 'src/core/ must load under Node: import only types from here',
                             },

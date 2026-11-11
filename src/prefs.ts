@@ -4,9 +4,9 @@ import Gtk from 'gi://Gtk?version=4.0';
 const Settings = Gio.Settings;
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import * as focus from './focus_position.js';
-import { LogLevel } from './log_level.js';
-import * as settings from './settings.js';
+import { LogLevel } from './gnome/common/log_level.js';
+import * as focus from './gnome/settings/focus_position.js';
+import * as settings from './gnome/settings/settings.js';
 
 export default class ShatterShellPreferences extends ExtensionPreferences {
     override fillPreferencesWindow(window: Adw.PreferencesWindow) {

@@ -6,8 +6,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { Parts } from './build_parts.js';
 
-import { Indicator } from './panel_settings.js';
-import { get_current_path } from './paths.js';
+import { extension_path } from './gnome/common/paths.js';
+import { Indicator } from './gnome/controls/panel_settings.js';
 
 const { layoutManager, overview, panel, screenShield } = Main;
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
@@ -58,7 +58,7 @@ export class Ext {
 
         parts.keybindings.enable(parts.keybindings.global).enable(parts.keybindings.window_focus);
         if (parts.settings.get_need_overrides_setup()) {
-            const path = get_current_path() + '/shortcuts_dialog/main.js';
+            const path = extension_path() + '/apps/shortcuts_dialog/main.js';
             GLib.spawn_command_line_async(`gjs --module "${path}" -- --need-overrides-setup`);
         }
 

@@ -13,7 +13,7 @@ INSTALLBASE = $(DESTDIR)/usr/share/gnome-shell/extensions
 endif
 INSTALLNAME = $(UUID)
 
-SOURCES = src/*.ts src/*/*.ts *.scss icons/*.svg schemas/*.gschema.xml metadata.json README.md
+SOURCES = $(shell find src -name '*.ts') *.scss icons/*.svg schemas/*.gschema.xml metadata.json README.md
 
 .PHONY: all clean compile debug listen install local-install uninstall zip-file lint fmt fmt-check test
 
