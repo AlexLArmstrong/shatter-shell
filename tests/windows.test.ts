@@ -263,4 +263,63 @@ describe('Windows', () => {
             assert.equal(target(h => (h.monitor = 1)).result.ok, false);
         });
     });
+
+    describe('to_activate', () => {
+        const none = () => [];
+
+        test('the focused window, when it is on the workspace', () => {
+            const focused = window(1);
+            const windows = windows_of(focused, window(2));
+            assert.equal(windows.to_activate(0, focused, history_of(2), none), focused);
+        });
+
+        test('else the window last focused on the workspace, if it is still there and not minimized', () => {
+            const last = window(2);
+            const windows = windows_of(window(1), last);
+            assert.equal(windows.to_activate(0, null, history_of(1, 2), none), last);
+
+            last.handle.minimized = true;
+            assert.equal(windows.to_activate(0, null, history_of(1, 2), none), null);
+
+            last.handle.minimized = false;
+            last.handle.workspace = 1;
+            assert.equal(windows.to_activate(0, null, history_of(1, 2), none), null);
+        });
+
+        test('else the first window on the workspace that is not minimized, only asking for them then', () => {
+            const minimized = window(3, h => (h.minimized = true));
+            const shown = window(4);
+            const windows = windows_of(minimized, shown);
+            let asked = false;
+            const on_workspace = () => {
+                asked = true;
+                return [minimized, shown];
+            };
+
+            assert.equal(windows.to_activate(0, null, history_of(), on_workspace), shown);
+            assert.equal(asked, true);
+        });
+    });
+
+    describe('workspace_moved', () => {
+        test('a tiled window settles the trees, and a tilable one is tiled', () => {
+            const w = window(1);
+            assert.deepEqual(windows_of(w).workspace_moved(w, rules, true), { tree: 'settle', unminimize: false });
+            assert.deepEqual(windows_of(w).workspace_moved(w, rules, false), { tree: 'tile', unminimize: false });
+        });
+
+        test('a window that may not be tiled is left alone, but shown again if minimized', () => {
+            const w = window(1, h => {
+                h.normal = false;
+                h.minimized = true;
+            });
+            assert.deepEqual(windows_of(w).workspace_moved(w, rules, false), { tree: 'none', unminimize: true });
+        });
+
+        test('a floating window is left alone, even if minimized', () => {
+            const w = window(1, h => (h.minimized = true));
+            w.floating = true;
+            assert.deepEqual(windows_of(w).workspace_moved(w, rules, true), { tree: 'none', unminimize: false });
+        });
+    });
 });

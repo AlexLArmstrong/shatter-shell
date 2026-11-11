@@ -36,6 +36,14 @@ export type FocusChange<H extends WindowHandle> =
 /** What happens to the window that was focused before another one */
 export type PreviousFocus = 'none' | 'unmaximize' | 'unmaximize_and_restack';
 
+/** What auto-tiling does when mutter moved a window to another workspace */
+export interface WorkspaceMove {
+    /** Settle the trees once the workspace changes are over, tile the window there, or nothing */
+    tree: 'settle' | 'tile' | 'none';
+    /** Whether to show the window again, as it's minimized */
+    unminimize: boolean;
+}
+
 /**
  * The windows that the extension manages, by id, and the rules for them as a whole.
  *
@@ -198,6 +206,48 @@ export class Windows<H extends WindowHandle = WindowHandle> {
             onto.handle.monitor_id() === window.handle.monitor_id()
             && onto.handle.workspace_id() === window.handle.workspace_id();
         return same_place ? Ok(onto) : Err('window is not on the same monitor or workspace');
+    }
+
+    /**
+     * The window to activate after switching to `workspace`: the focused one if it's there, else the
+     * one last focused there, if it's still there and not minimized, else the first one there that's
+     * not minimized.
+     *
+     * @param focused The focused window, if it's on the workspace
+     * @param on_workspace The windows on the workspace, in mutter's order, only read if needed
+     */
+    to_activate(
+        workspace: number,
+        focused: Window<H> | null,
+        history: FocusHistory<number>,
+        on_workspace: () => Iterable<Window<H>>,
+    ): Window<H> | null {
+        if (focused) return focused;
+
+        const last = history.last_on(workspace);
+        const window = last === null ? undefined : this.get(last);
+        if (window && window.handle.workspace_id() === workspace && !window.handle.is_minimized()) return window;
+
+        for (const other of on_workspace()) {
+            if (!other.handle.is_minimized()) return other;
+        }
+
+        return null;
+    }
+
+    /**
+     * What auto-tiling does when mutter moved a window to another workspace. A tiled window's tree is
+     * brought up to date once the workspace changes have settled, as one move may be part of a larger
+     * change, such as a workspace being inserted or removed. A tilable window that isn't tiled yet is
+     * tiled there. A minimized window that doesn't float is shown again.
+     *
+     * @param tiled Whether the window is in a tree
+     */
+    workspace_moved(window: Window<H>, rules: TilingRules, tiled: boolean): WorkspaceMove {
+        if (window.floating) return { tree: 'none', unminimize: false };
+
+        const tree = tiled ? 'settle' : window.is_tilable(rules) ? 'tile' : 'none';
+        return { tree, unminimize: window.handle.is_minimized() };
     }
 
     /** The window to put the focus back on: the most recently focused one that's still here */

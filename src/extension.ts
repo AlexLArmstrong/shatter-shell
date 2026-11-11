@@ -15,6 +15,7 @@ import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
+import { GnomeWorkspaces } from './gnome/gnome_workspaces.js';
 import * as mutter from './gnome/mutter_window.js';
 import { MutterWorkspaces } from './gnome/mutter_workspaces.js';
 import * as Keybindings from './keybindings.js';
@@ -113,6 +114,9 @@ export class Ext {
     /** Lays out the tree and moves its windows in GNOME */
     readonly gnome_layout = new GnomeLayout(this);
 
+    /** Connects GNOME's workspaces to the trees and the focus */
+    readonly gnome_workspaces = new GnomeWorkspaces(this);
+
     /** The monitors as last seen, which the trees are fitted to */
     readonly monitors = new Monitors<MonitorID, Mtk.Rectangle>(monitorID(global.display.get_primary_monitor()));
 
@@ -126,9 +130,6 @@ export class Ext {
 
     /** Misc GLib timeouts that will need to be removed when the extension is `disable`d. */
     readonly timeouts = new Set<number>();
-
-    /** The pending update of the trees after workspace changes, if one has been asked for */
-    private workspace_changes: number | null = null;
 
     /** Which windows were focused most recently, overall and on each workspace */
     readonly focus_history = new FocusHistory<WindowId, WorkspaceID>((a, b) => a === b);
@@ -268,7 +269,7 @@ export class Ext {
                         break;
 
                     case WindowEventType.Workspace:
-                        this.on_workspace_changed(win);
+                        this.gnome_workspaces.on_window_moved(win);
                         break;
 
                     case WindowEventType.Fullscreen:
@@ -424,138 +425,9 @@ export class Ext {
         return wom.get_active_workspace().get_work_area_for_monitor(monitor);
     }
 
-    on_active_workspace_changed() {
-        this.register_fn(() => {
-            this.exit_modes();
-            this.restack();
-
-            const activate_window = (window: Window<mutter.MutterWindow>) => {
-                this.gnome_windows.on_focused(window);
-                window.handle.request_activate(true);
-                this.focus_history.restart_from(window.entity);
-            };
-
-            const focused = this.gnome_windows.get_focused_window();
-            if (focused && focused.handle.same_workspace()) {
-                activate_window(focused);
-                return;
-            }
-
-            // Activate the last-active window on workspace.
-            const workspace_id = this.active_workspace();
-            const active = this.focus_history.last_on(workspace_id);
-            if (active !== null) {
-                const window = this.windows.get(active);
-                if (window && window.handle.workspace_id() == workspace_id && !window.handle.meta.minimized) {
-                    activate_window(window);
-                    return;
-                }
-            }
-
-            // If window was not found, activate the first window on workspace.
-            const workspace = wom.get_workspace_by_index(workspace_id);
-            if (workspace) {
-                for (const win of workspace.list_windows()) {
-                    const window = this.gnome_windows.get_window(win);
-                    if (window && !window.handle.meta.minimized) {
-                        activate_window(window);
-                        return;
-                    }
-                }
-            }
-        });
-    }
-
     on_overview_shown() {
         this.exit_modes();
         this.gnome_grab.cancel();
-    }
-
-    on_workspace_added(_number: number) {
-        this.gnome_monitors.skip_next_update();
-    }
-
-    /** Handle workspace change events */
-    /**
-     * Handles a window that mutter moved to another workspace. A tiled one's tree is brought up to
-     * date once the workspace changes have settled, as one move may be part of a larger change, such
-     * as a workspace being inserted or removed.
-     */
-    on_workspace_changed(win: Window<mutter.MutterWindow>) {
-        if (this.auto_tiler && !win.floating) {
-            if (this.auto_tiler.forest.is_tiled(win.entity)) {
-                this.schedule_workspace_changes();
-            } else if (win.is_tilable(this.rules)) {
-                this.auto_tiler.attach_to_workspace(this, win, this.workspace_id(win));
-            }
-
-            if (win.handle.meta.minimized) {
-                this.gnome_windows.size_signals_block(win);
-                win.handle.meta.unminimize();
-                this.gnome_windows.size_signals_unblock(win);
-            }
-        }
-    }
-
-    /**
-     * Mutter renumbers the workspaces after the one removed, which trees needn't follow, as they keep
-     * the workspace itself rather than its index.
-     */
-    on_workspace_removed(_number: number) {
-        this.restack();
-        this.schedule_workspace_changes();
-
-        // Fix phantom apps in dash
-        const to_delete = [];
-        for (const [entity, window] of this.windows.entries()) {
-            if (window.handle.actor_exists()) continue;
-
-            if (this.auto_tiler) {
-                this.auto_tiler.detach_window(this, entity);
-            } else {
-                to_delete.push(entity);
-            }
-        }
-
-        for (const entity of to_delete) this.windows.delete(entity);
-    }
-
-    /**
-     * Brings the trees up to date with what happened to the workspaces, once, when the main loop is
-     * next idle, by which time the signals for one change have all arrived. Asking again before then
-     * changes nothing, and what happened is worked out from how things are by then, so the signals
-     * that ask for it may come in any order.
-     */
-    schedule_workspace_changes() {
-        if (this.workspace_changes !== null) return;
-
-        const source = GLib.idle_add(GLib.PRIORITY_LOW, () => {
-            this.workspace_changes = null;
-            this.timeouts.delete(source);
-            this.auto_tiler?.handle_workspace_changes(this);
-            return GLib.SOURCE_REMOVE;
-        });
-
-        this.workspace_changes = source;
-        this.timeouts.add(source);
-    }
-
-    /**
-     * Places every stack's tab bar after a workspace switch, once, when the main loop is next idle.
-     * Each stack also places its own on every restack. Mutter shows every window of the new
-     * workspace, and each window that a stack hides hides itself again.
-     */
-    restack() {
-        const source = GLib.idle_add(GLib.PRIORITY_LOW, () => {
-            this.timeouts.delete(source);
-            if (this.auto_tiler) {
-                for (const container of this.auto_tiler.forest.stacks.values()) {
-                    container.restack();
-                }
-            }
-            return GLib.SOURCE_REMOVE;
-        });
-        this.timeouts.add(source);
     }
 
     set_overlay(rect: geom.Rect) {
@@ -573,8 +445,6 @@ export class Ext {
             movement();
             return true;
         });
-
-        const workspace_manager = wom;
 
         this.signals.connect(display, () =>
             display.connect('workareas-changed', () => {
@@ -646,23 +516,7 @@ export class Ext {
         this.gnome_grab.attach(this.signals);
         this.gnome_windows.attach(this.signals);
 
-        this.signals.connect(workspace_manager, () =>
-            workspace_manager.connect('active-workspace-changed', () => {
-                this.on_active_workspace_changed();
-            }),
-        );
-
-        this.signals.connect(workspace_manager, () =>
-            workspace_manager.connect('workspace-removed', (_, number) => {
-                this.on_workspace_removed(number);
-            }),
-        );
-
-        this.signals.connect(workspace_manager, () =>
-            workspace_manager.connect('workspace-added', (_, number) => {
-                this.on_workspace_added(number);
-            }),
-        );
+        this.gnome_workspaces.attach(this.signals);
 
         // Modes
 
@@ -690,7 +544,7 @@ export class Ext {
             GLib.source_remove(tag);
         }
         this.timeouts.clear();
-        this.workspace_changes = null;
+        this.gnome_workspaces.cancel();
 
         this.gnome_grab.cancel();
 
