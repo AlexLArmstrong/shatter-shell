@@ -13,104 +13,38 @@ import * as movement from './movement.js';
 const { Movement } = movement;
 const { DOWN, UP, LEFT, RIGHT } = Movement;
 
-/** Resize a window from a given branch based on a supplied movement. */
-/** Resizes the tree around a window, as the window was resized by `movement` to `crect` */
+/**
+ * Resizes the tree around a window, as the window was resized by `movement` to `crect`. When the edge
+ * of the window that moved is on the split of the branch that holds it, the split follows it: right or
+ * down as the window grows, left or up as it shrinks. Any other edge, or a movement across the split,
+ * is taken up by the branches above.
+ */
 export function resize(
     forest: Forest,
     layout: Layout,
-    branch_c: Branch,
-    win_e: WindowId,
+    branch: Branch,
+    window: WindowId,
     movement: movement.Movement,
     crect: Rect,
 ) {
-    const is_left = branch_c.left.has(win_e);
-    if ((movement & Movement.SHRINK) != 0) {
-        shrink_sibling(forest, layout, branch_c, is_left, movement, crect);
-    } else {
-        grow_sibling(forest, layout, branch_c, is_left, movement, crect);
+    const shrunk = (movement & Movement.SHRINK) !== 0;
+    const horizontal = branch.is_horizontal();
+
+    const across = horizontal ? UP | DOWN : LEFT | RIGHT;
+    const toward = horizontal ? (shrunk ? LEFT : RIGHT) : shrunk ? UP : DOWN;
+    const moves_split = (movement & toward) !== 0;
+    const is_left = branch.left.has(window);
+
+    if ((movement & across) !== 0 || is_left !== moves_split) {
+        resize_branch_(forest, layout, branch, crect, movement, shrunk);
+        return;
     }
-}
 
-/** Grows a sibling a branch. */
-function grow_sibling(
-    forest: Forest,
-    layout: Layout,
-    branch_c: Branch,
-    is_left: boolean,
-    movement: movement.Movement,
-    crect: Rect,
-) {
-    const resize_branch = () => resize_branch_(forest, layout, branch_c, crect, movement, false);
-
-    if (branch_c.is_horizontal()) {
-        if ((movement & (DOWN | UP)) != 0) {
-            resize_branch();
-        } else if (is_left) {
-            if ((movement & RIGHT) != 0) {
-                readjust_branch_ratio_by_left(layout, crect.width, branch_c);
-            } else {
-                resize_branch();
-            }
-        } else if ((movement & RIGHT) != 0) {
-            resize_branch();
-        } else {
-            readjust_branch_ratio_by_right(layout, crect.width, branch_c, branch_c.area.width);
-        }
+    const length = horizontal ? crect.width : crect.height;
+    if (is_left) {
+        readjust_branch_ratio_by_left(layout, length, branch);
     } else {
-        if ((movement & (LEFT | RIGHT)) != 0) {
-            resize_branch();
-        } else if (is_left) {
-            if ((movement & DOWN) != 0) {
-                readjust_branch_ratio_by_left(layout, crect.height, branch_c);
-            } else {
-                resize_branch();
-            }
-        } else if ((movement & DOWN) != 0) {
-            resize_branch();
-        } else {
-            readjust_branch_ratio_by_right(layout, crect.height, branch_c, branch_c.area.height);
-        }
-    }
-}
-
-/** Shrinks the sibling of a branch, possibly shrinking the branch itself */
-function shrink_sibling(
-    forest: Forest,
-    layout: Layout,
-    branch_c: Branch,
-    is_left: boolean,
-    movement: movement.Movement,
-    crect: Rect,
-) {
-    const resize_branch = () => resize_branch_(forest, layout, branch_c, crect, movement, true);
-    if (branch_c.is_horizontal()) {
-        if ((movement & (DOWN | UP)) != 0) {
-            resize_branch();
-        } else if (is_left) {
-            if ((movement & LEFT) != 0) {
-                readjust_branch_ratio_by_left(layout, crect.width, branch_c);
-            } else {
-                resize_branch();
-            }
-        } else if ((movement & LEFT) != 0) {
-            resize_branch();
-        } else {
-            readjust_branch_ratio_by_right(layout, crect.width, branch_c, branch_c.area.width);
-        }
-    } else {
-        if ((movement & (LEFT | RIGHT)) != 0) {
-            resize_branch();
-        } else if (is_left) {
-            if ((movement & UP) != 0) {
-                readjust_branch_ratio_by_left(layout, crect.height, branch_c);
-            } else {
-                resize_branch();
-            }
-        } else if ((movement & UP) != 0) {
-            resize_branch();
-        } else {
-            readjust_branch_ratio_by_right(layout, crect.height, branch_c, branch_c.area.height);
-        }
+        readjust_branch_ratio_by_right(layout, length, branch, horizontal ? branch.area.width : branch.area.height);
     }
 }
 
