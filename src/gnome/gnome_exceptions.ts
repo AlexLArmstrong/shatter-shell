@@ -4,8 +4,13 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { ControlsState } from 'resource:///org/gnome/shell/ui/overviewControls.js';
 
 import type { Config } from '../config.js';
+import type { Startup } from '../core/startup.js';
 import type { Window } from '../core/window.js';
-import type { Ext } from '../extension.js';
+import type { TilingRules } from '../core/window.js';
+import type { Windows } from '../core/windows.js';
+import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
+import type { GnomeWindows } from './gnome_windows.js';
+import type { MainLoop } from './main_loop.js';
 import type { MutterWindow } from './mutter_window.js';
 
 import * as add_exception from '../dialog_add_exception.js';
@@ -23,28 +28,32 @@ export class GnomeExceptions {
 
     constructor(
         private readonly conf: Config,
-        private readonly ext: Ext,
+        private readonly rules: TilingRules,
+        private readonly main_loop: MainLoop,
+        private readonly windows: Windows<MutterWindow>,
+        private readonly startup: Startup,
+        private readonly gnome_windows: GnomeWindows,
+        private readonly gnome_auto_tiling: GnomeAutoTiling,
     ) {}
 
     /** Adds an exception for the window that the user picked, once it's focused */
     listen() {
-        this.ext.gnome_windows.events.on('focused', window => {
+        this.gnome_windows.events.on('focused', window => {
             if (this.picking) this.add(window);
         });
     }
 
     /** Opens the dialog that lists the exceptions, in a process of its own */
     open() {
-        const { ext } = this;
         const path = get_current_path() + '/floating_exceptions/main.js';
 
         const event_handler = (event: string): boolean => {
             switch (event) {
                 case 'MODIFIED':
-                    ext.main_loop.later(() => void this.reload());
+                    this.main_loop.later(() => void this.reload());
                     break;
                 case 'SELECT':
-                    ext.main_loop.later(() => this.pick());
+                    this.main_loop.later(() => this.pick());
                     return false;
             }
 
@@ -52,45 +61,43 @@ export class GnomeExceptions {
         };
 
         const ipc = utils.async_process_ipc(['gjs', '--module', path]);
+        if (!ipc) return;
 
-        if (ipc) {
-            const decoder = new TextDecoder('utf-8');
+        const decoder = new TextDecoder('utf-8');
 
-            const generator: Gio.AsyncReadyCallback<Gio.DataInputStream> = (stdout, res) => {
-                try {
-                    const [bytes] = stdout!.read_line_finish(res);
-                    if (bytes) {
-                        if (event_handler(decoder.decode(bytes).trim())) {
-                            ipc.stdout.read_line_async(0, ipc.cancellable, generator);
-                        }
+        const generator: Gio.AsyncReadyCallback<Gio.DataInputStream> = (stdout, res) => {
+            try {
+                const [bytes] = stdout!.read_line_finish(res);
+                if (bytes) {
+                    if (event_handler(decoder.decode(bytes).trim())) {
+                        ipc.stdout.read_line_async(0, ipc.cancellable, generator);
                     }
-                } catch (why) {
-                    Log.error(`failed to read response from floating exceptions dialog: ${why}`);
                 }
-            };
+            } catch (why) {
+                Log.error(`failed to read response from floating exceptions dialog: ${why}`);
+            }
+        };
 
-            ipc.stdout.read_line_async(0, ipc.cancellable, generator);
-        }
+        ipc.stdout.read_line_async(0, ipc.cancellable, generator);
     }
 
     /** Shows the overview, for the user to pick the window to add an exception for */
     private pick() {
-        const { ext } = this;
         const source = GLib.timeout_add(GLib.PRIORITY_LOW, 100, () => {
             this.picking = true;
             Main.overview.show(ControlsState.WINDOW_PICKER);
 
-            ext.main_loop.timeouts.delete(source);
+            this.main_loop.timeouts.delete(source);
             return GLib.SOURCE_REMOVE;
         });
-        ext.main_loop.timeouts.add(source);
+        this.main_loop.timeouts.add(source);
     }
 
     /** Asks whether to add an exception for the picked window's app, or for only that window */
     add(win: Window<MutterWindow>) {
         this.picking = false;
 
-        const d = new add_exception.AddExceptionDialog(
+        const dialog = new add_exception.AddExceptionDialog(
             // Cancel
             () => this.open(),
             // this_app
@@ -108,20 +115,19 @@ export class GnomeExceptions {
             // Reload the tiling config on dialog close
             () => void this.reload(),
         );
-        d.open();
+        dialog.open();
     }
 
     /** Reads the exceptions again, and tiles and untiles the windows as they say now */
     private async reload() {
-        const { ext } = this;
         await this.conf.reload();
 
-        const gnome_forest = ext.gnome_auto_tiling.gnome_forest;
+        const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest) return;
 
-        for (const [window, change] of ext.windows.rule_changes(ext.rules, id => gnome_forest.forest.is_tiled(id))) {
+        for (const [window, change] of this.windows.rule_changes(this.rules, id => gnome_forest.forest.is_tiled(id))) {
             if (change === 'tile') {
-                gnome_forest.auto_tile(window, ext.startup.starting);
+                gnome_forest.auto_tile(window, this.startup.starting);
             } else {
                 gnome_forest.detach_window(window.entity);
             }

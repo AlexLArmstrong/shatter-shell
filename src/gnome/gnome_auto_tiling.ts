@@ -1,13 +1,19 @@
-import type Meta from 'gi://Meta';
+import Meta from 'gi://Meta';
 
+import type { TreeEnv } from '../core/forest.js';
+import type { Startup } from '../core/startup.js';
 import type { Window } from '../core/window.js';
-import type { Ext } from '../extension.js';
+import type { TilingRules } from '../core/window.js';
+import type { Windows } from '../core/windows.js';
 import type { ExtensionSettings } from '../settings.js';
-import type { Stack } from '../stack.js';
+import type { GnomeForest } from './gnome_forest.js';
+import type { GnomeWindows } from './gnome_windows.js';
+import type { MainLoop } from './main_loop.js';
+import type { MutterDesktop } from './mutter_desktop.js';
 import type { MutterWindow } from './mutter_window.js';
 
 import { Forest } from '../core/forest.js';
-import { GnomeForest } from './gnome_forest.js';
+import { type Stack } from '../stack.js';
 
 /**
  * Switches auto-tiling on and off: it builds the auto-tiler over a new forest and tiles the windows
@@ -19,12 +25,20 @@ export class GnomeAutoTiling {
 
     constructor(
         private readonly settings: ExtensionSettings,
-        private readonly ext: Ext,
+        private readonly rules: TilingRules,
+        private readonly main_loop: MainLoop,
+        private readonly desktop: MutterDesktop,
+        private readonly windows: Windows<MutterWindow>,
+        private readonly startup: Startup,
+        private readonly tree_env: TreeEnv,
+        private readonly gnome_windows: GnomeWindows,
+        /** Makes an auto-tiler over a forest */
+        private readonly make_gnome_forest: (forest: Forest<Stack>) => GnomeForest,
     ) {}
 
     /** Has the auto-tiler, while there is one, react to what happens to the windows */
     listen() {
-        const events = this.ext.gnome_windows.events;
+        const events = this.gnome_windows.events;
 
         events.on('created', (window, actor, focus) => this.on_created(window, actor, focus));
         events.on('destroyed', (window, stack) => this.gnome_forest?.on_destroyed(window, stack));
@@ -32,7 +46,7 @@ export class GnomeAutoTiling {
         events.on('focus_lost', () => {
             if (!this.gnome_forest) return false;
 
-            this.ext.gnome_windows.refocus();
+            this.gnome_windows.refocus();
             return true;
         });
         events.on('maximized', window => this.gnome_forest?.on_maximized(window));
@@ -47,11 +61,10 @@ export class GnomeAutoTiling {
      * by the auto-tiler there is by then, if any.
      */
     private on_created(win: Window<MutterWindow>, actor: Meta.WindowActor, focus: () => void): boolean {
-        const { ext } = this;
-        if (!this.gnome_forest || win.handle.meta.minimized || !win.is_tilable(ext.rules)) return false;
+        if (!this.gnome_forest || win.handle.meta.minimized || !win.is_tilable(this.rules)) return false;
 
         const id = actor.connect('first-frame', () => {
-            this.gnome_forest?.auto_tile(win, ext.startup.starting);
+            this.gnome_forest?.auto_tile(win, this.startup.starting);
             focus();
             actor.disconnect(id);
         });
@@ -60,7 +73,7 @@ export class GnomeAutoTiling {
 
     /** Remembers where a window was before it was first tiled, to put it back there when it's untiled */
     private on_tile_attach(window: WindowId) {
-        const w = this.ext.windows.get(window);
+        const w = this.windows.get(window);
         if (w && w.prev_rect === null) {
             w.prev_rect = w.handle.meta.get_frame_rect();
         }
@@ -68,20 +81,18 @@ export class GnomeAutoTiling {
 
     /** Puts an untiled window back where it was before it was tiled, if the settings ask for it */
     private on_tile_detach(win: WindowId) {
-        if (!this.ext.settings.get_untile_reset_windows()) return;
-        const window = this.ext.windows.get(win);
+        if (!this.settings.get_untile_reset_windows()) return;
+        const window = this.windows.get(win);
         if (window?.prev_rect && !window.ignore_detach) {
-            this.ext.gnome_windows.move_later(window, window.prev_rect);
+            this.gnome_windows.move_later(window, window.prev_rect);
             window.prev_rect = null;
         }
     }
 
     /** An auto-tiler over a new, empty forest */
     private create(): GnomeForest {
-        const { ext } = this;
-        return new GnomeForest(
-            ext,
-            new Forest<Stack>(ext.tree_env)
+        return this.make_gnome_forest(
+            new Forest<Stack>(this.tree_env)
                 .connect_on_attach(window => this.on_tile_attach(window))
                 .connect_on_detach(window => this.on_tile_detach(window)),
         );
@@ -103,18 +114,15 @@ export class GnomeAutoTiling {
 
     /** Switches auto-tiling off, giving the windows back to GNOME's edge tiling */
     off() {
-        const { ext, settings } = this;
-        settings.set_edge_tiling(true);
+        this.settings.set_edge_tiling(true);
 
-        if (this.gnome_forest) {
-            this.gnome_forest.destroy();
-            this.gnome_forest = null;
-            settings.set_tile_by_default(false);
+        if (!this.gnome_forest) return;
 
-            if (settings.get_active_hint()) {
-                ext.gnome_windows.show_border_on_focused();
-            }
-        }
+        this.gnome_forest.destroy();
+        this.gnome_forest = null;
+        this.settings.set_tile_by_default(false);
+
+        if (this.settings.get_active_hint()) this.gnome_windows.show_border_on_focused();
     }
 
     /**
@@ -122,22 +130,20 @@ export class GnomeAutoTiling {
      * are shown, and then goes back to the workspace the user was on
      */
     on() {
-        const { ext, settings } = this;
-        settings.set_edge_tiling(false);
+        this.settings.set_edge_tiling(false);
 
-        const original = ext.desktop.active_workspace();
+        const original = this.desktop.active_workspace();
 
         const gnome_forest = this.create();
         this.gnome_forest = gnome_forest;
+        this.settings.set_tile_by_default(true);
 
-        settings.set_tile_by_default(true);
-
-        for (const window of ext.windows.to_auto_tile(ext.rules)) {
+        for (const window of this.windows.to_auto_tile(this.rules)) {
             if (window.handle.meta.get_compositor_private<Meta.WindowActor | null>()) {
                 gnome_forest.auto_tile(window, true);
             }
         }
 
-        ext.main_loop.later(() => ext.desktop.switch_to(original));
+        this.main_loop.later(() => this.desktop.switch_to(original));
     }
 }

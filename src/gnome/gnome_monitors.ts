@@ -1,6 +1,3 @@
-import type { Misc } from '@girs/gnome-shell';
-import type GObject from 'gi://GObject';
-
 import GLib from 'gi://GLib';
 import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -9,8 +6,14 @@ import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 import type { Fork } from '../core/fork.js';
 import type { Migration, MonitorInfo } from '../core/monitor_changes.js';
 import type { Monitors } from '../core/monitors.js';
-import type { Signals } from '../core/signals.js';
-import type { Ext } from '../extension.js';
+import type { Windows } from '../core/windows.js';
+import type { ExtensionSettings } from '../settings.js';
+import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
+import type { GnomeLayout } from './gnome_layout.js';
+import type { MainLoop } from './main_loop.js';
+import type { MutterDesktop } from './mutter_desktop.js';
+import type { MutterWindow } from './mutter_window.js';
+import type { ShellSignals } from './shell_signals.js';
 
 import { placement } from '../core/desktop.js';
 import { Migrations } from '../core/migrations.js';
@@ -41,7 +44,13 @@ export class GnomeMonitors {
     private unlock: ScreenShield['deactivate'] | null = null;
 
     constructor(
-        private readonly ext: Ext,
+        private readonly settings: ExtensionSettings,
+        private readonly main_loop: MainLoop,
+        private readonly signals: ShellSignals,
+        private readonly desktop: MutterDesktop,
+        private readonly windows: Windows<MutterWindow>,
+        private readonly gnome_layout: GnomeLayout,
+        private readonly gnome_auto_tiling: GnomeAutoTiling,
         private readonly monitors: Monitors<MonitorID, Mtk.Rectangle>,
     ) {}
 
@@ -49,9 +58,7 @@ export class GnomeMonitors {
      * Connects to mutter's signals about the monitors and their work areas, and updates the trees
      * when the screen is unlocked, as the monitors may have changed while it was locked
      */
-    attach(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
-        const { ext } = this;
-
+    attach() {
         const unlock = ScreenShield.prototype['deactivate'];
         this.unlock = unlock;
         ScreenShield.prototype['deactivate'] = (animate: boolean) => {
@@ -62,13 +69,13 @@ export class GnomeMonitors {
         const display = global.display;
         const layout = Main.layoutManager;
 
-        signals.connect(display, () => display.connect('workareas-changed', () => this.update()));
-        signals.connect(ext.settings.mutter, mutter =>
-            mutter.connect('changed::workspaces-only-on-primary', () => ext.main_loop.later(() => this.update())),
+        this.signals.connect(display, () => display.connect('workareas-changed', () => this.update()));
+        this.signals.connect(this.settings.mutter, mutter =>
+            mutter.connect('changed::workspaces-only-on-primary', () => this.main_loop.later(() => this.update())),
         );
-        signals.connect(layout, () =>
+        this.signals.connect(layout, () =>
             // @ts-expect-error GObject.Object.connect types are borked
-            layout.connect('monitors-changed', () => ext.main_loop.later(() => this.update())),
+            layout.connect('monitors-changed', () => this.main_loop.later(() => this.update())),
         );
     }
 
@@ -79,8 +86,7 @@ export class GnomeMonitors {
 
     /** Brings the trees up to date with the monitors as mutter has them now */
     update() {
-        const { ext } = this;
-        if (!ext.gnome_auto_tiling.gnome_forest || sessionMode.isLocked) return;
+        if (!this.gnome_auto_tiling.gnome_forest || sessionMode.isLocked) return;
 
         if (this.skipping) {
             this.skipping = false;
@@ -97,7 +103,7 @@ export class GnomeMonitors {
             this.stop_retry();
 
             this.retry = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-                ext.main_loop.later(() => this.update());
+                this.main_loop.later(() => this.update());
 
                 this.retry = null;
                 return GLib.SOURCE_REMOVE;
@@ -110,7 +116,7 @@ export class GnomeMonitors {
         for (const mon of Main.layoutManager.monitors) {
             const monitor = lib.monitorID(mon.index);
             const area = new Mtk.Rectangle({ x: mon.x, y: mon.y, width: mon.width, height: mon.height });
-            monitors.set(monitor, { area, ws: ext.desktop.work_area(monitor) });
+            monitors.set(monitor, { area, ws: this.desktop.work_area(monitor) });
         }
 
         const update = this.monitors.update(primary, monitors, () => this.placements());
@@ -131,12 +137,11 @@ export class GnomeMonitors {
 
     /** Fits every tree to its monitor's work area again */
     retile() {
-        const { ext } = this;
-        if (!ext.gnome_auto_tiling.gnome_forest) return;
+        if (!this.gnome_auto_tiling.gnome_forest) return;
 
-        const forest = ext.gnome_auto_tiling.gnome_forest.forest;
+        const forest = this.gnome_auto_tiling.gnome_forest.forest;
         for (const fork of forest.toplevels()) {
-            ext.gnome_layout.fit(forest, fork);
+            this.gnome_layout.fit(forest, fork);
         }
     }
 
@@ -170,18 +175,17 @@ export class GnomeMonitors {
 
         return (
             monitors_have_areas(areas)
-            && work_area_known(display.get_monitor_geometry(primary), this.ext.desktop.work_area(primary))
+            && work_area_known(display.get_monitor_geometry(primary), this.desktop.work_area(primary))
         );
     }
 
     /** Each tiled window's monitor before, which is its tree's, and now */
     private *placements(): Generator<[MonitorID, MonitorID]> {
-        const { ext } = this;
-        for (const [entity, w] of ext.windows.entries()) {
-            if (!w.handle.actor_exists() || !ext.gnome_auto_tiling.gnome_forest?.forest.is_tiled(entity)) continue;
+        for (const [entity, w] of this.windows.entries()) {
+            if (!w.handle.actor_exists() || !this.gnome_auto_tiling.gnome_forest?.forest.is_tiled(entity)) continue;
 
             yield [
-                placement(ext.gnome_auto_tiling.gnome_forest?.forest.fork_of(w.entity) ?? null, w.handle)[0],
+                placement(this.gnome_auto_tiling.gnome_forest?.forest.fork_of(w.entity) ?? null, w.handle)[0],
                 w.handle.monitor_id(),
             ];
         }
@@ -189,10 +193,9 @@ export class GnomeMonitors {
 
     /** Moves the trees of the monitors that changed, as `changes` says, one every 500 ms */
     private migrate(changes: Map<MonitorID, MonitorID>) {
-        const { ext } = this;
-        if (!ext.gnome_auto_tiling.gnome_forest) return;
+        if (!this.gnome_auto_tiling.gnome_forest) return;
 
-        const forest = ext.gnome_auto_tiling.gnome_forest.forest;
+        const forest = this.gnome_auto_tiling.gnome_forest.forest;
         const plan = this.monitors.plan(Array.from(forest.toplevels()), changes);
         if (!plan.length) return;
 
@@ -201,7 +204,7 @@ export class GnomeMonitors {
         new exec.OnceExecutor<TreeMigration, TreeMigration[]>(plan).start(
             500,
             step => {
-                ext.gnome_layout.migrate(forest, migrations, step);
+                this.gnome_layout.migrate(forest, migrations, step);
                 return true;
             },
             () => this.retile(),

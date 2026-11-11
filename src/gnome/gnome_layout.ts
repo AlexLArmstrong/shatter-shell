@@ -3,12 +3,18 @@ import Meta from 'gi://Meta';
 import type { Forest } from '../core/forest.js';
 import type { Fork } from '../core/fork.js';
 import type { Rect } from '../core/geom.js';
+import type { Grab } from '../core/grab.js';
+import type { LayoutSizes } from '../core/layout_sizes.js';
 import type { Migrations } from '../core/migrations.js';
 import type { Migration } from '../core/monitor_changes.js';
 import type { Movement } from '../core/movement.js';
 import type { Layout, NodeStack } from '../core/node.js';
+import type { TilingMode } from '../core/tiling_mode.js';
 import type { Window } from '../core/window.js';
-import type { Ext } from '../extension.js';
+import type { Windows } from '../core/windows.js';
+import type { ExtensionSettings } from '../settings.js';
+import type { GnomeOverlay } from './gnome_overlay.js';
+import type { GnomeWindows } from './gnome_windows.js';
 import type { MutterWindow } from './mutter_window.js';
 
 import { Log } from '../log.js';
@@ -19,15 +25,22 @@ import { type Stack, TAB_HEIGHT_UNSCALED } from '../stack.js';
  * where the tree puts them, and moves trees to other monitors.
  */
 export class GnomeLayout {
-    constructor(private readonly ext: Ext) {}
+    constructor(
+        private readonly settings: ExtensionSettings,
+        private readonly windows: Windows<MutterWindow>,
+        private readonly sizes: LayoutSizes,
+        private readonly grab: Grab,
+        private readonly tiling_mode: TilingMode,
+        private readonly overlay: GnomeOverlay,
+        private readonly gnome_windows: GnomeWindows,
+    ) {}
 
     /** The layout of `forest`'s trees, with the extension's sizes, and whether the user is moving a window */
     layout(forest: Forest<Stack>): Layout {
-        const { ext } = this;
         return forest.layout({
-            gap_inner_half: ext.sizes.gap_inner_half,
-            tab_height: () => ext.sizes.scale * TAB_HEIGHT_UNSCALED,
-            manually_moved: () => ext.grab.window !== null || ext.tiling_mode.resizing,
+            gap_inner_half: this.sizes.gap_inner_half,
+            tab_height: () => this.sizes.scale * TAB_HEIGHT_UNSCALED,
+            manually_moved: () => this.grab.window !== null || this.tiling_mode.resizing,
         });
     }
 
@@ -49,19 +62,18 @@ export class GnomeLayout {
 
     /** Moves every window to where the tree put it, and places the tab bars that need it */
     arrange(forest: Forest<Stack>) {
-        const { ext } = this;
         for (const [entity, r] of forest.requested) {
-            const window = ext.windows.get(entity);
+            const window = this.windows.get(entity);
             if (!window) continue;
 
             let on_complete = () => {
                 if (!window.handle.actor_exists()) return;
             };
 
-            if (ext.tiling_mode.window !== null) {
-                if (ext.tiling_mode.window === entity) {
+            if (this.tiling_mode.window !== null) {
+                if (this.tiling_mode.window === entity) {
                     on_complete = () => {
-                        ext.overlay.place(window.handle.rect());
+                        this.overlay.place(window.handle.rect());
 
                         if (!window.handle.actor_exists()) return;
                     };
@@ -90,25 +102,23 @@ export class GnomeLayout {
 
     /** Moves the tree of one step of `migrations` to its monitor and workspace, along with its windows */
     migrate(forest: Forest<Stack>, migrations: Migrations<Stack>, step: Migration<Fork, MonitorID>) {
-        const { ext } = this;
-
         const windows = [];
         for (const leaf of forest.iter(step.tree)) {
             if (!leaf.is_leaf()) continue;
 
             for (const entity of leaf.inner.entities) {
-                const window = ext.windows.get(entity);
+                const window = this.windows.get(entity);
                 if (window) windows.push(window);
             }
         }
 
-        for (const window of windows) ext.gnome_windows.size_signals_block(window);
+        for (const window of windows) this.gnome_windows.size_signals_block(window);
 
         const workspace = migrations.apply(this.layout(forest), step);
         for (const window of windows) window.handle.meta.change_workspace_by_index(workspace, true);
         this.arrange(forest);
 
-        for (const window of windows) ext.gnome_windows.size_signals_unblock(window);
+        for (const window of windows) this.gnome_windows.size_signals_unblock(window);
     }
 
     /** Fits a tree to a work area, as {@link Forest.fit} does, and moves its windows there */
@@ -116,7 +126,7 @@ export class GnomeLayout {
         forest.fit(this.layout(forest), fork);
 
         const lone = fork.left.lone_window();
-        const window = lone === null ? null : this.ext.windows.get(lone);
+        const window = lone === null ? null : this.windows.get(lone);
         if (window) window.handle.smart_gapped = fork.smart_gapped;
 
         this.arrange(forest);
@@ -124,7 +134,6 @@ export class GnomeLayout {
 
     /** Moves a window, ignoring the size changes that this makes */
     private move(window: Window<MutterWindow>, rect: Rect, on_complete: () => void) {
-        const { ext } = this;
         if (!(window.handle.meta instanceof Meta.Window)) {
             Log.error(`attempting to a window entity in a tree which lacks a Meta.Window`);
             return;
@@ -137,10 +146,10 @@ export class GnomeLayout {
             return;
         }
 
-        ext.gnome_windows.size_signals_block(window);
+        this.gnome_windows.size_signals_block(window);
         window.handle.move(rect, () => {
             on_complete();
-            ext.gnome_windows.size_signals_unblock(window);
+            this.gnome_windows.size_signals_unblock(window);
         });
     }
 }

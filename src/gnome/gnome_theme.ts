@@ -1,12 +1,10 @@
-import type { Misc } from '@girs/gnome-shell';
-import type GObject from 'gi://GObject';
-
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { Signals } from '../core/signals.js';
 import type { ExtensionSettings } from '../settings.js';
+import type { MainLoop } from './main_loop.js';
+import type { ShellSignals } from './shell_signals.js';
 
 import { Style, style_of } from '../core/style.js';
 import { Log } from '../log.js';
@@ -38,22 +36,22 @@ export class GnomeTheme {
     /** The stylesheet that goes with GNOME's settings, as last read */
     style: Style = Style.dark;
 
-    /**
-     * @param defer Runs a function once the main loop is idle
-     */
     constructor(
         private readonly settings: ExtensionSettings,
-        private readonly defer: (func: () => void) => void,
+        private readonly main_loop: MainLoop,
+        private readonly signals: ShellSignals,
     ) {}
 
     /** Connects to GNOME's color scheme and high contrast settings */
-    attach(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
-        const changed = () => this.defer(() => this.on_changed());
+    attach() {
+        const changed = () => this.main_loop.later(() => this.on_changed());
 
-        signals.connect(this.settings.desktop_interface, settings =>
+        this.signals.connect(this.settings.desktop_interface, settings =>
             settings.connect('changed::color-scheme', changed),
         );
-        signals.connect(this.settings.a11y_interface, settings => settings.connect('changed::high-contrast', changed));
+        this.signals.connect(this.settings.a11y_interface, settings =>
+            settings.connect('changed::high-contrast', changed),
+        );
     }
 
     private on_changed() {

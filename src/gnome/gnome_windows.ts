@@ -1,4 +1,3 @@
-import type { Misc } from '@girs/gnome-shell';
 import type GObject from 'gi://GObject';
 import type Mtk from 'gi://Mtk';
 import type Shell from 'gi://Shell';
@@ -7,9 +6,15 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { Config } from '../config.js';
+import type { FocusHistory } from '../core/focus_history.js';
 import type { Rect } from '../core/geom.js';
-import type { Signals } from '../core/signals.js';
-import type { Ext } from '../extension.js';
+import type { TilingRules } from '../core/window.js';
+import type { ExtensionSettings } from '../settings.js';
+import type { MainLoop } from './main_loop.js';
+import type { MutterDesktop } from './mutter_desktop.js';
+import type { MutterWindow } from './mutter_window.js';
+import type { ShellSignals } from './shell_signals.js';
 
 import { here, place_of } from '../core/desktop.js';
 import { Events } from '../core/events.js';
@@ -24,12 +29,6 @@ const wom = global.workspace_manager;
 const wim = global.window_manager;
 const { modalActorFocusStack } = Main;
 
-/**
- * The GNOME side of the windows that the extension manages: it connects to mutter's signals about
- * them, creates and forgets them, and carries out what the Windows service decides when they're
- * focused, minimized, maximized or closed. It works on the tree through Ext until the tree has its
- * own service.
- */
 /**
  * What happens to the managed windows, which the parts above GnomeWindows listen to, so that it
  * doesn't need to know them
@@ -60,6 +59,12 @@ export type WindowEvents = {
     tilable_changed: [window: Window<mutter.MutterWindow>, tilable: boolean];
 };
 
+/**
+ * The GNOME side of the windows that the extension manages: it connects to mutter's signals about
+ * them, creates and forgets them, and carries out what the Windows service decides when they're
+ * focused, minimized, maximized or closed. What the parts above it do then, they do as they listen
+ * to its {@link WindowEvents}.
+ */
 export class GnomeWindows {
     /** What happens to the windows */
     readonly events = new Events<WindowEvents>();
@@ -69,11 +74,26 @@ export class GnomeWindows {
 
     private readonly size_requests: Map<GObject.Object, SignalID> = new Map();
 
-    constructor(private readonly ext: Ext) {}
+    constructor(
+        private readonly settings: ExtensionSettings,
+        private readonly conf: Config,
+        private readonly rules: TilingRules,
+        private readonly main_loop: MainLoop,
+        private readonly signals: ShellSignals,
+        private readonly desktop: MutterDesktop,
+        private readonly windows: Windows<MutterWindow>,
+        private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
+        /** Makes the handle of a window that mutter created */
+        private readonly make_handle: (entity: WindowId, meta: Meta.Window, app: Shell.App) => mutter.MutterWindow,
+    ) {}
 
     /** Connects to mutter's signals about windows */
-    attach(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
-        signals.connect(wim, () =>
+    attach() {
+        this.signals.connect(this.settings.ext, settings =>
+            settings.connect('changed::active-hint', () => this.show_border_on_focused()),
+        );
+
+        this.signals.connect(wim, () =>
             wim.connect('size-change', (_, actor, event) => {
                 const meta = actor.get_meta_window();
                 if (!meta) return;
@@ -88,30 +108,30 @@ export class GnomeWindows {
             }),
         );
 
-        signals.connect(display, () =>
+        this.signals.connect(display, () =>
             display.connect('window-created', (_, window) => {
                 this.add_later(window);
             }),
         );
 
-        signals.connect(wim, () =>
+        this.signals.connect(wim, () =>
             wim.connect('switch-workspace', () => {
                 this.hide_all_borders();
             }),
         );
 
         // Bind show desktop and remove the active hint
-        signals.connect(wom, () =>
+        this.signals.connect(wom, () =>
             wom.connect('showing-desktop-changed', () => {
                 this.hide_all_borders();
-                this.ext.focus_history.clear();
+                this.focus_history.clear();
             }),
         );
     }
 
     /** Connects to mutter's changes of focus, which only works once the shell is idle after starting */
-    attach_focus(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
-        signals.connect(display, () =>
+    attach_focus() {
+        this.signals.connect(display, () =>
             display.connect('notify::focus-window', () => {
                 // Disallow refocus if a modal window is active
                 if (Main.modalCount !== 0 && modalActorFocusStack.length) {
@@ -122,7 +142,7 @@ export class GnomeWindows {
 
                 // Delay in case the focused window was not focused yet.
                 // Note: Fixes Intellij IDE windows.
-                this.ext.main_loop.later(() => {
+                this.main_loop.later(() => {
                     const meta_window = global.display.get_focus_window() as Meta.Window | null;
                     const focused =
                         meta_window === null
@@ -132,7 +152,7 @@ export class GnomeWindows {
                                   desktop: meta_window.window_type === Meta.WindowType.DESKTOP,
                               });
 
-                    const change = this.ext.windows.focus_changed(focused, this.ext.focus_history);
+                    const change = this.windows.focus_changed(focused, this.focus_history);
                     switch (change.kind) {
                         case 'focused':
                             this.on_focused(change.window);
@@ -153,7 +173,7 @@ export class GnomeWindows {
 
     /** Puts the focus back on the window that had it last, if it's shown where the user is */
     refocus() {
-        const window = this.ext.windows.refocus_target(this.ext.focus_history);
+        const window = this.windows.refocus_target(this.focus_history);
 
         if (window && window.handle.same_monitor() && window.handle.same_workspace() && !window.handle.meta.minimized) {
             window.handle.request_activate(false);
@@ -164,7 +184,7 @@ export class GnomeWindows {
 
     /** Disconnects from every window, and stops the pending size updates */
     detach() {
-        for (const win of this.ext.windows.values()) {
+        for (const win of this.windows.values()) {
             for (const signal of win.handle.signals) win.handle.meta.disconnect(signal);
             win.handle.signals = [];
             win.handle.tilable_signals = [];
@@ -218,7 +238,7 @@ export class GnomeWindows {
      * used when the extension is re-enabled.
      */
     reconnect_each_windows_signals() {
-        for (const window of this.ext.windows.values()) {
+        for (const window of this.windows.values()) {
             this.disconnect_tilable_window_signals(window);
             window.handle.bind_window_events();
             window.handle.was_tilable = false;
@@ -228,7 +248,6 @@ export class GnomeWindows {
 
     /** Calls a function once no window is queued to move any more */
     private when_moved(func: () => void) {
-        const { ext } = this;
         if (this.movements.size === 0) {
             func();
             return;
@@ -238,22 +257,22 @@ export class GnomeWindows {
             if (this.movements.size !== 0) return GLib.SOURCE_CONTINUE;
 
             func();
-            ext.main_loop.timeouts.delete(source);
+            this.main_loop.timeouts.delete(source);
             return GLib.SOURCE_REMOVE;
         });
-        ext.main_loop.timeouts.add(source);
+        this.main_loop.timeouts.add(source);
     }
 
     /** Runs `react` from the main loop, once it's idle, if the window is still there by then */
     private later(win: Window<mutter.MutterWindow>, react: () => void) {
-        this.ext.main_loop.later(() => {
+        this.main_loop.later(() => {
             if (win.handle.actor_exists()) react();
         });
     }
 
     /** Adds a window that mutter created, once the main loop is idle, if it has an actor by then */
     add_later(meta: Meta.Window) {
-        this.ext.main_loop.later(() => {
+        this.main_loop.later(() => {
             const actor = meta.get_compositor_private<Meta.WindowActor | null>();
             if (actor) this.on_window_create(meta, actor);
         });
@@ -262,7 +281,7 @@ export class GnomeWindows {
     /** Queues a movement of the window to `rect`, which is carried out once the main loop is idle */
     move_later(window: Window<mutter.MutterWindow>, rect: Rect) {
         this.movements.set(window.entity, rect);
-        this.ext.main_loop.later(() => this.move(window));
+        this.main_loop.later(() => this.move(window));
     }
 
     /** Carries out the movement queued for the window, if there still is one */
@@ -334,13 +353,13 @@ export class GnomeWindows {
     /** Fetches the window component from the entity associated with the metacity window metadata. */
     get_window(meta: Meta.Window): Window<mutter.MutterWindow> | null {
         const entity = this.window_entity(meta);
-        return entity === null ? null : (this.ext.windows.get(entity) ?? null);
+        return entity === null ? null : (this.windows.get(entity) ?? null);
     }
 
     on_destroy(win: WindowId) {
-        this.ext.focus_history.forget(win);
+        this.focus_history.forget(win);
 
-        const window = this.ext.windows.get(win);
+        const window = this.windows.get(win);
         if (!window) return;
 
         const stack = window.handle.stack;
@@ -355,13 +374,13 @@ export class GnomeWindows {
         this.events.emit('destroyed', window, stack);
 
         this.movements.delete(win);
-        this.ext.windows.delete(win);
+        this.windows.delete(win);
     }
 
     /** Triggered when a window has been focused */
     on_focused(win: Window<mutter.MutterWindow>) {
         // Track history of focused windows, but do not permit duplicates.
-        this.ext.focus_history.focused(win.entity, this.ext.desktop.active_workspace());
+        this.focus_history.focused(win.entity, this.desktop.active_workspace());
 
         this.size_signals_unblock(win);
 
@@ -369,7 +388,7 @@ export class GnomeWindows {
 
         this.show_border_on_focused();
 
-        if (this.ext.conf.log_on_focus) {
+        if (this.conf.log_on_focus) {
             let msg =
                 `focused Window(${win.entity}) {\n`
                 + `  class: "${win.handle.meta.get_wm_class()}",\n`
@@ -385,21 +404,21 @@ export class GnomeWindows {
 
     show_border_on_focused() {
         const focus = this.get_focused_window();
-        for (const win of this.ext.windows.values()) {
+        for (const win of this.windows.values()) {
             if (win != focus) win.handle.hide_border();
         }
         if (focus) focus.handle.show_border();
     }
 
     hide_all_borders() {
-        for (const win of this.ext.windows.values()) {
+        for (const win of this.windows.values()) {
             win.handle.hide_border();
         }
     }
 
     maximized_on_active_display(): boolean {
-        const aws = here(this.ext.desktop);
-        for (const window of this.ext.windows.values()) {
+        const aws = here(this.desktop);
+        for (const window of this.windows.values()) {
             if (!window.handle.actor_exists()) continue;
 
             const wws = place_of(window.handle);
@@ -413,7 +432,7 @@ export class GnomeWindows {
 
     /** Handle window minimization notifications */
     on_minimize(win: Window<mutter.MutterWindow>) {
-        if (this.get_focused_window() == win && this.ext.settings.get_active_hint()) {
+        if (this.get_focused_window() == win && this.settings.get_active_hint()) {
             if (win.handle.meta.minimized) {
                 win.handle.hide_border();
             } else {
@@ -448,7 +467,7 @@ export class GnomeWindows {
      * listeners, which tile or untile it.
      */
     reconsider(window: Window<mutter.MutterWindow>, update: boolean = true) {
-        const tilable = window.is_tilable(this.ext.rules);
+        const tilable = window.is_tilable(this.rules);
         if (window.handle.was_tilable === tilable) return;
         window.handle.was_tilable = tilable;
 
@@ -485,7 +504,7 @@ export class GnomeWindows {
     /** Fetches the window entity which is associated with the metacity window metadata. */
     window_entity(meta: Meta.Window): WindowId | null {
         const entity = meta.get_stable_sequence();
-        if (this.ext.windows.has(entity)) return entity;
+        if (this.windows.has(entity)) return entity;
 
         // If not found, create a new entity with a MutterWindow component.
         const actor = meta.get_compositor_private<Meta.WindowActor | null>();
@@ -496,13 +515,13 @@ export class GnomeWindows {
         const window_app = mutter.window_tracker.get_window_app(meta) as Shell.App | null;
         if (!window_app) return null;
 
-        const win = new Window(new mutter.MutterWindow(entity, meta, window_app, this.ext));
-        this.ext.windows.add(win);
+        const win = new Window(this.make_handle(entity, meta, window_app));
+        this.windows.add(win);
 
         const grab_focus = () => {
             this.when_moved(() => {
-                const window = this.ext.windows.get(entity);
-                if (window) this.ext.main_loop.later(() => window.handle.request_activate(false));
+                const window = this.windows.get(entity);
+                if (window) this.main_loop.later(() => window.handle.request_activate(false));
             });
         };
 
@@ -513,14 +532,14 @@ export class GnomeWindows {
 
     /** Returns the tilable window(s) that the mouse pointer is currently hovering above. */
     *windows_at_pointer(cursor: Mtk.Rectangle, monitor: MonitorID, workspace: WorkspaceID) {
-        for (const window of this.ext.windows.values()) {
+        for (const window of this.windows.values()) {
             if (
                 !window.handle.actor_exists()
                 || window.handle.monitor_id() != monitor
                 || window.handle.workspace_id() != workspace
             )
                 continue;
-            if (window.is_tilable(this.ext.rules) && window.handle.rect().contains_rect(cursor)) yield window;
+            if (window.is_tilable(this.rules) && window.handle.rect().contains_rect(cursor)) yield window;
         }
     }
 }

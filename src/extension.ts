@@ -1,5 +1,4 @@
 import GLib from 'gi://GLib';
-import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
@@ -7,17 +6,20 @@ import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { TreeEnv } from './core/forest.js';
+import type { ShellSignals } from './gnome/shell_signals.js';
 import type { Indicator } from './panel_settings.js';
 
 import * as Config from './config.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeFocus } from './gnome/gnome_focus.js';
+import { GnomeForest } from './gnome/gnome_forest.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeMonitors } from './gnome/gnome_monitors.js';
 import { GnomeOverlay } from './gnome/gnome_overlay.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
+import { GnomeTheme } from './gnome/gnome_theme.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import { GnomeWindows } from './gnome/gnome_windows.js';
 import { GnomeWorkspaces } from './gnome/gnome_workspaces.js';
@@ -29,8 +31,8 @@ import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
+import { Stack } from './stack.js';
 const { layoutManager, overview, panel, screenShield } = Main;
-import type { Misc } from '@girs/gnome-shell';
 
 import type { TabBars } from './core/node.js';
 import type { TilingRules } from './core/window.js';
@@ -43,7 +45,6 @@ import { Signals } from './core/signals.js';
 import { Startup } from './core/startup.js';
 import { TilingMode } from './core/tiling_mode.js';
 import { Windows } from './core/windows.js';
-import { GnomeTheme } from './gnome/gnome_theme.js';
 import { Log } from './log.js';
 import { get_current_path } from './paths.js';
 const { monitorID } = Lib;
@@ -53,74 +54,56 @@ const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: b
 export class Ext {
     extension: ShatterShellExtension | null;
 
-    /** Runs callbacks from the main loop once it's idle, in order */
-    readonly main_loop = new MainLoop();
-
-    /** Mechanism for managing keybindings */
-    keybindings: Keybindings.Keybindings = new Keybindings.Keybindings(this);
+    // What the parts share, which needs nothing else
 
     /** Manage interactions with GSettings */
-    settings: Settings.ExtensionSettings = new Settings.ExtensionSettings();
-
-    // Widgets
-
-    /** Shows where a window goes, as it's grabbed or tiled by keyboard */
-    readonly overlay = new GnomeOverlay();
-
-    // State
-
-    /** Animate window movements */
-    animate_windows: boolean = true;
+    readonly settings = new Settings.ExtensionSettings();
 
     readonly conf: Config.Config;
 
-    /** Loads the extension's stylesheet that goes with GNOME's color scheme */
-    readonly gnome_theme = new GnomeTheme(this.settings, func => this.main_loop.later(func));
+    /** Runs callbacks from the main loop once it's idle, in order */
+    readonly main_loop = new MainLoop();
 
-    /** The sizes in pixels that the layout uses: the gaps, the snap-to-grid cells, and the scale factor */
-    readonly sizes = new LayoutSizes(St.ThemeContext.get_for_stage(global.stage).scale_factor);
+    /** The signals connected to global objects, which are disconnected when the extension is disabled */
+    private readonly signals: ShellSignals = new Signals();
 
-    /** Opens the floating exceptions, and applies them to the windows */
-    readonly gnome_exceptions: GnomeExceptions;
     /** Where the user is, and what the monitors leave for windows */
     readonly desktop = new MutterDesktop();
 
-    /** The window that the keyboard's tiling mode tiles, if it's on */
-    readonly tiling_mode = new TilingMode();
-
-    /** The window that the user is grabbing, if any */
-    readonly grab = new Grab();
-
-    /** Connects GNOME's grabs to {@link grab} */
-    readonly gnome_grab = new GnomeGrab(this, this.grab);
-
-    /** Reads the gaps and the scale factor, and lays the trees out again when they change */
-    readonly gnome_sizes = new GnomeSizes(this);
-    /** Connects GNOME's windows to {@link windows} */
-    readonly gnome_windows = new GnomeWindows(this);
-
-    /** Lays out the tree and moves its windows in GNOME */
-    readonly gnome_layout = new GnomeLayout(this);
-
-    /** Connects GNOME's workspaces to the trees and the focus */
-    readonly gnome_workspaces = new GnomeWorkspaces(this);
-
-    /** The monitors as last seen, which the trees are fitted to */
-    readonly monitors = new Monitors<MonitorID, Mtk.Rectangle>(monitorID(global.display.get_primary_monitor()));
-
-    /** Reads the monitors from GNOME, and fits or moves the trees when they change */
-    readonly gnome_monitors = new GnomeMonitors(this, this.monitors);
+    /** Every window that the extension manages */
+    readonly windows = new Windows<mutter.MutterWindow>();
 
     /** Which windows were focused most recently, overall and on each workspace */
     readonly focus_history = new FocusHistory<WindowId, WorkspaceID>((a, b) => a === b);
 
+    /** The sizes in pixels that the layout uses: the gaps, the snap-to-grid cells, and the scale factor */
+    readonly sizes = new LayoutSizes(St.ThemeContext.get_for_stage(global.stage).scale_factor);
+
+    /** The window that the user is grabbing, if any */
+    readonly grab = new Grab();
+
+    /** The window that the keyboard's tiling mode tiles, if it's on */
+    readonly tiling_mode = new TilingMode();
+
+    /** Shows where a window goes, as it's grabbed or tiled by keyboard */
+    readonly overlay = new GnomeOverlay();
+
+    /** The monitors as last seen, which the trees are fitted to */
+    readonly monitors = new Monitors<MonitorID, Mtk.Rectangle>(monitorID(global.display.get_primary_monitor()));
+
     /** Whether the extension is still starting, while it adds the windows that were there already */
     readonly startup = new Startup();
 
+    /** Animate window movements */
+    animate_windows: boolean = true;
+
     was_locked: boolean = false;
 
-    /** The signals connected to global objects, which are disconnected when the extension is disabled */
-    private readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
+    /** The settings that decide which windows may be tiled */
+    readonly rules: TilingRules = {
+        oversized: () => [this.settings.get_oversized_window_width(), this.settings.get_oversized_window_height()],
+        shall_float: (wm_class, title) => this.conf.window_shall_float(wm_class, title),
+    };
 
     /** Draws the tab bars of the tree's tabbed leaves again */
     readonly tab_bars: TabBars = {
@@ -145,33 +128,173 @@ export class Ext {
         warn: message => Log.warn(message),
     };
 
-    /** The settings that decide which windows may be tiled */
-    readonly rules: TilingRules = {
-        oversized: () => [this.settings.get_oversized_window_width(), this.settings.get_oversized_window_height()],
-        shall_float: (wm_class, title) => this.conf.window_shall_float(wm_class, title),
-    };
+    /** Mechanism for managing keybindings */
+    readonly keybindings = new Keybindings.Keybindings(this);
 
-    /** Every window that the extension manages */
-    readonly windows = new Windows<mutter.MutterWindow>();
+    // The GNOME parts, each built from what it uses, in the order of what they use
 
-    // Systems
+    /** Connects GNOME's windows to {@link windows} */
+    readonly gnome_windows: GnomeWindows;
+
+    /** Lays out the tree and moves its windows in GNOME */
+    readonly gnome_layout: GnomeLayout;
 
     /** Switches auto-tiling on and off, and holds the auto-tiler while it's on */
-    readonly gnome_auto_tiling = new GnomeAutoTiling(this.settings, this);
+    readonly gnome_auto_tiling: GnomeAutoTiling;
 
     /** Moves the keyboard focus to the window or tab in a direction */
-    readonly gnome_focus = new GnomeFocus(this);
+    readonly gnome_focus: GnomeFocus;
 
-    /** Calculates window placements when tiling and focus-switching */
-    readonly gnome_tiling_mode = new GnomeTilingMode(this);
+    /** Reads the monitors from GNOME, and fits or moves the trees when they change */
+    readonly gnome_monitors: GnomeMonitors;
+
+    /** The keyboard's tiling mode */
+    readonly gnome_tiling_mode: GnomeTilingMode;
+
+    /** Connects GNOME's grabs to {@link grab} */
+    readonly gnome_grab: GnomeGrab;
+
+    /** Reads the layout's sizes from the settings and the theme, and lays the trees out again */
+    readonly gnome_sizes: GnomeSizes;
+
+    /** Connects GNOME's workspaces to the trees and the focus */
+    readonly gnome_workspaces: GnomeWorkspaces;
+
+    /** Opens the floating exceptions, and applies them to the windows */
+    readonly gnome_exceptions: GnomeExceptions;
+
+    /** Loads the extension's stylesheet that goes with GNOME's color scheme */
+    readonly gnome_theme: GnomeTheme;
 
     constructor(extension: ShatterShellExtension, conf: Config.Config) {
         this.extension = extension;
+        this.conf = conf;
+
+        const { settings, main_loop, signals, desktop, windows, focus_history, sizes, grab, overlay } = this;
+        const { rules, tab_bars, tiling_mode, startup } = this;
+
+        const gnome_windows = (this.gnome_windows = new GnomeWindows(
+            settings,
+            conf,
+            rules,
+            main_loop,
+            signals,
+            desktop,
+            windows,
+            focus_history,
+            (entity, meta, app) => new mutter.MutterWindow(entity, meta, app, this),
+        ));
+        const gnome_layout = (this.gnome_layout = new GnomeLayout(
+            settings,
+            windows,
+            sizes,
+            grab,
+            tiling_mode,
+            overlay,
+            gnome_windows,
+        ));
+        const gnome_auto_tiling = (this.gnome_auto_tiling = new GnomeAutoTiling(
+            settings,
+            rules,
+            main_loop,
+            desktop,
+            windows,
+            startup,
+            this.tree_env,
+            gnome_windows,
+            forest =>
+                new GnomeForest(
+                    settings,
+                    rules,
+                    main_loop,
+                    desktop,
+                    windows,
+                    focus_history,
+                    overlay,
+                    startup,
+                    tab_bars,
+                    gnome_windows,
+                    gnome_layout,
+                    leaf => new Stack(this, leaf),
+                    forest,
+                ),
+        ));
+        const gnome_focus = (this.gnome_focus = new GnomeFocus(windows, gnome_windows, gnome_auto_tiling));
+        const gnome_monitors = (this.gnome_monitors = new GnomeMonitors(
+            settings,
+            main_loop,
+            signals,
+            desktop,
+            windows,
+            gnome_layout,
+            gnome_auto_tiling,
+            this.monitors,
+        ));
+        const gnome_tiling_mode = (this.gnome_tiling_mode = new GnomeTilingMode(
+            rules,
+            main_loop,
+            desktop,
+            windows,
+            sizes,
+            tiling_mode,
+            overlay,
+            tab_bars,
+            this.keybindings,
+            gnome_windows,
+            gnome_layout,
+            gnome_auto_tiling,
+            gnome_focus,
+        ));
+        this.gnome_grab = new GnomeGrab(
+            settings,
+            rules,
+            main_loop,
+            signals,
+            desktop,
+            windows,
+            sizes,
+            overlay,
+            gnome_windows,
+            gnome_layout,
+            gnome_auto_tiling,
+            gnome_focus,
+            gnome_tiling_mode,
+            grab,
+        );
+        this.gnome_sizes = new GnomeSizes(
+            settings,
+            signals,
+            windows,
+            sizes,
+            gnome_windows,
+            gnome_layout,
+            gnome_auto_tiling,
+            gnome_tiling_mode,
+        );
+        this.gnome_workspaces = new GnomeWorkspaces(
+            rules,
+            main_loop,
+            signals,
+            desktop,
+            windows,
+            focus_history,
+            gnome_windows,
+            gnome_auto_tiling,
+            gnome_monitors,
+            gnome_tiling_mode,
+        );
+        this.gnome_exceptions = new GnomeExceptions(
+            conf,
+            rules,
+            main_loop,
+            windows,
+            startup,
+            gnome_windows,
+            gnome_auto_tiling,
+        );
+        this.gnome_theme = new GnomeTheme(settings, main_loop, signals);
 
         this.gnome_sizes.load();
-
-        this.conf = conf;
-        this.gnome_exceptions = new GnomeExceptions(conf, this);
 
         // The parts above GnomeWindows listen to what happens to the windows, in this order
         this.gnome_grab.listen();
@@ -192,20 +315,14 @@ export class Ext {
 
     /** Begin listening for signals from windows, and add any pre-existing windows. */
     signals_attach() {
-        this.gnome_theme.attach(this.signals);
+        this.gnome_theme.attach();
 
         this.gnome_tiling_mode.queue.start(100, movement => {
             movement();
             return true;
         });
 
-        this.gnome_monitors.attach(this.signals);
-
-        this.signals.connect(this.settings.ext, settings =>
-            settings.connect('changed::active-hint', () => this.gnome_windows.show_border_on_focused()),
-        );
-
-        this.gnome_sizes.attach(this.signals);
+        this.gnome_monitors.attach();
 
         this.signals.connect(sessionMode, () =>
             sessionMode.connect('updated', () => {
@@ -238,7 +355,7 @@ export class Ext {
         this.main_loop.later(() => {
             if (screenShield?.locked) this.gnome_monitors.update();
 
-            this.gnome_windows.attach_focus(this.signals);
+            this.gnome_windows.attach_focus();
 
             const window = this.gnome_windows.get_focused_window();
             if (window) {
@@ -248,10 +365,12 @@ export class Ext {
             return false;
         });
 
-        this.gnome_grab.attach(this.signals);
-        this.gnome_windows.attach(this.signals);
+        this.gnome_grab.attach();
+        this.gnome_windows.attach();
 
-        this.gnome_workspaces.attach(this.signals);
+        this.gnome_workspaces.attach();
+
+        this.gnome_sizes.attach();
 
         // Modes
 
