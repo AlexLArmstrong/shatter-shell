@@ -133,7 +133,7 @@ export class GnomeGrab {
         // The tiled window under the pointer, or else the window's sibling in its fork
         let attach_to: Window<MutterWindow> | null = null;
         for (const found of ext.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
-            if (found !== win && at.attached.contains(found.entity)) {
+            if (found !== win && at.forest.is_tiled(found.entity)) {
                 attach_to = found;
                 break;
             }
@@ -204,7 +204,7 @@ export class GnomeGrab {
             minimized: win.handle.meta.minimized,
             maximized: win.handle.is_maximized(),
             tiling: at !== null,
-            tiled: at?.attached.contains(win.entity) ?? false,
+            tiled: at?.forest.is_tiled(win.entity) ?? false,
             other_monitor: monitor !== win.handle.monitor_id(),
             pointer_in_work_area: win.handle.meta.get_work_area_for_monitor(monitor).contains_rect(pointer),
             pointer: [pointer.x, pointer.y],
@@ -241,7 +241,7 @@ export class GnomeGrab {
         const at = ext.auto_tiler;
         if (!at) return;
 
-        const fork = at.attached.get(win.entity);
+        const fork = at.forest.fork_of(win.entity);
         if (!fork) {
             Log.error(`no fork entity found`);
             return;

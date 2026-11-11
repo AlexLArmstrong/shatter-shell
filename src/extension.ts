@@ -291,7 +291,7 @@ export class Ext {
 
                     case WindowEventType.Fullscreen:
                         if (this.auto_tiler) {
-                            const attachment = this.auto_tiler.attached.get(win.entity);
+                            const attachment = this.auto_tiler.forest.fork_of(win.entity);
                             if (attachment) {
                                 if (!win.handle.meta.is_fullscreen()) {
                                     this.auto_tiler.reflow(this, win.entity);
@@ -357,7 +357,7 @@ export class Ext {
 
         // The workspaces of the tiled windows on the monitor that stay where they are
         const occupied = [];
-        for (const [entity] of this.auto_tiler.attached.iter()) {
+        for (const [entity] of this.auto_tiler.forest.tiled()) {
             const win = this.windows.get(entity);
 
             if (win && !win.reassignment && win.handle.monitor_id() === monitor)
@@ -526,7 +526,7 @@ export class Ext {
      */
     on_workspace_changed(win: Window<mutter.MutterWindow>) {
         if (this.auto_tiler && !win.floating) {
-            if (this.auto_tiler.attached.contains(win.entity)) {
+            if (this.auto_tiler.forest.is_tiled(win.entity)) {
                 this.schedule_workspace_changes();
             } else if (win.is_tilable(this.rules)) {
                 this.auto_tiler.attach_to_workspace(this, win, this.workspace_id(win));
@@ -885,7 +885,7 @@ export class Ext {
         // Each tiled window's monitor before, which is its tree's, and now
         const placements = function* (ext: Ext): Generator<[MonitorID, MonitorID]> {
             for (const [entity, w] of ext.windows.entries()) {
-                if (!w.handle.actor_exists() || !ext.auto_tiler?.attached.contains(entity)) continue;
+                if (!w.handle.actor_exists() || !ext.auto_tiler?.forest.is_tiled(entity)) continue;
 
                 yield [ext.placement(w)[0], w.handle.monitor_id()];
             }
@@ -971,7 +971,7 @@ export class Ext {
      * renumbers workspaces or monitors.
      */
     placement(win: Window<mutter.MutterWindow>): MonitorWorkspaceID {
-        const fork = this.auto_tiler?.attached.get(win.entity) ?? null;
+        const fork = this.auto_tiler?.forest.fork_of(win.entity) ?? null;
         return fork ? [fork.monitor, fork.workspace] : this.workspace_id(win);
     }
 

@@ -100,6 +100,11 @@ export class Forest<S extends TabBar = TabBar> {
         return this.leaves.get(window)?.parent ?? null;
     }
 
+    /** Whether the window is tiled */
+    is_tiled(window: WindowId): boolean {
+        return this.fork_of(window) !== null;
+    }
+
     /** Every tiled window, with the fork that holds its leaf */
     *tiled(): Generator<[WindowId, Fork.Fork], void> {
         for (const fork of this.forks) {

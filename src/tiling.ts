@@ -395,7 +395,7 @@ export class Tiler {
         callback: (m: Mtk.Rectangle, a: Mtk.Rectangle, mov: Mtk.Rectangle) => boolean,
     ) {
         if (ext.auto_tiler && this.window !== null) {
-            const entity = ext.auto_tiler.attached.get(this.window);
+            const entity = ext.auto_tiler.forest.fork_of(this.window);
             if (entity) {
                 const fork = entity;
                 const window = ext.windows.get(this.window);

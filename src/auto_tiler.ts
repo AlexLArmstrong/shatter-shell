@@ -21,36 +21,11 @@ type TreeState = WorkspaceEvents.TreeState<Fork, Window<MutterWindow>, Meta.Work
 type WindowState = WorkspaceEvents.WindowState<Window<MutterWindow>, Meta.Workspace>;
 import { Log } from './log.js';
 
-/**
- * Which fork holds each tiled window. It's read from the tree rather than stored, so that it can never
- * disagree with it, and nothing needs to keep it up to date.
- */
-export class Attachments {
-    constructor(private readonly forest: Forest<Stack>) {}
-
-    /** The fork that holds the window's leaf, if it's tiled */
-    get(window: WindowId): Fork | null {
-        return this.forest.fork_of(window);
-    }
-
-    /** Whether the window is tiled */
-    contains(window: WindowId): boolean {
-        return this.get(window) !== null;
-    }
-
-    /** Every tiled window, with the fork that holds its leaf */
-    iter(): Generator<[WindowId, Fork], void> {
-        return this.forest.tiled();
-    }
-}
-
 export class AutoTiler {
     forest: Forest<Stack>;
-    readonly attached: Attachments;
 
     constructor(forest: Forest<Stack>) {
         this.forest = forest;
-        this.attached = new Attachments(forest);
     }
 
     /** Finds the largest tilable window on a monitor + workspace. */
@@ -83,8 +58,8 @@ export class AutoTiler {
      * may update the associations in the auto-tiler world.
      */
     attach_swap(ext: Ext, a: WindowId, b: WindowId) {
-        const a_ent = this.attached.get(a),
-            b_ent = this.attached.get(b);
+        const a_ent = this.forest.fork_of(a),
+            b_ent = this.forest.fork_of(b);
 
         let a_win = ext.windows.get(a),
             b_win = ext.windows.get(b);
@@ -337,7 +312,7 @@ export class AutoTiler {
     detach_window(ext: Ext, win: WindowId) {
         const stack = this.find_stack(win)?.[1].inner;
 
-        const prev_fork = this.attached.get(win);
+        const prev_fork = this.forest.fork_of(win);
         if (prev_fork) {
             const reflow_fork = this.forest.detach(prev_fork, win);
 
@@ -372,7 +347,7 @@ export class AutoTiler {
 
     /** Swaps the location of two windows if the dropped window was dropped onto its sibling */
     dropped_on_sibling(ext: Ext, win: WindowId, swap: boolean = true): boolean {
-        const fork_entity = this.attached.get(win);
+        const fork_entity = this.forest.fork_of(win);
 
         if (fork_entity) {
             const cursor = lib.cursor_rect();
@@ -407,7 +382,7 @@ export class AutoTiler {
     }
 
     find_stack(entity: WindowId): [Fork, node.Node<node.NodeStack>, boolean] | null {
-        const att = this.attached.get(entity);
+        const att = this.forest.fork_of(entity);
         if (att) {
             const fork = att;
             if (fork) {
@@ -424,7 +399,7 @@ export class AutoTiler {
 
     /** Find the fork that belongs to a window */
     get_parent_fork(window: WindowId): Fork | null {
-        const entity = this.attached.get(window);
+        const entity = this.forest.fork_of(window);
         if (entity === null) return null;
 
         const fork = entity;
@@ -474,7 +449,7 @@ export class AutoTiler {
 
         let attach_to = null;
         for (const found of ext.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
-            if (found != win && this.attached.contains(found.entity)) {
+            if (found != win && this.forest.is_tiled(found.entity)) {
                 attach_to = found;
                 break;
             }
@@ -571,7 +546,7 @@ export class AutoTiler {
 
     /** Schedules a fork to be reflowed */
     reflow(ext: Ext, win: WindowId) {
-        const fork_entity = this.attached.get(win);
+        const fork_entity = this.forest.fork_of(win);
         if (!fork_entity) return;
 
         ext.register_fn(() => {
@@ -590,7 +565,7 @@ export class AutoTiler {
 
         if (focused.handle.was_tilable) {
             focused.force_tile = false;
-            const fork_entity = this.attached.get(focused.entity);
+            const fork_entity = this.forest.fork_of(focused.entity);
             if (fork_entity) {
                 this.detach_window(ext, focused.entity);
             }
@@ -622,7 +597,7 @@ export class AutoTiler {
             this.auto_tile(ext, focused, false);
         }
 
-        const fork_entity = this.attached.get(focused.entity);
+        const fork_entity = this.forest.fork_of(focused.entity);
 
         if (fork_entity) {
             const fork = fork_entity;
@@ -659,8 +634,8 @@ export class AutoTiler {
     }
 
     windows_are_siblings(a: WindowId, b: WindowId): Fork | null {
-        const a_parent = this.attached.get(a);
-        const b_parent = this.attached.get(b);
+        const a_parent = this.forest.fork_of(a);
+        const b_parent = this.forest.fork_of(b);
 
         if (a_parent !== null && a_parent === b_parent) {
             return a_parent;
@@ -676,7 +651,7 @@ export class AutoTiler {
     ): Result<Window<MutterWindow>, string> {
         if (ignore_focus) return Err('ignoring focus');
 
-        return ext.windows.attach_target(win, ext.focus_history, ext.rules, window => this.attached.contains(window));
+        return ext.windows.attach_target(win, ext.focus_history, ext.rules, window => this.forest.is_tiled(window));
     }
 
     private toggle_orientation_(ext: Ext, focused: Window<MutterWindow>): Result<void, string> {
@@ -684,7 +659,7 @@ export class AutoTiler {
             return Err('cannot toggle maximized window');
         }
 
-        const fork_entity = this.attached.get(focused.entity);
+        const fork_entity = this.forest.fork_of(focused.entity);
         if (!fork_entity) {
             return Err(`window is not attached to the tree`);
         }

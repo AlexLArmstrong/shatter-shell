@@ -120,7 +120,7 @@ export class GnomeExceptions {
         if (!at) return;
 
         for (const [entity, window] of ext.windows.entries()) {
-            const attachment = at.attached.get(entity);
+            const attachment = at.forest.fork_of(entity);
             if (window.is_tilable(ext.rules)) {
                 if (!attachment) {
                     at.auto_tile(ext, window, ext.init);

@@ -270,7 +270,7 @@ export class GnomeWindows {
         window.handle.tilable_signals = [];
 
         if (this.ext.auto_tiler) {
-            const entity = this.ext.auto_tiler.attached.get(win);
+            const entity = this.ext.auto_tiler.forest.fork_of(win);
             if (entity) {
                 const fork = entity;
                 if (fork?.right && fork.right.is_window(win)) {
@@ -334,7 +334,7 @@ export class GnomeWindows {
         if (this.ext.auto_tiler && win.is_tilable(this.ext.rules) && previous !== null) {
             const prev = this.ext.windows.get(previous);
 
-            if (prev && this.ext.auto_tiler.attached.contains(previous)) {
+            if (prev && this.ext.auto_tiler.forest.is_tiled(previous)) {
                 switch (this.ext.windows.previous_focus(win, prev, prev.handle.actor_exists())) {
                     case 'unmaximize':
                         prev.handle.meta.unmaximize();
@@ -359,7 +359,7 @@ export class GnomeWindows {
                 + `  stack: ${win.handle.stack},\n`;
 
             if (this.ext.auto_tiler) {
-                msg += `  fork: (${this.ext.auto_tiler.attached.get(win.entity)?.id}),\n`;
+                msg += `  fork: (${this.ext.auto_tiler.forest.fork_of(win.entity)?.id}),\n`;
             }
 
             Log.debug(msg + '}');
@@ -426,7 +426,7 @@ export class GnomeWindows {
             // Retile on unmaximize after waiting for other events to complete, such as animations
             this.ext.register_fn(() => {
                 if (this.ext.auto_tiler) {
-                    const fork_ent = this.ext.auto_tiler.attached.get(win.entity);
+                    const fork_ent = this.ext.auto_tiler.forest.fork_of(win.entity);
                     if (fork_ent) {
                         const fork = fork_ent;
                         if (fork) this.ext.auto_tiler.tile(this.ext, fork, fork.area);
@@ -448,7 +448,7 @@ export class GnomeWindows {
 
         if (this.ext.auto_tiler) {
             if (win.handle.meta.minimized) {
-                const attached = this.ext.auto_tiler.attached.get(win.entity);
+                const attached = this.ext.auto_tiler.forest.fork_of(win.entity);
                 if (!attached) return;
 
                 const fork = attached;
