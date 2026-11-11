@@ -29,46 +29,35 @@ interface Request {
     rect: Rect;
 }
 
-/** A collection of branches separated into trees
- *
- * Each display on each workspace has their own unique tree. A tree is a
- * collection of starting from an uppermost branch, and branching into
- * deeply-nested sub-branches.
- *
- * Each branch represents two nodes and an orientation, whereby a node may either
- * be a window or another branch. As windows are attached to other windows,
- * branches will be dynamically removed and created to accomodate the new
- * arrangement.
- */
 /** What a forest needs from outside of it */
 export interface TreeEnv {
     readonly workspaces: WorkspaceList;
     readonly sizes: LayoutSizes;
     /** Whether the window is managed */
     has_window(window: WindowId): boolean;
-    /** Whether the window has the keyboard focus */
     has_focus(window: WindowId): boolean;
     primary_monitor(): MonitorID;
-    /** The part of a monitor that windows may use, on the active workspace */
     work_area(monitor: MonitorID): Rect;
     /** Whether a tree of one window fills its monitor's work area, without the outer gaps */
     smart_gaps(): boolean;
-    /** Whether only the primary monitor has workspaces, so the others always show their first one */
     workspaces_only_on_primary(): boolean;
-    /** The workspace that the user is on */
     active_workspace(): object;
     /** Reports something that shouldn't have happened */
     warn(message: string): void;
 }
 
+/**
+ * All the trees: their branches and leaves, and the leaf of every window, which it keeps consistent as
+ * branches are attached, detached, created and deleted. What's done with the trees is in trees.ts,
+ * tabs.ts, resize.ts and rearrange.ts.
+ */
 export class Forest {
-    /** What the trees need from the display server, which the operations on them also use */
     constructor(readonly env: TreeEnv) {}
 
-    /** Stores window positions that have been requested. */
+    /** Where the last layout put each window, until it's moved there */
     requested: Map<WindowId, Request> = new Map();
 
-    /** Stores stacks which must have their containers redrawn */
+    /** The tab bars that the last layout moved, until they're placed */
     stack_updates: Array<[Node.Leaf, Branch.Branch]> = [];
 
     /** Every branch of every tree */
@@ -84,7 +73,6 @@ export class Forest {
      */
     readonly leaves: Map<WindowId, Node.Leaf> = new Map();
 
-    /** The branch that holds this branch, if any */
     parent_of(child: Branch.Branch): Branch.Branch | null {
         return child.parent;
     }
@@ -94,7 +82,6 @@ export class Forest {
         return this.leaves.get(window)?.parent ?? null;
     }
 
-    /** Whether the window is tiled */
     is_tiled(window: WindowId): boolean {
         return this.branch_of(window) !== null;
     }
@@ -257,7 +244,6 @@ export class Forest {
         return branch;
     }
 
-    /** Assigns the callback to trigger when a window starts being tiled */
     connect_on_attach(callback: (window: WindowId) => void): this {
         this.on_attach = callback;
         return this;
@@ -268,7 +254,6 @@ export class Forest {
         return this;
     }
 
-    /** Create a new branch */
     create_branch(left: Node.Node, right: Node.Node | null, area: Rect, root: Root): Branch.Branch {
         const orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL;
         const branch = new Branch.Branch(left, right, area, root, this.leaves, orientation);
@@ -276,7 +261,6 @@ export class Forest {
         return branch;
     }
 
-    /** Create a new top level branch */
     create_toplevel(window: WindowId, area: Rect, id: MonitorWorkspaceID): Branch.Branch {
         const workspace = this.env.workspaces.at(id[1]) ?? this.env.active_workspace();
         const on_primary = this.env.primary_monitor() === id[0];
@@ -295,7 +279,7 @@ export class Forest {
         branch.leave_tree();
     }
 
-    /** Detaches an entity from the a branch, re-arranging the branch's tree as necessary */
+    /** Detaches a window from its branch, and reshapes the tree, returning the branch to lay out again */
     detach(branch: Branch.Branch, window: WindowId): Branch.Branch | null {
         if (branch.detached) return null;
 
@@ -416,7 +400,6 @@ export class Forest {
         };
     }
 
-    /** Records window movements which have been queued. */
     private record(entity: WindowId, parent: Branch.Branch, rect: Rect) {
         this.requested.set(entity, {
             parent: parent,
@@ -424,9 +407,6 @@ export class Forest {
         });
     }
 
-    /**
-     * Reassigns the child of a branch to the parent
-     */
     private reassign_child_to_parent(
         child: Branch.Branch,
         parent: Branch.Branch,
@@ -458,11 +438,7 @@ export class Forest {
         }
     }
 
-    /**
-     * Moves the children of a child branch up to its parent, which takes the child's place
-     *
-     * Each branch has a left and optional right child
-     */
+    /** Moves the sides of a child branch up to its parent, which takes the child's place */
     private reassign_children_to_parent(p_branch: Branch.Branch, c_branch: Branch.Branch) {
         if (c_branch.detached) {
             this.env.warn(`Branch(${c_branch.id}) does not exist`);

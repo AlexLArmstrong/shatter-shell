@@ -24,13 +24,7 @@ export class GnomeDrop {
         private readonly gnome_windows: GnomeWindows,
     ) {}
 
-    /** Performed when a window that has been dropped is destined to be tiled
-     *
-     * ## Implementation Notes
-     *
-     * - If the window is dropped onto a window, tile onto it
-     * - If no window is present, tile onto the monitor
-     */
+    /** Tiles a window that was dropped, where {@link drop_target} says */
     on_drop(gnome_forest: GnomeForest, win: Window<MutterWindow>, via_overview: boolean = false) {
         const [cursor, monitor] = this.desktop.pointer();
         const workspace = this.desktop.active_workspace();

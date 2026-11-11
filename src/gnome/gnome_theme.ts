@@ -42,7 +42,6 @@ export class GnomeTheme {
         private readonly signals: ShellSignals,
     ) {}
 
-    /** Connects to GNOME's color scheme and high contrast settings */
     attach() {
         const changed = () => this.main_loop.later(() => this.on_changed());
 
@@ -81,10 +80,8 @@ export class GnomeTheme {
                     existing_theme.unload_stylesheet(STYLESHEETS[other]);
                 }
 
-                // Merge theme update with shatter shell styling
                 existing_theme.load_stylesheet(STYLESHEETS[style]);
 
-                // Perform theme update
                 theme_context.set_theme(existing_theme);
             } else {
                 // User does not have a theme loaded, so use shatter styling + default

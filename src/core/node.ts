@@ -11,7 +11,6 @@ export enum NodeKind {
     LEAF = 3,
 }
 
-/** Fetch the string representation of this value */
 function node_kind_as_string(kind: NodeKind): string {
     switch (kind) {
         case NodeKind.BRANCH:
@@ -21,7 +20,7 @@ function node_kind_as_string(kind: NodeKind): string {
     }
 }
 
-/** Identifies this node as a branch, which it links to directly */
+/** A node that's a branch */
 export interface NodeBranch {
     kind: NodeKind.BRANCH;
     branch: Branch;
@@ -30,8 +29,7 @@ export interface NodeBranch {
 /**
  * A leaf of the tree, which holds windows and shows one of them at a time. This is everything there
  * is to know about it: a tabbed leaf also has a tab bar, which only draws it.
- *
- * A leaf without tabs holds exactly one window, and is what used to be a window node.
+ * A leaf without tabs holds exactly one window.
  */
 export interface Leaf {
     kind: NodeKind.LEAF;
@@ -79,16 +77,14 @@ export interface Layout {
 
 export type NodeADT = NodeBranch | Leaf;
 
-/** A tiling node may either refer to a window entity, or another branch entity */
+/** A node of the tree: a branch, or a leaf */
 export class Node<T extends NodeADT = NodeADT> {
-    /** The actual data for this node */
     inner: T;
 
     constructor(inner: T) {
         this.inner = inner;
     }
 
-    /** Create a branch variant of a `Node` */
     static branch(branch: Branch): Node<NodeBranch> {
         return new Node({ kind: NodeKind.BRANCH, branch });
     }
@@ -107,7 +103,6 @@ export class Node<T extends NodeADT = NodeADT> {
         });
     }
 
-    /** Generates a string representation of the this value. */
     display(): string {
         let fmt = `Node{\n    kind: ${node_kind_as_string(this.inner.kind)},\n`;
         switch (this.inner.kind) {
@@ -136,7 +131,6 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.has(entity) && this.inner.tabbed;
     }
 
-    /** Asks if this branch is the branch we are looking for */
     is_branch(branch: Branch): boolean {
         return this.inner.kind === NodeKind.BRANCH && this.inner.branch === branch;
     }
@@ -151,7 +145,6 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.is_leaf() && !this.inner.tabbed ? (this.inner.entities[0] ?? null) : null;
     }
 
-    /** Calculates the future arrangement of windows in this node */
     measure(layout: Layout, parent: Branch, area: Rect) {
         switch (this.inner.kind) {
             case NodeKind.BRANCH:

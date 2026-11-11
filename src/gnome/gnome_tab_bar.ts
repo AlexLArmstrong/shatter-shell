@@ -50,7 +50,7 @@ export class GnomeTabBar implements TabBar {
     /**
      * The leaf of the tree that this draws, which holds everything there is to know about the stack:
      * its windows, their order, and which of them is active. A leaf and its GnomeTabBar are created and
-     * destroyed together, and only the functions in node.ts change the leaf.
+     * destroyed together, and only the functions in leaf.ts change the leaf.
      */
     readonly node: Leaf;
 
@@ -105,10 +105,8 @@ export class GnomeTabBar implements TabBar {
         this.follow_active();
     }
 
-    /** The window that is shown, which the leaf decides */
     /** Draws the bar again from its leaf, and places it if the leaf has been measured */
     update() {
-        // Only what differs from the last time is changed, so a retile leaves the windows as they are
         this.sync();
         if (this.node.rect) this.update_positions(this.node.rect);
     }
@@ -117,12 +115,10 @@ export class GnomeTabBar implements TabBar {
         return this.node.active;
     }
 
-    /** The window that was shown before, which the leaf decides */
     get prev_active(): WindowId | null {
         return this.node.prev_active;
     }
 
-    /** The index of the active tab, or -1 if it has none */
     get active_id(): number {
         return this.index_of(this.active);
     }
@@ -135,8 +131,6 @@ export class GnomeTabBar implements TabBar {
      * Draws the leaf: makes the tabs match its windows, in their order, and shows its active window
      * and hides the others. Only what differs from the last time is changed, so a retile with no
      * change to the leaf leaves its windows alone. Windows that left are released.
-     *
-     * update calls this whenever the leaf changes, before the change returns.
      */
     sync() {
         if (!this.widgets) return;
@@ -263,7 +257,6 @@ export class GnomeTabBar implements TabBar {
         ];
     }
 
-    /** Disconnects from the window that the tab bar follows */
     private unfollow() {
         if (this.followed) {
             const [meta, ...signals] = this.followed;
@@ -319,13 +312,12 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
-    /** Disconnects this stack's signal, and destroys its widgets */
+    /** Disconnects the tab bar's signals, and destroys its widgets */
     destroy() {
         global.display.disconnect(this.restacker);
         global.display.disconnect(this.focus_watcher);
         this.unfollow();
 
-        // Disconnect stack signals from each window, which also hands them back, wherever they are
         for (const c of this.tabs) this.tab_disconnect(c);
 
         for (const c of this.tabs) c.button.destroy();
@@ -356,8 +348,7 @@ export class GnomeTabBar implements TabBar {
         or();
     }
 
-    /** Workaround for when GNOME Shell destroys our widgets when they're reparented
-     *  in an active workspace change. */
+    /** Builds the widgets again, as GNOME Shell destroys them when it reparents them on a workspace switch */
     recreate_widgets() {
         if (this.widgets !== null) {
             this.widgets.tabs.disconnect(this.tabs_destroy);
@@ -430,7 +421,7 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
-    /** Whether the stack is permitted to show on the active workspace. */
+    /** Whether the tab bar may show on the active workspace */
     permitted_to_show(): boolean {
         const active = global.workspace_manager.get_active_workspace();
         const window = this.active_meta();
@@ -464,7 +455,6 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
-    /** Changes visibility of the stack's actors */
     set_visible(visible: boolean) {
         if (!this.widgets) return;
 
@@ -503,10 +493,8 @@ export class GnomeTabBar implements TabBar {
         const entity = window.entity;
         const widget = tab.button;
 
-        // Detach button signal if it's still attached
         if (tab.button_signal != null) widget.disconnect(tab.button_signal);
 
-        // Connect tab-clicked signal
         tab.button_signal = widget.connect('clicked', () => {
             this.activate(entity);
             this.window_exec(tab, entity, window => {
@@ -515,10 +503,8 @@ export class GnomeTabBar implements TabBar {
             });
         });
 
-        // Detach signals if they're still attached
         for (const signal of tab.signals) window.handle.meta.disconnect(signal);
 
-        // Attach new signals
         tab.signals = [
             window.handle.meta.connect('notify::title', () => {
                 this.window_exec(tab, entity, window => {

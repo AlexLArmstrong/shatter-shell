@@ -38,7 +38,6 @@ export class GnomeWorkspaces {
         private readonly gnome_tiling_mode: GnomeTilingMode,
     ) {}
 
-    /** Connects to mutter's signals about the workspaces */
     attach() {
         const manager = global.workspace_manager;
 
@@ -54,7 +53,6 @@ export class GnomeWorkspaces {
         this.gnome_windows.events.on('moved_workspace', window => this.on_window_moved(window));
     }
 
-    /** Stops the pending update of the trees */
     cancel() {
         if (this.changes !== null) {
             GLib.source_remove(this.changes);

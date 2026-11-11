@@ -32,7 +32,6 @@ export class GnomeAutoTiling implements StackLookup {
         private readonly startup: Startup,
         private readonly tree_env: TreeEnv,
         private readonly gnome_windows: GnomeWindows,
-        /** Makes an auto-tiler over a forest */
         private readonly make_gnome_forest: (forest: Forest) => GnomeForest,
     ) {}
 
@@ -98,7 +97,6 @@ export class GnomeAutoTiling implements StackLookup {
         }
     }
 
-    /** An auto-tiler over a new, empty forest */
     private create(): GnomeForest {
         return this.make_gnome_forest(
             new Forest(this.tree_env)

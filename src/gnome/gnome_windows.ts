@@ -41,7 +41,6 @@ export type WindowEvents = {
     created: [window: Window<mutter.MutterWindow>, actor: Meta.WindowActor, focus: () => void];
     /** A window is going, while it's still in the tree */
     destroyed: [window: Window<mutter.MutterWindow>];
-    /** A window got the keyboard focus */
     focused: [window: Window<mutter.MutterWindow>];
     /** The focus went to no window, or to the desktop. A listener that takes over puts it back. */
     focus_lost: [];
@@ -66,10 +65,9 @@ export type WindowEvents = {
  * to its {@link WindowEvents}.
  */
 export class GnomeWindows {
-    /** What happens to the windows */
     readonly events = new Events<WindowEvents>();
 
-    /** The movements that have been queued for windows */
+    /** Where windows are queued to move, until they're moved */
     readonly movements = new Map<WindowId, Rect>();
 
     private readonly size_requests: Map<GObject.Object, SignalID> = new Map();
@@ -83,7 +81,6 @@ export class GnomeWindows {
         private readonly desktop: MutterDesktop,
         private readonly windows: Windows<MutterWindow>,
         private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
-        /** Makes the handle of a window that mutter created */
         private readonly make_handle: (entity: WindowId, meta: Meta.Window, app: Shell.App) => mutter.MutterWindow,
     ) {}
 
@@ -120,7 +117,6 @@ export class GnomeWindows {
             }),
         );
 
-        // Bind show desktop and remove the active hint
         this.signals.connect(wom, () =>
             wom.connect('showing-desktop-changed', () => {
                 this.hide_all_borders();
@@ -202,7 +198,7 @@ export class GnomeWindows {
         return this.tab_list(Meta.TabList.NORMAL_ALL, workspace);
     }
 
-    /** Connects to a window signal and records it in the window's signals and tilable signals. */
+    /** Connects to a window signal, which is disconnected with the window's tilable signals */
     connect_meta(
         win: Window<mutter.MutterWindow>,
         signal: keyof Meta.Window.SignalSignatures,
@@ -233,10 +229,7 @@ export class GnomeWindows {
         });
     }
 
-    /**
-     * Connects the relevant signals on every known window,
-     * used when the extension is re-enabled.
-     */
+    /** Connects the signals of every window again, as the extension is enabled again */
     reconnect_each_windows_signals() {
         for (const window of this.windows.values()) {
             this.disconnect_tilable_window_signals(window);
@@ -350,7 +343,6 @@ export class GnomeWindows {
         return meta ? this.get_window(meta) : null;
     }
 
-    /** Fetches the window component from the entity associated with the metacity window metadata. */
     get_window(meta: Meta.Window): Window<mutter.MutterWindow> | null {
         const entity = this.window_entity(meta);
         return entity === null ? null : (this.windows.get(entity) ?? null);
@@ -364,7 +356,6 @@ export class GnomeWindows {
 
         window.handle.destroying = true;
 
-        // Disconnect all signals on this window
         for (const signal of window.handle.signals) window.handle.meta.disconnect(signal);
         window.handle.signals = [];
         window.handle.tilable_signals = [];
@@ -375,9 +366,7 @@ export class GnomeWindows {
         this.windows.delete(win);
     }
 
-    /** Triggered when a window has been focused */
     on_focused(win: Window<mutter.MutterWindow>) {
-        // Track history of focused windows, but do not permit duplicates.
         this.focus_history.focused(win.entity, this.desktop.active_workspace());
 
         this.size_signals_unblock(win);
@@ -427,7 +416,6 @@ export class GnomeWindows {
         return false;
     }
 
-    /** Handle window minimization notifications */
     on_minimize(win: Window<mutter.MutterWindow>) {
         if (this.get_focused_window() == win && this.settings.get_active_hint()) {
             if (win.handle.meta.minimized) {
@@ -495,12 +483,11 @@ export class GnomeWindows {
         return matched;
     }
 
-    /** Fetches the window entity which is associated with the metacity window metadata. */
+    /** The id of a mutter window, which is added to the managed windows the first time it's asked for */
     window_entity(meta: Meta.Window): WindowId | null {
         const entity = meta.get_stable_sequence();
         if (this.windows.has(entity)) return entity;
 
-        // If not found, create a new entity with a MutterWindow component.
         const actor = meta.get_compositor_private<Meta.WindowActor | null>();
         if (!actor) return null;
 
@@ -524,7 +511,7 @@ export class GnomeWindows {
         return entity;
     }
 
-    /** Returns the tilable window(s) that the mouse pointer is currently hovering above. */
+    /** The windows under the pointer */
     *windows_at_pointer(cursor: Mtk.Rectangle, monitor: MonitorID, workspace: WorkspaceID) {
         for (const window of this.windows.values()) {
             if (

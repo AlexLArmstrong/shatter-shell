@@ -96,10 +96,9 @@ export function grid_change(
 }
 
 /**
- * The monitor nearest to `from` in a direction: of the others that don't lie the other way, the one
- * whose nearest side is closest to the middle of `from`'s side that faces that way
+ * The monitor nearest to `from` in a direction, measured from the middle of `from`'s side that faces
+ * that way
  *
- * @param from The work area of the monitor to start from
  * @param monitors Every other monitor, with its work area
  */
 export function nearest_monitor<M>(from: Rect, direction: Direction, monitors: Iterable<[M, Rect]>): [M, Rect] | null {
@@ -136,14 +135,7 @@ export function nearest_monitor<M>(from: Rect, direction: Direction, monitors: I
     return next ? [next[0], next[2]] : null;
 }
 
-/**
- * Where a keyboard move goes: the next window in that direction, unless the next monitor lies
- * between, in which case the monitor, or the monitor when there is no next window
- *
- * @param next The next window in that direction, with its monitor and frame
- * @param from_monitor The monitor of the window that moves
- * @param next_monitor The next monitor in that direction, with its work area
- */
+/** Where a keyboard move goes: the next window that way, unless the next monitor lies between */
 export function window_or_monitor<W, M>(
     next: { window: W; monitor: M; rect: Rect } | null,
     from_monitor: M,
@@ -173,7 +165,6 @@ export function resize_steps(direction: Direction, step = 64): [Rect, Rect] {
     }
 }
 
-/** The intersection of two rectangles, or null if they don't overlap */
 function intersection(a: Rect, b: Rect): Rect | null {
     const x = Math.max(a.x, b.x);
     const y = Math.max(a.y, b.y);
@@ -204,7 +195,7 @@ export function resize_step(rect: Rect, step: Rect, area: Rect): Rect {
     };
 }
 
-/** The cells that the keyboard moves a window that isn't tiled by, in a direction, as [dx, dy, dwidth, dheight] */
+/** The cells that the keyboard moves a window that isn't tiled by, as [dx, dy, dwidth, dheight] */
 export function grid_move_cells(direction: Direction): [number, number, number, number] {
     switch (direction) {
         case Direction.Left:
@@ -218,10 +209,7 @@ export function grid_move_cells(direction: Direction): [number, number, number, 
     }
 }
 
-/**
- * The cells that the keyboard resizes a window that isn't tiled by, in a direction: down and right
- * grow it, up and left shrink it, as [dx, dy, dwidth, dheight]
- */
+/** The cells that the keyboard resizes a window that isn't tiled by: down and right grow it */
 export function grid_resize_cells(direction: Direction): [number, number, number, number] {
     switch (direction) {
         case Direction.Down:

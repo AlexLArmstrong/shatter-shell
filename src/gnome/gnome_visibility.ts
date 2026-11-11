@@ -25,11 +25,7 @@ export class GnomeVisibility {
         return this.meta.get_compositor_private<Meta.WindowActor | null>();
     }
 
-    /**
-     * Whether the window is an inactive tab of a stack, which hides it. This is worked out from the
-     * tree whenever it's asked, so that a window that has left its stack, or whose stack is gone, is
-     * never kept hidden, whichever way it left.
-     */
+    /** Whether the window is an inactive tab of a stack, which hides it, as {@link StackLookup} says */
     hidden_by_stack(): boolean {
         return this.stacks.tabs_of(this.entity)?.hides ?? false;
     }
@@ -121,7 +117,6 @@ export class GnomeVisibility {
         actor.show();
     }
 
-    /** Hides the window straight away */
     hide_now() {
         const actor = this.actor();
         if (!actor) return;

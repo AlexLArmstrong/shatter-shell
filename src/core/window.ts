@@ -25,7 +25,6 @@ export class Window<H extends WindowHandle = WindowHandle> {
 
     constructor(readonly handle: H) {}
 
-    /** The window's id */
     get entity(): number {
         return this.handle.entity;
     }

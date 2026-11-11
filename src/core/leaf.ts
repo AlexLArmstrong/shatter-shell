@@ -104,7 +104,7 @@ function stack_swap(node: Leaf, from: number, to: number) {
     sync_tabs(node);
 }
 
-/** Move the window in a stack to the left, and detach if it it as the end. */
+/** Moves a window's tab to the left, or out of the stack if it's the first, and says whether it stayed */
 export function stack_move_left(node: Leaf, entity: WindowId): boolean {
     const idx = stack_find(node, entity);
     if (idx === null) return false;
@@ -118,7 +118,7 @@ export function stack_move_left(node: Leaf, entity: WindowId): boolean {
     return true;
 }
 
-/** Move the window in a stack to the right, and detach if it is at the end. */
+/** Moves a window's tab to the right, or out of the stack if it's the last, and says whether it stayed */
 export function stack_move_right(node: Leaf, entity: WindowId): boolean {
     const idx = stack_find(node, entity);
     if (idx === null) return false;

@@ -62,7 +62,6 @@ export class GnomeBorder {
         if (window.meta.get_compositor_private<Meta.WindowActor | null>()?.get_stage()) this.on_style_changed();
     }
 
-    /** Destroys the border, as its window is destroyed */
     destroy() {
         this.actor?.destroy();
         this.actor = null;
@@ -91,14 +90,9 @@ export class GnomeBorder {
         this.update_hint_colors();
     }
 
-    /**
-     * Adjust the colors for:
-     * - border hint
-     * - overlay
-     */
+    /** Gives the border the hint color, and the overlay the same color, but faint */
     private update_hint_colors() {
         // TODO: Probably move overlay color/opacity to prefs.js in future.
-        // For now, mimic the hint color with lower opacity.
         const overlay_alpha_uint8 = 77;
 
         const settings = this.settings;

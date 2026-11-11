@@ -162,11 +162,7 @@ export class Ext {
 
         this.parts.gnome_sizes.attach();
 
-        // Modes
-
         this.parts.gnome_auto_tiling.restore();
-
-        // Post-init
 
         if (this.parts.startup.starting) {
             for (const window of this.parts.gnome_windows.tab_list(Meta.TabList.NORMAL, null)) {

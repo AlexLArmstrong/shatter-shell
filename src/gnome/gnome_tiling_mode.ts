@@ -377,7 +377,6 @@ export class GnomeTilingMode {
                 win.handle.meta.unmaximize();
             }
 
-            // Set overlay to match window
             this.overlay.place(win.handle.rect());
             this.overlay.show();
 
@@ -437,7 +436,6 @@ export class GnomeTilingMode {
         if (this.tiling_mode.window !== null) {
             this.tiling_mode.window = null;
 
-            // Disable overlay
             this.overlay.hide();
 
             this.events.emit('exited');

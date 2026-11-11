@@ -48,7 +48,7 @@ export function resize(
     }
 }
 
-/** Resizes a branch in the direction that a movement requests */
+/** Moves the split of the branch above whose side the window's moved edge is on */
 function resize_branch_(
     forest: Forest,
     layout: Layout,
@@ -126,15 +126,12 @@ function resize_branch_(
     child.measure(layout, child.area);
 }
 
-/** Readjusts the division of space between the left and right siblings of a branch */
+/** Sets the length of a branch's left side, and lays it out */
 function readjust_branch_ratio_by_left(layout: Layout, left_length: number, branch: Branch) {
     branch.set_ratio(left_length).measure(layout, branch.area);
 }
 
-/** Readjusts the division of space between the left and right siblings of a branch
- *
- * Determines the size of the left sibling based on the new length of the right sibling
- */
+/** Sets the length of a branch's right side, and lays it out */
 function readjust_branch_ratio_by_right(layout: Layout, right_length: number, branch: Branch, branch_length: number) {
     readjust_branch_ratio_by_left(layout, branch_length - right_length, branch);
 }

@@ -79,7 +79,6 @@ export class GnomeMonitors {
         );
     }
 
-    /** Skips the next update, which adding a workspace sets off */
     skip_next_update() {
         this.skipping = true;
     }
@@ -151,7 +150,6 @@ export class GnomeMonitors {
         this.unlock = null;
     }
 
-    /** Stops the pending updates */
     cancel() {
         if (this.migration !== null) {
             GLib.source_remove(this.migration);

@@ -117,10 +117,7 @@ export function fit(forest: Forest, layout: Layout, branch: Branch) {
     branch.measure(layout, branch.area);
 }
 
-/**
- * The area of a tree on a monitor: all of its work area when smart gaps leave out the outer gaps,
- * and the outer area within the gaps otherwise
- */
+/** The area of a tree on a monitor: all of its work area with smart gaps, or else its outer area */
 function tree_area(forest: Forest, monitor: MonitorID, smart_gapped: boolean): Rect {
     const work_area = forest.env.work_area(monitor);
     return smart_gapped ? copy_rect(work_area) : forest.env.sizes.outer_area(work_area);
@@ -166,14 +163,10 @@ export function* lone_trees(forest: Forest): Generator<Branch, void> {
 }
 
 /**
- * Brings every tree up to date with what happened to the workspaces, which workspace_events.ts
- * works out from where the trees' windows are now. A tree whose workspace was removed moves whole
- * to where its windows went, if no tree is there yet, and its windows are tiled there otherwise.
- * Running it again changes nothing.
+ * Brings every tree up to date with what happened to the workspaces, as workspace_events.ts works it
+ * out. A tree whose workspace was removed moves whole where its windows went, unless a tree is there.
  *
- * @param trees Where every tree is, and where each of its windows is now
- * @param retile Tiles a window on the workspace where it is now, which is called in order with
- *     the other changes
+ * @param retile Tiles a window where it is now, in order with the other changes
  */
 export function settle(
     forest: Forest,
@@ -215,10 +208,7 @@ export function settle(
     }
 }
 
-/**
- * Untiles every window, as auto-tiling stops, and forgets the tab bars, which it returns for the
- * caller to destroy, so that their windows no longer find themselves in a stack first
- */
+/** Untiles every window as auto-tiling stops, and returns the tab bars for the caller to destroy */
 export function release_all(forest: Forest): Array<TabBar> {
     const bars = [];
     for (const tree of forest.toplevels()) {

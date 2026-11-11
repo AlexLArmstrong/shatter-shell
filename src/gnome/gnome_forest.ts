@@ -52,7 +52,6 @@ export class GnomeForest {
         private readonly startup: Startup,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_layout: GnomeLayout,
-        /** Makes the tab bar that draws a leaf with tabs */
         private readonly make_bar: (leaf: node.Leaf) => GnomeTabBar,
         readonly forest: Forest,
     ) {}
@@ -72,13 +71,9 @@ export class GnomeForest {
         if (bar instanceof GnomeTabBar) bar.set_visible(!fullscreen);
     }
 
-    /**
-     * Raises a maximized window above the tab bars, and untiles it if it was maximized onto another
-     * monitor or workspace. An unmaximized window's tree is laid out again, once its animation is over.
-     */
+    /** Raises a maximized window above the tab bars, and untiles it if it was maximized elsewhere */
     on_maximized(win: Window<MutterWindow>) {
         if (win.handle.is_maximized()) {
-            // Raise maximized to top so stacks won't appear over them.
             const actor = win.handle.meta.get_compositor_private<Meta.WindowActor | null>();
             if (actor) global.window_group.set_child_above_sibling(actor, null);
 
@@ -98,10 +93,7 @@ export class GnomeForest {
         }
     }
 
-    /**
-     * Untiles a window as it's minimized, remembering where it was, and tiles it there again when it's
-     * shown, if that branch is still in the tree, or anywhere otherwise
-     */
+    /** Untiles a window as it's minimized, and tiles it where it was again when it's shown, if it can */
     on_minimized(win: Window<MutterWindow>) {
         if (win.handle.meta.minimized) {
             const branch = this.forest.branch_of(win.entity);
@@ -143,10 +135,6 @@ export class GnomeForest {
         this.auto_tile(win, false);
     }
 
-    /**
-     * Shows the focused window's tab in its stack, unmaximizes the windows that would cover it, and
-     * deals with the window that was focused before, as {@link Windows.previous_focus} says
-     */
     on_focused(win: Window<MutterWindow>) {
         this.forest.bar_of(win.entity)?.activate(win.entity);
 
@@ -172,10 +160,7 @@ export class GnomeForest {
         }
     }
 
-    /**
-     * Focuses the window that takes a closed one's place: its sibling in the tree, or, for a window of a
-     * stack, a window of the same stack. Then the closed window leaves the tree.
-     */
+    /** Focuses the window that takes a closed one's place, and lets the closed one leave the tree */
     on_destroyed(window: Window<MutterWindow>) {
         const win = window.entity;
         const stack = this.forest.stack_of(win)?.[1].inner ?? null;
@@ -189,8 +174,6 @@ export class GnomeForest {
 
         this.detach_window(win);
 
-        // If destroyed window belonged to a stack, ensure that the next window
-        // to be focused is also a window in the same stack
         if (stack !== null) {
             const remaining = stack_node?.kind === node.NodeKind.LEAF ? (stack_node.entities[0] ?? null) : null;
             const next = this.windows.focus_after_stack_close(
@@ -232,11 +215,7 @@ export class GnomeForest {
         };
     }
 
-    /** Swap window associations in the auto-tiler
-     *
-     * Call this when a window has swapped positions with another, so that we
-     * may update the associations in the auto-tiler world.
-     */
+    /** Swaps two windows in the tree, as the keyboard swapped them */
     attach_swap(a: WindowId, b: WindowId) {
         const swapped = Rearrange.swap_windows(this.forest, a, b);
         if (!swapped) return;
@@ -253,7 +232,6 @@ export class GnomeForest {
         this.tile(branch, copy_rect(branch.area));
     }
 
-    /** Tiles a window into another */
     attach_to_window(
         attachee: Window<MutterWindow>,
         attacher: Window<MutterWindow>,
@@ -280,13 +258,7 @@ export class GnomeForest {
         this.attach_to_monitor(win, target.id);
     }
 
-    /** Automatically tiles a window into the window tree.
-     *
-     * ## Implementation Notes
-     *
-     * - First tries to tile onto the focused window
-     * - Then tries to tile onto a monitor
-     */
+    /** Tiles a window beside the one focused before it, or else where the workspace's tree takes it */
     auto_tile(win: Window<MutterWindow>, ignore_focus: boolean = false) {
         const result = this.fetch_mode(win, ignore_focus);
         this.detach_window(win.entity);
@@ -307,10 +279,7 @@ export class GnomeForest {
         this.gnome_windows.show_border_on_focused();
     }
 
-    /**
-     * Brings every tree up to date with what happened to the workspaces, which the Forest works out
-     * from where mutter has the trees' windows now. Running it again changes nothing.
-     */
+    /** Brings every tree up to date with what happened to the workspaces. Running it again changes nothing. */
     handle_workspace_changes() {
         Trees.settle(this.forest, this.workspace_snapshot(), entity => {
             const window = this.windows.get(entity);
@@ -362,7 +331,7 @@ export class GnomeForest {
         }
     }
 
-    /** Detaches the window from a tiling side, if it is attached to one. */
+    /** Detaches a window from its tree, if it's tiled */
     detach_window(win: WindowId) {
         const stack = this.forest.stack_of(win)?.[1].inner;
 
@@ -397,7 +366,7 @@ export class GnomeForest {
         return largest === null ? null : (this.windows.get(largest) ?? null);
     }
 
-    /** Schedules a branch to be reflowed */
+    /** Lays out the tree of a window again, once the main loop is idle */
     reflow(win: WindowId) {
         const branch_entity = this.forest.branch_of(win);
         if (!branch_entity) return;
@@ -445,7 +414,6 @@ export class GnomeForest {
         const focused = window ?? this.gnome_windows.get_focused_window();
         if (!focused) return;
 
-        // Disable floating if floating is enabled
         if (focused.floating) {
             focused.floating = false;
             this.auto_tile(focused, false);
@@ -466,7 +434,6 @@ export class GnomeForest {
         this.tile(branch, branch.area);
     }
 
-    /** Gives the leaf of a window tabs, if it has none yet */
     create_stack(window: Window<MutterWindow>) {
         Tabs.create_stack(this.forest, this.gnome_layout.layout(this.forest), window.entity, this.make_bar);
     }

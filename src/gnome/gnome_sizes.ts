@@ -38,7 +38,6 @@ export class GnomeSizes {
         this.sizes.set_row_size(this.settings.get_row_size());
     }
 
-    /** Connects to the settings and to the scale factor */
     attach() {
         const settings = this.settings.ext;
         const on = (key: string, react: () => void) =>

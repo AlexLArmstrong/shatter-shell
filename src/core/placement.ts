@@ -1,6 +1,4 @@
-/**
- * Where a window goes when it's dropped onto another one, or moved next to it.
- */
+/** Where a window goes when it's dropped onto another one, or moved next to it */
 
 import type { Branch } from './branch.js';
 import type { MoveBy, MoveByCursor } from './forest.js';
@@ -8,7 +6,6 @@ import type { MoveBy, MoveByCursor } from './forest.js';
 import { nearest_side, type Rect, shortest_side, Side } from './geom.js';
 import { Orientation } from './orientation.js';
 
-/** A direction to move a window in */
 export enum Direction {
     Left,
     Up,
@@ -80,7 +77,6 @@ export interface Drop {
     target_stacked: boolean;
     /** Whether the window is in the same stack as the target */
     same_stack: boolean;
-    /** Whether the window is in a stack */
     in_stack: boolean;
     /** Whether the window and the target share a branch */
     sibling: boolean;
@@ -134,7 +130,6 @@ export function drop_target<W>({
 }: {
     /** Whether it was dropped from the overview, and somewhere other than where it is */
     via_overview: boolean;
-    /** Whether it's tiled */
     tiled: boolean;
     /** The first other tiled window under the pointer */
     under_pointer: W | null;
@@ -167,10 +162,7 @@ export type KeyboardMove =
     /** Into the tree of the monitor */
     | { kind: 'monitor' };
 
-/**
- * What moving the focused window by keyboard does: a target in a stack takes it into the stack, a
- * sibling swaps places with it, and any other window takes it beside it
- */
+/** What moving the focused window by keyboard does */
 export function keyboard_move({
     onto_monitor,
     target_stacked,
@@ -178,7 +170,6 @@ export function keyboard_move({
 }: {
     /** Whether it moves onto a monitor rather than a window */
     onto_monitor: boolean;
-    /** Whether the target window is in a stack */
     target_stacked: boolean;
     /** The branch that both windows are leaves of, if they are: whether its left side is a stack */
     sibling_branch: { left_stacked: boolean } | null;

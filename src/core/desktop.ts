@@ -5,10 +5,8 @@ import { monitorID, workspaceID } from './ids.js';
 
 /** Where the user is, and what the monitors leave for windows, as the display server has it now */
 export interface Desktop {
-    /** The monitor that the user is on */
     active_monitor(): MonitorID;
 
-    /** The workspace that the user is on */
     active_workspace(): WorkspaceID;
 
     /** The part of a monitor that windows may use, on the active workspace */

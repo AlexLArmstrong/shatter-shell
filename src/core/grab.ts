@@ -11,19 +11,15 @@ import { calculate, Movement } from './movement.js';
 
 /** How a window is grabbed */
 export enum GrabKind {
-    /** Moved with the mouse */
     Move,
-    /** Moved with the keyboard */
     KeyboardMove,
     /** Resized, with the mouse or the keyboard */
     Resize,
-    /** Dragged in the overview */
     Overview,
 }
 
 /** What dropping a grabbed window means for it */
 export type GrabOutcome =
-    /** Nothing changes */
     | { kind: 'none' }
     /** The window was dropped by another grab than the one that started, which shouldn't happen */
     | { kind: 'not_grabbed' }
@@ -35,7 +31,6 @@ export type GrabOutcome =
     | { kind: 'drop'; other_monitor: boolean }
     /** The window's tree resizes it, as its frame changed by `movement` */
     | { kind: 'resize'; movement: Movement }
-    /** The window snaps to the grid */
     | { kind: 'snap' };
 
 /** Where the window was dropped, and what's around it, as the GNOME side sees it */
@@ -45,7 +40,6 @@ export interface Drop {
     maximized: boolean;
     /** Whether the auto-tiler is on */
     tiling: boolean;
-    /** Whether the window is in a tree */
     tiled: boolean;
     /** Whether the window is on another monitor than its tree */
     other_monitor: boolean;
@@ -71,7 +65,6 @@ export class Grab {
     /** The window being grabbed, and its frame when the grab started */
     private session: { window: number; rect: Rect } | null = null;
 
-    /** The window being grabbed, if one is */
     get window(): number | null {
         return this.session?.window ?? null;
     }
@@ -88,7 +81,6 @@ export class Grab {
         return kind === GrabKind.Move && !in_overview;
     }
 
-    /** Forgets the grab, if there is one */
     cancel() {
         this.session = null;
     }

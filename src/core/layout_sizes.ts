@@ -14,7 +14,6 @@ export class LayoutSizes {
     /** @param scale_ GNOME Shell's scale factor */
     constructor(private scale_: number) {}
 
-    /** GNOME Shell's scale factor */
     get scale(): number {
         return this.scale_;
     }
@@ -24,7 +23,6 @@ export class LayoutSizes {
         return this.gap_inner_setting * GAP_UNIT * this.scale_;
     }
 
-    /** Exactly half of the inner gap */
     get gap_inner_half(): number {
         return this.gap_inner / 2;
     }

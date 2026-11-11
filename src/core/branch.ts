@@ -31,8 +31,8 @@ export class Branch {
     parent: Branch | null = null;
     /**
      * The leaf of every tiled window, shared by all the branches of a forest. A branch records the windows
-     * of each leaf it takes and forgets those of each leaf it drops, and the stack functions of
-     * `node` record the windows that join or leave a leaf.
+     * of each leaf it takes and forgets those of each leaf it drops, and the functions of leaf.ts record
+     * the windows that join or leave a leaf.
      */
     readonly leaves: Map<WindowId, Leaf>;
     area: Rect;
@@ -77,7 +77,7 @@ export class Branch {
         this.orientation = orientation;
     }
 
-    /** The left side, which every branch has */
+    /** The left side, which every branch has. A branch takes the node it's given, and drops the one before. */
     get left(): Node {
         return this.left_;
     }
@@ -155,7 +155,6 @@ export class Branch {
         this.root.move_to(workspace);
     }
 
-    /** The tree's monitor */
     get monitor(): MonitorID {
         return this.root.monitor;
     }
@@ -164,7 +163,6 @@ export class Branch {
         this.root.monitor = monitor;
     }
 
-    /** Whether the tree is on the primary monitor */
     get on_primary_display(): boolean {
         return this.root.on_primary_display;
     }
@@ -173,7 +171,6 @@ export class Branch {
         this.root.on_primary_display = primary;
     }
 
-    /** The calculated left area of this branch */
     area_of_left(sizes: LayoutSizes): Rect {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
@@ -184,7 +181,6 @@ export class Branch {
         return { x, y, width, height };
     }
 
-    /** The calculated right area of this branch */
     area_of_right(sizes: LayoutSizes): Rect {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
@@ -210,7 +206,6 @@ export class Branch {
         return this.right ? locate(this.right) : null;
     }
 
-    /** If this branch has a horizontal orientation */
     is_horizontal(): boolean {
         return this.orientation == Orientation.HORIZONTAL;
     }
@@ -219,7 +214,7 @@ export class Branch {
         return this.is_horizontal() ? this.area.width : this.area.height;
     }
 
-    /** Replaces the association of a window in a branch with another */
+    /** Puts window `b` where `a` is in a leaf of this branch, once the returned function is called */
     replace_window(a: WindowId, b: WindowId): (() => void) | null {
         const side = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
         if (!side?.is_leaf()) return null;
@@ -228,16 +223,12 @@ export class Branch {
         return () => stack_replace(leaf, a, b);
     }
 
-    /** Sets a new area for this branch */
     set_area(area: Rect): Rect {
         this.area = area;
         return this.area;
     }
 
-    /** Sets the ratio of this branch
-     *
-     * Ensures that the ratio is never smaller or larger than the constraints.
-     */
+    /** Sets the length of the left side, leaving at least 256 pixels on either side */
     set_ratio(left_length: number): Branch {
         const branch_len = this.is_horizontal() ? this.area.width : this.area.height;
         const clamped = Math.round(Math.max(256, Math.min(branch_len - 256, left_length)));
@@ -246,7 +237,7 @@ export class Branch {
         return this;
     }
 
-    /** Calculates the future arrangement of windows in this branch */
+    /** Works out where the windows of this branch go, in `area` */
     measure(layout: Layout, area: Rect) {
         let ratio = null;
 
@@ -313,7 +304,6 @@ export class Branch {
         }
     }
 
-    /** Swaps the left side with the right side, if there is a right side */
     swap_sides() {
         if (this.right) {
             const temp = this.left;
@@ -322,7 +312,7 @@ export class Branch {
         }
     }
 
-    /** Toggles the orientation of this branch */
+    /** Turns the branch the other way, and swaps its sides every second time */
     toggle_orientation() {
         this.orientation = this.orientation === Orientation.HORIZONTAL ? Orientation.VERTICAL : Orientation.HORIZONTAL;
 

@@ -27,7 +27,6 @@ export enum WindowKind {
 export interface Unmanaged {
     /** Whether it's a popup that bypasses the window manager, such as a menu */
     override_redirect: boolean;
-    /** Whether it's the desktop */
     desktop: boolean;
 }
 
@@ -51,7 +50,6 @@ export type PreviousFocus = 'none' | 'unmaximize' | 'unmaximize_and_restack';
 export interface WorkspaceMove {
     /** Settle the trees once the workspace changes are over, tile the window there, or nothing */
     tree: 'settle' | 'tile' | 'none';
-    /** Whether to show the window again, as it's minimized */
     unminimize: boolean;
 }
 
@@ -100,15 +98,11 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         this.all.set(window.entity, window);
     }
 
-    /** Forgets a window, and says whether it was known */
     delete(id: number): boolean {
         return this.all.delete(id);
     }
 
-    /**
-     * The windows to unmaximize when `focused` gets the focus, so that they don't cover it: the other
-     * maximized windows on its monitor and workspace that don't float. None if it isn't tilable.
-     */
+    /** The maximized windows that would cover `focused` as it gets the focus */
     to_unmaximize(focused: Window<H>, rules: TilingRules): Array<Window<H>> {
         if (!focused.is_tilable(rules)) return [];
 
@@ -131,13 +125,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         return covering;
     }
 
-    /**
-     * What happens to the tiled window that had the focus before `focused`, a tilable window. Only one
-     * of another app, on the same workspace and still shown, is affected: unmaximized if it's
-     * maximized around `focused`, or unmaximized and its stack restacked if it's in a stack elsewhere.
-     *
-     * @param previous_stacked Whether the previous window is in a stack
-     */
+    /** What happens to the tiled window that had the focus before `focused`, if it's of another app */
     previous_focus(
         focused: Window<H>,
         previous: Window<H>,
@@ -156,12 +144,9 @@ export class Windows<H extends WindowHandle = WindowHandle> {
     }
 
     /**
-     * The window to focus after `closed`, which was in `stack`, closed, so that the focus stays where
-     * the stack was: its active window if the focus went to a window outside of it, or the window that
-     * it left when it dissolved. None if the focus can stay where it is.
+     * The window to focus after `closed`, of `stack`, closed, so that the focus stays where the stack
+     * was, or null if it can stay where it is
      *
-     * @param current The window that has the focus now
-     * @param current_stack The stack that `current` is in, if it's in one
      * @param stack_active The active window of the stack, if the stack is still there
      * @param remaining The one window that's left, if the stack dissolved
      */
@@ -182,12 +167,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         return null;
     }
 
-    /**
-     * What a change of the keyboard focus means. A managed window that wasn't focused before, and isn't
-     * minimized, got the focus. The focus going to no window, or to the desktop, is lost, and auto-tiling
-     * puts it back on a window; otherwise, the desktop is activated. Any other unmanaged window is
-     * activated, which menus such as Steam's need, unless it bypasses the window manager.
-     */
+    /** What a change of the keyboard focus means */
     focus_changed(focused: Window<H> | Unmanaged | null, history: FocusHistory<number>): FocusChange<H> {
         if (focused === null) return { kind: 'lost', activate: false };
 
@@ -202,12 +182,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         return { kind: 'activate' };
     }
 
-    /**
-     * The window that a new window is tiled beside: the one that had the focus before it, if that
-     * one is tilable, not minimized, tiled, and on the same monitor and workspace. Otherwise why not.
-     *
-     * @param tiled Whether a window is in a tree
-     */
+    /** The window that a new window is tiled beside, the one focused before it, or why there's none */
     attach_target(
         window: Window<H>,
         history: FocusHistory<number>,
@@ -231,9 +206,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
     }
 
     /**
-     * The window to activate after switching to `workspace`: the focused one if it's there, else the
-     * one last focused there, if it's still there and not minimized, else the first one there that's
-     * not minimized.
+     * The window to activate after switching to `workspace`
      *
      * @param focused The focused window, if it's on the workspace
      * @param on_workspace The windows on the workspace, in mutter's order, only read if needed
@@ -258,12 +231,8 @@ export class Windows<H extends WindowHandle = WindowHandle> {
     }
 
     /**
-     * What auto-tiling does when mutter moved a window to another workspace. A tiled window's tree is
-     * brought up to date once the workspace changes have settled, as one move may be part of a larger
-     * change, such as a workspace being inserted or removed. A tilable window that isn't tiled yet is
-     * tiled there. A minimized window that doesn't float is shown again.
-     *
-     * @param tiled Whether the window is in a tree
+     * What auto-tiling does when mutter moved a window to another workspace. A tiled window waits for
+     * the trees to settle, as one move may be part of a larger change, such as a workspace inserted.
      */
     workspace_moved(window: Window<H>, rules: TilingRules, tiled: boolean): WorkspaceMove {
         if (window.floating) return { tree: 'none', unminimize: false };
@@ -272,12 +241,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         return { tree, unminimize: window.handle.is_minimized() };
     }
 
-    /**
-     * The windows to tile and to untile after the rules changed, such as the floating exceptions:
-     * those that may be tiled now but aren't, and those that are tiled but may no longer be.
-     *
-     * @param tiled Whether a window is in a tree
-     */
+    /** The windows to tile and to untile after the rules changed, such as the floating exceptions */
     *rule_changes(rules: TilingRules, tiled: (window: number) => boolean): Generator<[Window<H>, 'tile' | 'untile']> {
         for (const window of this.all.values()) {
             const is_tiled = tiled(window.entity);
@@ -296,10 +260,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         }
     }
 
-    /**
-     * The window nearest to `focused` in a direction: of the `candidates` that aren't minimized and
-     * lie further that way, the one whose facing side is nearest, and the first of them on a tie
-     */
+    /** The window nearest to `focused` in a direction, the first of them on a tie */
     nearest_toward(focused: Window<H>, direction: Direction, candidates: Iterable<Window<H>>): Window<H> | null {
         const from = focused.handle.rect();
         const [beyond, distance] = TOWARD[direction];

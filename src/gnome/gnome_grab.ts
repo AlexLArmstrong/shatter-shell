@@ -93,7 +93,6 @@ export class GnomeGrab {
         );
     }
 
-    /** Ends the grab, if there is one, without dropping its window */
     /** Lets go of the grab when its window is maximized while auto-tiling, or minimized */
     listen() {
         const events = this.gnome_windows.events;
@@ -103,6 +102,7 @@ export class GnomeGrab {
         events.on('minimized', () => this.cancel());
     }
 
+    /** Ends the grab, if there is one, without dropping its window */
     cancel() {
         if (this.preview_timer !== null) {
             this.overlay.hide();

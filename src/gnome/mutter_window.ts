@@ -60,7 +60,6 @@ export class MutterWindow implements WindowHandle {
     /** The name of the window's app */
     private readonly name_: string;
 
-    /** The signals connected on the window */
     signals: Array<SignalID> = [];
 
     /** The signals connected on the window while it's tilable, which are also in {@link signals} */
@@ -76,15 +75,12 @@ export class MutterWindow implements WindowHandle {
     was_attached_to?: [Branch, boolean | Leaf];
     destroying: boolean = false;
 
-    // True if this window is currently smart-gapped
     smart_gapped: boolean = false;
 
-    /** The window's active hint */
     readonly border: GnomeBorder;
 
     window_app: Shell.App;
 
-    /** Whether the window is drawn, and its fades */
     readonly visibility: GnomeVisibility;
 
     constructor(
@@ -111,10 +107,8 @@ export class MutterWindow implements WindowHandle {
 
     /** Activates a window, and moves the mouse pointer. */
     request_activate(move_mouse: boolean = true): void {
-        // Quit if window is destroying/destroyed.
         if (!this.actor_exists()) return;
 
-        // Quit if window has override-redirect set.
         if (this.meta.is_override_redirect()) return;
 
         const workspace = this.meta.get_workspace() as Meta.Workspace | null;
@@ -167,7 +161,6 @@ export class MutterWindow implements WindowHandle {
         return icon;
     }
 
-    /** Whether the window is maximized horizontally or vertically (not necessarily both). */
     is_minimized(): boolean {
         return this.meta.minimized;
     }
@@ -197,12 +190,10 @@ export class MutterWindow implements WindowHandle {
         return this.meta.maximized_vertically && !this.meta.maximized_horizontally;
     }
 
-    /** The window's role, such as 'quake' for a drop-down terminal */
     role(): string | null {
         return this.meta.get_role();
     }
 
-    /** The smallest and largest size that the window allows, where it says */
     size_limits(): SizeLimits {
         const [max_known, max_width, max_height] = this.meta.get_max_size();
         const [min_known, min_width, min_height] = this.meta.get_min_size();
@@ -212,7 +203,6 @@ export class MutterWindow implements WindowHandle {
         };
     }
 
-    /** Whether the window is a normal window, rather than a dialog, menu or the like */
     is_normal(): boolean {
         return this.meta.window_type == Meta.WindowType.NORMAL;
     }
@@ -289,10 +279,7 @@ export class MutterWindow implements WindowHandle {
         return title ? title : this.name();
     }
 
-    /**
-     * Returns the index of the window's workspace.
-     * In rare cases, this may be null and the active workspace index or 0 is used instead.
-     */
+    /** The index of the window's workspace, or the active one's if mutter says it has none */
     workspace_id(): WorkspaceID {
         const workspace = this.meta.get_workspace() as Meta.Workspace | null;
         const id = workspace?.index() ?? wom.get_active_workspace_index() ?? 0;
