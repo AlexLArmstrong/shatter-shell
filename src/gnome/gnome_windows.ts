@@ -402,14 +402,14 @@ export class GnomeWindows {
     show_border_on_focused() {
         const focus = this.get_focused_window();
         for (const win of this.windows.values()) {
-            if (win != focus) win.handle.hide_border();
+            if (win != focus) win.handle.border.hide();
         }
-        if (focus) focus.handle.show_border();
+        if (focus) focus.handle.border.show();
     }
 
     hide_all_borders() {
         for (const win of this.windows.values()) {
-            win.handle.hide_border();
+            win.handle.border.hide();
         }
     }
 
@@ -431,7 +431,7 @@ export class GnomeWindows {
     on_minimize(win: Window<mutter.MutterWindow>) {
         if (this.get_focused_window() == win && this.settings.get_active_hint()) {
             if (win.handle.meta.minimized) {
-                win.handle.hide_border();
+                win.handle.border.hide();
             } else {
                 this.show_border_on_focused();
             }
@@ -445,10 +445,7 @@ export class GnomeWindows {
         if (!win) return;
 
         actor.connect('destroy', () => {
-            if (win.handle.border) {
-                win.handle.border.destroy();
-                win.handle.border = null;
-            }
+            win.handle.border.destroy();
 
             this.on_destroy(win.entity);
 

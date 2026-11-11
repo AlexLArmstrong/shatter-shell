@@ -6,12 +6,9 @@ import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 import { WindowKind } from '../core/windows.js';
 import * as focus from '../focus_position.js';
 import * as lib from '../lib.js';
-import * as utils from '../utils.js';
 const { monitorID, workspaceID } = lib;
 
 import Clutter from 'gi://Clutter';
-import Cogl from 'gi://Cogl';
-import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
@@ -25,7 +22,7 @@ import type { GnomeWindows } from './gnome_windows.js';
 import type { MainLoop } from './main_loop.js';
 
 import { Log } from '../log.js';
-import { DEFAULT_HINT_COLOR } from '../settings.js';
+import { GnomeBorder, RESTACK_STATE } from './gnome_border.js';
 
 const wom = global.workspace_manager;
 
@@ -33,24 +30,6 @@ const wom = global.workspace_manager;
 const FADE_DURATION = 150;
 
 export const window_tracker = Shell.WindowTracker.get_default();
-
-/** Contains SourceID of a restack operation. Used to prevent multiple restacks. */
-let SCHEDULED_RESTACK: number | null = null;
-
-/** Contains SourceID of an active hint operation. */
-let ACTIVE_HINT_SHOW_ID: number | null = null;
-
-enum RESTACK_STATE {
-    RAISED,
-    WORKSPACE_CHANGED,
-    NORMAL,
-}
-
-enum RESTACK_SPEED {
-    RAISED = 430,
-    WORKSPACE_CHANGED = 300,
-    NORMAL = 200,
-}
 
 /** What kind of window mutter says `meta` is */
 export function window_kind(meta: Meta.Window): WindowKind {
@@ -98,13 +77,10 @@ export class MutterWindow implements WindowHandle {
     // True if this window is currently smart-gapped
     smart_gapped: boolean = false;
 
-    border: St.Bin | null = new St.Bin({
-        style_class: 'shatter-shell-active-hint shatter-shell-border-normal',
-    });
+    /** The window's active hint */
+    readonly border: GnomeBorder;
 
     window_app: Shell.App;
-
-    private border_size = 0;
 
     /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
     private show_watcher: [Meta.WindowActor, SignalID] | null = null;
@@ -116,7 +92,7 @@ export class MutterWindow implements WindowHandle {
         private readonly settings: ExtensionSettings,
         private readonly windows: Windows<MutterWindow>,
         private readonly main_loop: MainLoop,
-        private readonly overlay: GnomeOverlay,
+        overlay: GnomeOverlay,
         private readonly gnome_windows: GnomeWindows,
         private readonly stacks: StackLookup,
     ) {
@@ -127,15 +103,7 @@ export class MutterWindow implements WindowHandle {
         this.meta = window;
 
         this.bind_window_events();
-        this.bind_hint_events();
-
-        if (this.border) global.window_group.add_child(this.border);
-
-        this.hide_border();
-        this.restack();
-        this.update_border_layout();
-
-        if (this.meta.get_compositor_private<Meta.WindowActor | null>()?.get_stage()) this.on_style_changed();
+        this.border = new GnomeBorder(this, windows, settings, overlay, gnome_windows, stacks);
     }
 
     /** Activates a window, and moves the mouse pointer. */
@@ -309,55 +277,6 @@ export class MutterWindow implements WindowHandle {
         );
     }
 
-    private bind_hint_events() {
-        if (!this.border) return;
-
-        const settings = this.settings;
-        const change_id = settings.ext.connect('changed', (_, key) => {
-            if (this.border) {
-                if (key === 'hint-color-rgba') {
-                    this.update_hint_colors();
-                }
-            }
-            return false;
-        });
-
-        this.border.connect('destroy', () => {
-            settings.ext.disconnect(change_id);
-        });
-        this.border.connect('style-changed', () => {
-            this.on_style_changed();
-        });
-
-        this.update_hint_colors();
-    }
-
-    /**
-     * Adjust the colors for:
-     * - border hint
-     * - overlay
-     */
-    private update_hint_colors() {
-        // TODO: Probably move overlay color/opacity to prefs.js in future.
-        // For now, mimic the hint color with lower opacity.
-        const overlay_alpha_uint8 = 77;
-
-        const settings = this.settings;
-        const hint_color_rgba = settings.get_hint_color_rgba();
-        let [valid, overlay_color] = Cogl.Color.from_string(hint_color_rgba);
-
-        if (!valid || utils.is_dark(overlay_color)) {
-            // too dark, use the blue overlay
-            [, overlay_color] = Cogl.Color.from_string(DEFAULT_HINT_COLOR);
-        }
-
-        overlay_color.alpha = overlay_alpha_uint8;
-
-        this.overlay.actor.set_style(`background: ${utils.fmtRgba(overlay_color)}`);
-
-        this.update_border_style();
-    }
-
     icon(size: number) {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion (Inferred manually from gnome-shell code)
         let icon = this.window_app.create_icon_texture(size) as St.Icon | null;
@@ -382,7 +301,7 @@ export class MutterWindow implements WindowHandle {
     }
 
     /** Window is maximized, 0 gapped, or smart gapped */
-    private is_max_screen(): boolean {
+    is_max_screen(): boolean {
         return this.is_maximized() || this.settings.get_gap_inner() === 0 || this.smart_gapped;
     }
 
@@ -460,10 +379,10 @@ export class MutterWindow implements WindowHandle {
             if (window) this.gnome_windows.move_later(window, rect);
             if (on_complete) this.main_loop.later(on_complete);
             if (meta.appears_focused) {
-                this.update_border_layout();
+                this.border.update_layout();
                 this.gnome_windows.show_border_on_focused();
             } else {
-                this.hide_border();
+                this.border.hide();
             }
         }
     }
@@ -475,11 +394,6 @@ export class MutterWindow implements WindowHandle {
 
     name(): string {
         return this.name_;
-    }
-
-    private on_style_changed() {
-        if (!this.border) return;
-        this.border_size = this.border.get_theme_node().get_border_width(St.Side.TOP);
     }
 
     rect(): Mtk.Rectangle {
@@ -514,48 +428,6 @@ export class MutterWindow implements WindowHandle {
         return monitorID(id);
     }
 
-    show_border() {
-        if (!this.border) return;
-
-        this.restack();
-        this.update_border_style();
-        if (this.settings.get_active_hint()) {
-            const border = this.border;
-
-            const permitted = () => {
-                return (
-                    this.actor_exists()
-                    && this.gnome_windows.get_focused_window()?.handle === this
-                    && !this.meta.is_fullscreen()
-                    && (!this.is_single_max_screen() || this.is_snap_edge())
-                    && !this.meta.minimized
-                );
-            };
-
-            if (permitted()) {
-                if (this.meta.appears_focused) {
-                    border.show();
-
-                    // Focus will be re-applied to fix windows moving across workspaces
-                    let applications = 0;
-
-                    // Ensure that the border is shown
-                    if (ACTIVE_HINT_SHOW_ID !== null) GLib.source_remove(ACTIVE_HINT_SHOW_ID);
-                    ACTIVE_HINT_SHOW_ID = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
-                        if ((applications > 4 && !this.same_workspace()) || !permitted()) {
-                            ACTIVE_HINT_SHOW_ID = null;
-                            return GLib.SOURCE_REMOVE;
-                        }
-
-                        applications += 1;
-                        border.show();
-                        return GLib.SOURCE_CONTINUE;
-                    });
-                }
-            }
-        }
-    }
-
     same_workspace() {
         const workspace = this.meta.get_workspace() as Meta.Workspace | null;
         if (workspace) {
@@ -569,151 +441,6 @@ export class MutterWindow implements WindowHandle {
         return this.monitor_id() === global.display.get_current_monitor();
     }
 
-    /**
-     * Sort the window group/always top group with each window border
-     * @param updateState NORMAL, RAISED, WORKSPACE_CHANGED
-     */
-    restack(updateState: RESTACK_STATE = RESTACK_STATE.NORMAL) {
-        this.update_border_layout();
-        if (this.meta.is_fullscreen() || (this.is_single_max_screen() && !this.is_snap_edge()) || this.meta.minimized) {
-            this.hide_border();
-        }
-
-        let restackSpeed = RESTACK_SPEED.NORMAL;
-
-        switch (updateState) {
-            case RESTACK_STATE.NORMAL:
-                restackSpeed = RESTACK_SPEED.NORMAL;
-                break;
-            case RESTACK_STATE.RAISED:
-                restackSpeed = RESTACK_SPEED.RAISED;
-                break;
-            case RESTACK_STATE.WORKSPACE_CHANGED:
-                restackSpeed = RESTACK_SPEED.WORKSPACE_CHANGED;
-                break;
-        }
-
-        let restacks = 0;
-
-        const action = () => {
-            const count = restacks;
-            restacks += 1;
-
-            if (!this.actor_exists() && count === 0) return true;
-
-            if (count === 3) {
-                if (SCHEDULED_RESTACK !== null) GLib.source_remove(SCHEDULED_RESTACK);
-                SCHEDULED_RESTACK = null;
-            }
-
-            const border = this.border;
-            const actor = this.meta.get_compositor_private<Meta.WindowActor | null>();
-            const win_group = global.window_group;
-
-            if (actor && border) {
-                this.update_border_layout();
-                // move the border above the window group first
-                win_group.set_child_above_sibling(border, null);
-
-                if (this.always_top_windows.length > 0) {
-                    // honor the always-top windows
-                    for (const above_actor of this.always_top_windows) {
-                        if (actor != above_actor) {
-                            if (border.get_parent() === above_actor.get_parent()) {
-                                win_group.set_child_below_sibling(border, above_actor);
-                            }
-                        }
-                    }
-
-                    // Move the border above the current window actor
-                    if (border.get_parent() === actor.get_parent()) {
-                        win_group.set_child_above_sibling(border, actor);
-                    }
-                }
-
-                // Honor transient windows
-                for (const window of this.windows.values()) {
-                    const parent = window.handle.meta.get_transient_for();
-                    const window_actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
-                    if (!parent || !window_actor) continue;
-                    const parent_actor = parent.get_compositor_private<Meta.WindowActor | null>();
-                    if (!parent_actor && parent_actor !== actor) continue;
-                    win_group.set_child_below_sibling(border, window_actor);
-                }
-            }
-
-            return true;
-        };
-
-        if (SCHEDULED_RESTACK !== null) GLib.source_remove(SCHEDULED_RESTACK);
-        SCHEDULED_RESTACK = GLib.timeout_add(GLib.PRIORITY_LOW, restackSpeed, action);
-    }
-
-    get always_top_windows(): Meta.WindowActor[] {
-        const above_windows: Meta.WindowActor[] = [];
-
-        for (const actor of global.get_window_actors()) {
-            const window = actor.get_meta_window();
-            if (window && window.is_above()) above_windows.push(actor);
-        }
-
-        return above_windows;
-    }
-
-    hide_border() {
-        const b = this.border;
-        if (b) b.hide();
-    }
-
-    update_border_layout() {
-        let { x, y, width, height } = this.meta.get_frame_rect();
-
-        const border = this.border;
-        if (border) {
-            const borderSize = this.is_max_screen() || this.is_snap_edge() ? 0 : this.border_size;
-
-            const tabs = this.stacks.tabs_of(this.entity);
-            let dimensions: [number, number, number, number] | null = null;
-
-            if (tabs) {
-                // Around the tab bar too, unless the window fills its monitor or is grabbed
-                const tab_height = borderSize === 0 || this.grab ? 0 : tabs.tab_height;
-
-                dimensions = [
-                    x - borderSize,
-                    y - tab_height - borderSize,
-                    width + 2 * borderSize,
-                    height + tab_height + 2 * borderSize,
-                ];
-            } else {
-                dimensions = [x - borderSize, y - borderSize, width + 2 * borderSize, height + 2 * borderSize];
-            }
-
-            if (dimensions) {
-                [x, y, width, height] = dimensions;
-
-                const workspace = this.meta.get_workspace() as Meta.Workspace | null;
-                if (workspace == null) return;
-
-                const screen = workspace.get_work_area_for_monitor(this.monitor_id());
-                width = Math.min(width, screen.x + screen.width);
-                height = Math.min(height, screen.y + screen.height);
-
-                border.set_position(x, y);
-                border.set_size(width, height);
-            }
-        }
-    }
-
-    update_border_style() {
-        const { settings } = this;
-        const hint_color_rgba = settings.get_hint_color_rgba();
-        const radius_value = settings.get_active_hint_border_radius();
-        if (this.border) {
-            this.border.set_style(`border-color: ${hint_color_rgba}; border-radius: ${radius_value}px;`);
-        }
-    }
-
     was_tilable: boolean = false;
     /** Looks again at whether the window may be tiled, as something about it changed */
     private reconsider_tiling() {
@@ -722,17 +449,17 @@ export class MutterWindow implements WindowHandle {
     }
 
     private window_changed() {
-        this.update_border_layout();
+        this.border.update_layout();
         this.gnome_windows.show_border_on_focused();
     }
 
     private window_raised() {
-        this.restack(RESTACK_STATE.RAISED);
+        this.border.restack(RESTACK_STATE.RAISED);
         this.gnome_windows.show_border_on_focused();
     }
 
     private workspace_changed() {
-        this.restack(RESTACK_STATE.WORKSPACE_CHANGED);
+        this.border.restack(RESTACK_STATE.WORKSPACE_CHANGED);
     }
 }
 
