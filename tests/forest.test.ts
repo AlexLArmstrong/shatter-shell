@@ -189,6 +189,74 @@ describe('Forest', () => {
         });
     });
 
+    describe('tabs', () => {
+        const layout = (forest: Forest<FakeTabBar>) =>
+            forest.layout({ gap_inner_half: 0, tab_height: () => 20, manually_moved: () => false });
+
+        test('toggling a lone window gives its leaf tabs and a tab bar', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            const bars: Array<FakeTabBar> = [];
+
+            forest.unstack(layout(forest), top, 1, true, () => {
+                const bar = new FakeTabBar();
+                bars.push(bar);
+                return bar;
+            });
+
+            const leaf = top.left.inner;
+            assert.ok(leaf.kind === NodeKind.STACK);
+            assert.equal(leaf.tabbed, true);
+            assert.equal(forest.view_of(leaf), bars[0]);
+            assert.equal(forest.requested.get(1)?.rect.y, 20);
+        });
+
+        test('toggling a stack of only that window takes its tabs and tab bar', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            const bar = new FakeTabBar();
+            forest.unstack(layout(forest), top, 1, true, () => bar);
+
+            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+
+            const leaf = top.left.inner;
+            assert.ok(leaf.kind === NodeKind.STACK);
+            assert.equal(leaf.tabbed, false);
+            assert.equal(bar.destroyed, true);
+        });
+
+        test('a stack of several windows keeps its tabs', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            forest.create_stack(layout(forest), 1, () => new FakeTabBar());
+            forest.attach_window(1, 3, AUTO, true);
+
+            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+
+            const leaf = top.left.inner;
+            assert.ok(leaf.kind === NodeKind.STACK);
+            assert.equal(leaf.tabbed, true);
+            assert.deepEqual(leaf.entities, [1, 3]);
+        });
+
+        test('create_stack gives a window that is not stacked tabs, and leaves others alone', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            let made = 0;
+            const make = () => {
+                made += 1;
+                return new FakeTabBar();
+            };
+
+            forest.create_stack(layout(forest), 2, make);
+            forest.create_stack(layout(forest), 2, make);
+            forest.create_stack(layout(forest), 9, make);
+
+            assert.equal(made, 1);
+            assert.equal(top.right?.inner.kind === NodeKind.STACK && top.right.inner.tabbed, true);
+        });
+    });
+
     test('iter walks every branch of the tree below a fork', () => {
         const { forest, top } = forest_with_one();
         forest.attach_window(1, 2, AUTO, false);

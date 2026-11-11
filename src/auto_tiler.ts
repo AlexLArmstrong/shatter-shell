@@ -633,62 +633,19 @@ export class AutoTiler {
     }
 
     unstack(ext: Ext, fork: Fork, win: Window<MutterWindow>, toggled: boolean = false) {
-        if (toggled && fork.left.is_window(win.entity)) {
-            this.add_tabs(ext, fork, fork.left);
-            fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
-        } else if (fork.left.is_in_stack(win.entity)) {
-            // Only a stack of one window loses its tabs
-            if (fork.left.inner.entities.length === 1) {
-                this.remove_tabs(fork.left);
-                fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
-                if (!fork.right) this.forest.reassign_to_parent(fork, fork.left);
-            }
-        } else if (toggled && fork.right && fork.right.is_window(win.entity)) {
-            this.add_tabs(ext, fork, fork.right);
-            fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
-        } else if (fork.right && fork.right.is_in_stack(win.entity)) {
-            if (fork.right.inner.entities.length === 1) {
-                this.remove_tabs(fork.right);
-                fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
-            }
-        }
-
+        this.forest.unstack(
+            ext.gnome_layout.layout(this.forest),
+            fork,
+            win.entity,
+            toggled,
+            leaf => new Stack(ext, leaf),
+        );
         this.tile(ext, fork, fork.area);
-    }
-
-    /** Gives a leaf tabs, along with the Stack that draws them, so that it can hold more windows */
-    private add_tabs(ext: Ext, fork: Fork, leaf: node.Node<node.NodeStack>) {
-        if (leaf.inner.tabbed) return;
-
-        leaf.inner.tabbed = true;
-        leaf.inner.idx = this.forest.stacks.insert(new Stack(ext, leaf.inner));
-    }
-
-    /** Takes the tabs from a leaf of one window, which releases the window */
-    private remove_tabs(leaf: node.Node<node.NodeStack>) {
-        if (leaf.inner.idx !== null) this.forest.stacks.remove(leaf.inner.idx)?.destroy();
-
-        leaf.inner.tabbed = false;
-        leaf.inner.idx = null;
     }
 
     /** Gives the leaf of a window tabs, if it has none yet */
     create_stack(ext: Ext, window: Window<MutterWindow>) {
-        const entity = this.attached.get(window.entity);
-        if (!entity) return;
-
-        const fork = entity;
-        if (!fork) return;
-
-        const leaf = fork.left.is_window(window.entity)
-            ? fork.left
-            : fork.right?.is_window(window.entity)
-              ? fork.right
-              : null;
-        if (!leaf) return;
-
-        this.add_tabs(ext, fork, leaf);
-        fork.measure(ext.gnome_layout.layout(this.forest), fork.area);
+        this.forest.create_stack(ext.gnome_layout.layout(this.forest), window.entity, leaf => new Stack(ext, leaf));
     }
 
     /** Draws a stack again from the tree, and places its tab bar if it has been measured */
