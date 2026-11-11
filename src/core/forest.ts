@@ -150,6 +150,17 @@ export class Forest<S extends TabBar = TabBar> {
         return null;
     }
 
+    /** The index of the tab bar of the stack that a window is in, if it's in one */
+    stack_id(window: WindowId): number | null {
+        return this.stack_of(window)?.[1].inner.idx ?? null;
+    }
+
+    /** The tab bar of the stack that a window is in, if it's in one */
+    bar_of(window: WindowId): S | null {
+        const id = this.stack_id(window);
+        return id === null ? null : this.stacks.get(id);
+    }
+
     /**
      * The largest window of a tree, as `size_of` measures it, of the first window of each leaf
      *

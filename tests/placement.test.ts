@@ -26,7 +26,6 @@ function drop(changes: Partial<Drop> = {}): Drop {
     return {
         placement: RIGHT,
         target_stacked: false,
-        target_in_stack: false,
         same_stack: false,
         in_stack: false,
         sibling: false,
@@ -81,7 +80,7 @@ describe('drop_action', () => {
     });
 
     test('beside a window in another stack, it goes next to the stack, or swaps with it as its sibling', () => {
-        const stacked = { target_stacked: true, target_in_stack: true };
+        const stacked = { target_stacked: true };
         assert.deepEqual(drop_action(drop(stacked)), { kind: 'move_alongside_stack', direction: Direction.Right });
         assert.deepEqual(drop_action(drop({ ...stacked, sibling: true })), {
             kind: 'swap',

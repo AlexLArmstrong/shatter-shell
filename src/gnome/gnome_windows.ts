@@ -39,8 +39,8 @@ export type WindowEvents = {
      * has tiled it, and otherwise it's focused once no window is queued to move any more.
      */
     created: [window: Window<mutter.MutterWindow>, actor: Meta.WindowActor, focus: () => void];
-    /** A window is going, while it's still in the tree. `stack` is its stack's tab bar, if it had one. */
-    destroyed: [window: Window<mutter.MutterWindow>, stack: number | null];
+    /** A window is going, while it's still in the tree */
+    destroyed: [window: Window<mutter.MutterWindow>];
     /** A window got the keyboard focus */
     focused: [window: Window<mutter.MutterWindow>];
     /** The focus went to no window, or to the desktop. A listener that takes over puts it back. */
@@ -362,8 +362,6 @@ export class GnomeWindows {
         const window = this.windows.get(win);
         if (!window) return;
 
-        const stack = window.handle.stack;
-
         window.handle.destroying = true;
 
         // Disconnect all signals on this window
@@ -371,7 +369,7 @@ export class GnomeWindows {
         window.handle.signals = [];
         window.handle.tilable_signals = [];
 
-        this.events.emit('destroyed', window, stack);
+        this.events.emit('destroyed', window);
 
         this.movements.delete(win);
         this.windows.delete(win);
@@ -395,8 +393,7 @@ export class GnomeWindows {
                 + `  monitor: ${win.handle.monitor_id()},\n`
                 + `  name: ${win.handle.name()},\n`
                 + `  rect: ${geom.fmt(win.handle.rect())},\n`
-                + `  workspace: ${win.handle.workspace_id()},\n`
-                + `  stack: ${win.handle.stack},\n`;
+                + `  workspace: ${win.handle.workspace_id()},\n`;
 
             Log.debug(msg + '}');
         }

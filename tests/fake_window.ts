@@ -3,7 +3,6 @@ import type { SizeLimits, WindowHandle } from '../src/core/window_handle.js';
 
 /** A window for tests: a normal, resizable window of class 'App', whose fields a test can change */
 export class FakeWindow implements WindowHandle {
-    stack: number | null = null;
     app_name = 'App';
     window_title = 'Title';
     window_class: string | null = 'App';

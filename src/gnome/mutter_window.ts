@@ -20,7 +20,6 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { Windows } from '../core/windows.js';
 import type { ExtensionSettings } from '../settings.js';
-import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
 import type { GnomeOverlay } from './gnome_overlay.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MainLoop } from './main_loop.js';
@@ -67,6 +66,17 @@ export function window_kind(meta: Meta.Window): WindowKind {
     }
 }
 
+/** What a window's drawing needs to know about the stack it's in, which only the tree knows */
+export interface StackLookup {
+    /**
+     * The window's stack, if it's in one with a tab bar: the height that the tab bar takes above it,
+     * and whether the stack hides the window, as it isn't the active tab. It's looked up in the tree
+     * whenever it's asked, so that a window that has left its stack, by whatever way, is never kept
+     * hidden.
+     */
+    tabs_of(window: WindowId): { tab_height: number; hides: boolean } | null;
+}
+
 export class MutterWindow implements WindowHandle {
     entity: WindowId;
 
@@ -96,14 +106,6 @@ export class MutterWindow implements WindowHandle {
 
     private border_size = 0;
 
-    /**
-     * The stack that the window is in, if any. It's looked up in the tree, which is the only record
-     * of which windows a stack holds, so that it can't disagree with it.
-     */
-    get stack(): number | null {
-        return this.gnome_auto_tiling.gnome_forest?.forest.stack_of(this.entity)?.[1].inner.idx ?? null;
-    }
-
     /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
     private show_watcher: [Meta.WindowActor, SignalID] | null = null;
 
@@ -116,7 +118,7 @@ export class MutterWindow implements WindowHandle {
         private readonly main_loop: MainLoop,
         private readonly overlay: GnomeOverlay,
         private readonly gnome_windows: GnomeWindows,
-        private readonly gnome_auto_tiling: GnomeAutoTiling,
+        private readonly stacks: StackLookup,
     ) {
         this.window_app = window_app;
         this.name_ = window_app.get_name().replace(/&/g, '&amp;');
@@ -182,10 +184,7 @@ export class MutterWindow implements WindowHandle {
      * never kept hidden, whichever way it left.
      */
     hidden_by_stack(): boolean {
-        const gnome_forest = this.gnome_auto_tiling.gnome_forest;
-        const leaf = gnome_forest?.forest.stack_of(this.entity)?.[1].inner;
-        if (!gnome_forest || !leaf || !gnome_forest.forest.view_of(leaf)) return false;
-        return leaf.active !== this.entity;
+        return this.stacks.tabs_of(this.entity)?.hides ?? false;
     }
 
     /**
@@ -673,26 +672,19 @@ export class MutterWindow implements WindowHandle {
         if (border) {
             const borderSize = this.is_max_screen() || this.is_snap_edge() ? 0 : this.border_size;
 
-            const stack_number = this.stack;
+            const tabs = this.stacks.tabs_of(this.entity);
             let dimensions: [number, number, number, number] | null = null;
 
-            if (stack_number !== null) {
-                const stack = this.gnome_auto_tiling.gnome_forest?.forest.stacks.get(stack_number);
-                if (stack) {
-                    let stack_tab_height = stack.tab_height;
+            if (tabs) {
+                // Around the tab bar too, unless the window fills its monitor or is grabbed
+                const tab_height = borderSize === 0 || this.grab ? 0 : tabs.tab_height;
 
-                    if (borderSize === 0 || this.grab) {
-                        // not in max screen state
-                        stack_tab_height = 0;
-                    }
-
-                    dimensions = [
-                        x - borderSize,
-                        y - stack_tab_height - borderSize,
-                        width + 2 * borderSize,
-                        height + stack_tab_height + 2 * borderSize,
-                    ];
-                }
+                dimensions = [
+                    x - borderSize,
+                    y - tab_height - borderSize,
+                    width + 2 * borderSize,
+                    height + tab_height + 2 * borderSize,
+                ];
             } else {
                 dimensions = [x - borderSize, y - borderSize, width + 2 * borderSize, height + 2 * borderSize];
             }

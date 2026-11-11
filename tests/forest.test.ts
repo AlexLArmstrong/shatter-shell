@@ -598,6 +598,23 @@ describe('Forest', () => {
             assert.equal(left, false);
         });
 
+        test("a window's stack is known only from the tree: its tab bar while it has one, and none after", () => {
+            const { forest } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            assert.equal(forest.stack_id(1), null);
+            assert.equal(forest.bar_of(1), null);
+
+            const bar = new FakeTabBar();
+            forest.create_stack(layout(forest), 1, () => bar);
+            assert.notEqual(forest.stack_id(1), null);
+            assert.equal(forest.bar_of(1), bar);
+            assert.equal(forest.bar_of(2), null);
+
+            forest.detach(forest.fork_of(1)!, 1);
+            assert.equal(forest.stack_id(1), null);
+            assert.equal(forest.bar_of(1), null);
+        });
+
         test('a new window goes beside the largest tilable window of the tree there, or into a new tree', () => {
             const { forest } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);

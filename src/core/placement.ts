@@ -77,8 +77,6 @@ export interface Drop {
     placement: MoveByCursor | null;
     /** Whether the target is in a stack, as the tree says */
     target_stacked: boolean;
-    /** Whether the target is in a stack, as its window says */
-    target_in_stack: boolean;
     /** Whether the window is in the same stack as the target */
     same_stack: boolean;
     /** Whether the window is in a stack */
@@ -98,11 +96,9 @@ export function drop_action(drop: Drop): DropAction {
 
     if (drop.target_stacked) {
         if (drop.same_stack) return { kind: 'move_from_stack', direction };
-        if (drop.target_in_stack) {
-            return drop.sibling && !drop.in_stack
-                ? { kind: 'swap', placement, direction }
-                : { kind: 'move_alongside_stack', direction };
-        }
+        return drop.sibling && !drop.in_stack
+            ? { kind: 'swap', placement, direction }
+            : { kind: 'move_alongside_stack', direction };
     } else if (drop.sibling && !drop.in_stack) {
         return { kind: 'swap', placement, direction };
     } else if (drop.lone_tree) {

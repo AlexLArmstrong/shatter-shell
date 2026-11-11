@@ -20,9 +20,6 @@ export interface WindowHandle {
     /** The index of the workspace that the window is on */
     workspace_id(): number;
 
-    /** The tab bar of the stack that the window is in, if it has one */
-    readonly stack: number | null;
-
     /** The name of the window's app */
     name(): string;
 

@@ -67,7 +67,7 @@ export class GnomeForest {
 
         const fullscreen = win.handle.meta.is_fullscreen();
         if (!fullscreen) this.reflow(win.entity);
-        if (win.handle.stack !== null) this.forest.stacks.get(win.handle.stack)?.set_visible(!fullscreen);
+        this.forest.bar_of(win.entity)?.set_visible(!fullscreen);
     }
 
     /**
@@ -105,7 +105,7 @@ export class GnomeForest {
             const fork = this.forest.fork_of(win.entity);
             if (!fork) return;
 
-            const attachment = win.handle.stack !== null ? win.handle.stack : fork.left.is_window(win.entity);
+            const attachment = this.forest.stack_id(win.entity) ?? fork.left.is_window(win.entity);
             win.handle.was_attached_to = [fork, attachment];
             this.detach_window(win.entity);
             return;
@@ -145,7 +145,7 @@ export class GnomeForest {
      * deals with the window that was focused before, as {@link Windows.previous_focus} says
      */
     on_focused(win: Window<MutterWindow>) {
-        if (win.handle.stack !== null) this.forest.stacks.get(win.handle.stack)?.activate(win.entity);
+        this.forest.bar_of(win.entity)?.activate(win.entity);
 
         for (const other of this.windows.to_unmaximize(win, this.rules)) other.handle.meta.unmaximize();
 
@@ -155,13 +155,15 @@ export class GnomeForest {
         const prev = this.windows.get(previous);
         if (!prev || !this.forest.is_tiled(previous)) return;
 
-        switch (this.windows.previous_focus(win, prev, prev.handle.actor_exists())) {
+        switch (
+            this.windows.previous_focus(win, prev, prev.handle.actor_exists(), this.forest.stack_id(previous) !== null)
+        ) {
             case 'unmaximize':
                 prev.handle.meta.unmaximize();
                 break;
             case 'unmaximize_and_restack':
                 prev.handle.meta.unmaximize();
-                if (prev.handle.stack !== null) this.forest.stacks.get(prev.handle.stack)?.restack();
+                this.forest.bar_of(previous)?.restack();
                 break;
         }
     }
@@ -170,8 +172,9 @@ export class GnomeForest {
      * Focuses the window that takes a closed one's place: its sibling in the tree, or, for a window of a
      * stack, a window of the same stack. Then the closed window leaves the tree.
      */
-    on_destroyed(window: Window<MutterWindow>, stack: number | null) {
+    on_destroyed(window: Window<MutterWindow>) {
         const win = window.entity;
+        const stack = this.forest.stack_id(win);
 
         const fork = this.forest.fork_of(win);
         if (fork?.right && fork.right.is_window(win)) {
@@ -191,6 +194,7 @@ export class GnomeForest {
                 win,
                 stack,
                 this.focus_history.current,
+                this.focus_history.current === null ? null : this.forest.stack_id(this.focus_history.current),
                 stack_object?.active ?? null,
                 remaining,
             );
@@ -448,18 +452,18 @@ export class GnomeForest {
         if (!fork) return true;
 
         const sibling = this.forest.siblings(win.entity, attach_to.entity) !== null;
+        const win_stack = this.forest.stack_id(win.entity);
 
         // Beside its sibling, a window that isn't stacked takes a side of their fork
-        const area: Rect = win.handle.stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
+        const area: Rect = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
         const placement = drop_placement(area, [cursor.x, cursor.y], this.settings.get_stacking_with_mouse());
         const stack = this.forest.stack_of(attach_to.entity);
 
         const action = drop_action({
             placement,
             target_stacked: stack !== null,
-            target_in_stack: attach_to.handle.stack !== null,
-            same_stack: win.handle.stack !== null && win.handle.stack === attach_to.handle.stack,
-            in_stack: win.handle.stack !== null,
+            same_stack: win_stack !== null && win_stack === this.forest.stack_id(attach_to.entity),
+            in_stack: win_stack !== null,
             sibling,
             lone_tree: fork.is_toplevel && fork.right === null,
         });
@@ -489,7 +493,7 @@ export class GnomeForest {
                 this.tile(fork, fork.area);
                 return true;
             case 'stack':
-                if (attach_to.handle.stack === null) this.create_stack(attach_to);
+                if (stack === null) this.create_stack(attach_to);
                 this.detach_window(win.entity);
                 return this.attach_to_window(attach_to, win, { auto: 0 });
             case 'attach':

@@ -10,7 +10,7 @@ import type { GnomeForest } from './gnome_forest.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MainLoop } from './main_loop.js';
 import type { MutterDesktop } from './mutter_desktop.js';
-import type { MutterWindow } from './mutter_window.js';
+import type { MutterWindow, StackLookup } from './mutter_window.js';
 
 import { Forest } from '../core/forest.js';
 import { type Stack } from '../stack.js';
@@ -19,7 +19,7 @@ import { type Stack } from '../stack.js';
  * Switches auto-tiling on and off: it builds the auto-tiler over a new forest and tiles the windows
  * that may be tiled, or takes it down, and keeps the setting and GNOME's edge tiling in step.
  */
-export class GnomeAutoTiling {
+export class GnomeAutoTiling implements StackLookup {
     /** The auto-tiler, while auto-tiling is on */
     gnome_forest: GnomeForest | null = null;
 
@@ -36,12 +36,19 @@ export class GnomeAutoTiling {
         private readonly make_gnome_forest: (forest: Forest<Stack>) => GnomeForest,
     ) {}
 
+    tabs_of(window: WindowId): { tab_height: number; hides: boolean } | null {
+        const forest = this.gnome_forest?.forest;
+        const leaf = forest?.stack_of(window)?.[1].inner;
+        const bar = leaf ? forest?.view_of(leaf) : null;
+        return leaf && bar ? { tab_height: bar.tab_height, hides: leaf.active !== window } : null;
+    }
+
     /** Has the auto-tiler, while there is one, react to what happens to the windows */
     listen() {
         const events = this.gnome_windows.events;
 
         events.on('created', (window, actor, focus) => this.on_created(window, actor, focus));
-        events.on('destroyed', (window, stack) => this.gnome_forest?.on_destroyed(window, stack));
+        events.on('destroyed', window => this.gnome_forest?.on_destroyed(window));
         events.on('focused', window => this.gnome_forest?.on_focused(window));
         events.on('focus_lost', () => {
             if (!this.gnome_forest) return false;

@@ -184,7 +184,7 @@ export class GnomeGrab {
             frame: attach_to.handle.meta.get_frame_rect(),
             sibling: gnome_forest.forest.siblings(win.entity, attach_to.entity) !== null,
             fork_area: fork.area,
-            in_stack: win.handle.stack !== null,
+            in_stack: gnome_forest.forest.stack_id(win.entity) !== null,
         };
 
         const area = this.grab.overlay_for(
@@ -274,7 +274,7 @@ export class GnomeGrab {
         }
 
         const crect = win.handle.rect();
-        if (win.handle.stack !== null) {
+        if (gnome_forest.forest.stack_id(win.entity) !== null) {
             const tab_dimension = this.sizes.scale * stack.TAB_HEIGHT_UNSCALED;
             crect.height += tab_dimension;
             crect.y -= tab_dimension;

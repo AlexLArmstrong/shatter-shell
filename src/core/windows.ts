@@ -135,8 +135,15 @@ export class Windows<H extends WindowHandle = WindowHandle> {
      * What happens to the tiled window that had the focus before `focused`, a tilable window. Only one
      * of another app, on the same workspace and still shown, is affected: unmaximized if it's
      * maximized around `focused`, or unmaximized and its stack restacked if it's in a stack elsewhere.
+     *
+     * @param previous_stacked Whether the previous window is in a stack
      */
-    previous_focus(focused: Window<H>, previous: Window<H>, previous_shown: boolean): PreviousFocus {
+    previous_focus(
+        focused: Window<H>,
+        previous: Window<H>,
+        previous_shown: boolean,
+        previous_stacked: boolean,
+    ): PreviousFocus {
         if (previous === focused || !previous_shown) return 'none';
         if (previous.handle.name() === focused.handle.name()) return 'none';
         if (previous.handle.workspace_id() !== focused.handle.workspace_id()) return 'none';
@@ -145,7 +152,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
             return previous.handle.is_maximized() ? 'unmaximize' : 'none';
         }
 
-        return previous.handle.stack !== null ? 'unmaximize_and_restack' : 'none';
+        return previous_stacked ? 'unmaximize_and_restack' : 'none';
     }
 
     /**
@@ -154,6 +161,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
      * it left when it dissolved. None if the focus can stay where it is.
      *
      * @param current The window that has the focus now
+     * @param current_stack The tab bar of the stack that `current` is in, if it's in one
      * @param stack_active The active window of the stack, if the stack is still there
      * @param remaining The one window that's left, if the stack dissolved
      */
@@ -161,15 +169,13 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         closed: number,
         stack: number,
         current: number | null,
+        current_stack: number | null,
         stack_active: number | null,
         remaining: number | null,
     ): number | null {
-        if (current === null) return null;
+        if (current === null || !this.has(current)) return null;
 
-        const focused = this.get(current);
-        if (!focused) return null;
-
-        if (stack_active !== null) return focused.handle.stack !== stack ? stack_active : null;
+        if (stack_active !== null) return current_stack !== stack ? stack_active : null;
 
         if (remaining !== null && remaining !== closed && remaining !== current) return remaining;
 

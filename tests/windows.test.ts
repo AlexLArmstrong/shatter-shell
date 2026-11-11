@@ -112,20 +112,16 @@ describe('Windows', () => {
                 h.frame = at(0, 0, 200, 200);
                 h.maximized = true;
             });
-            assert.equal(windows.previous_focus(focused, previous, true), 'unmaximize');
+            assert.equal(windows.previous_focus(focused, previous, true, false), 'unmaximize');
             previous.handle.maximized = false;
-            assert.equal(windows.previous_focus(focused, previous, true), 'none');
+            assert.equal(windows.previous_focus(focused, previous, true, false), 'none');
         });
 
         test('a window in a stack elsewhere is unmaximized and its stack restacked', () => {
             const focused = window(1, h => (h.frame = at(300, 0)));
-            const previous = window(2, h => {
-                h.app_name = 'Other';
-                h.stack = 7;
-            });
-            assert.equal(windows.previous_focus(focused, previous, true), 'unmaximize_and_restack');
-            previous.handle.stack = null;
-            assert.equal(windows.previous_focus(focused, previous, true), 'none');
+            const previous = window(2, h => (h.app_name = 'Other'));
+            assert.equal(windows.previous_focus(focused, previous, true, true), 'unmaximize_and_restack');
+            assert.equal(windows.previous_focus(focused, previous, true, false), 'none');
         });
 
         test('nothing happens to the same window, one of the same app, one on another workspace, or one not shown', () => {
@@ -133,15 +129,15 @@ describe('Windows', () => {
             const stacked = (change: (h: FakeWindow) => void) =>
                 window(2, h => {
                     h.app_name = 'Other';
-                    h.stack = 7;
                     change(h);
                 });
 
-            assert.equal(windows.previous_focus(focused, focused, true), 'none');
+            assert.equal(windows.previous_focus(focused, focused, true, true), 'none');
             assert.equal(
                 windows.previous_focus(
                     focused,
                     stacked(h => (h.app_name = 'App')),
+                    true,
                     true,
                 ),
                 'none',
@@ -151,6 +147,7 @@ describe('Windows', () => {
                     focused,
                     stacked(h => (h.workspace = 1)),
                     true,
+                    true,
                 ),
                 'none',
             );
@@ -159,6 +156,7 @@ describe('Windows', () => {
                     focused,
                     stacked(() => {}),
                     false,
+                    true,
                 ),
                 'none',
             );
@@ -167,25 +165,25 @@ describe('Windows', () => {
 
     describe('focus_after_stack_close', () => {
         test('the focus goes back to the stack when it went outside of it', () => {
-            const windows = windows_of(window(2, h => (h.stack = null)));
-            assert.equal(windows.focus_after_stack_close(1, 7, 2, 3, null), 3);
+            const windows = windows_of(window(2));
+            assert.equal(windows.focus_after_stack_close(1, 7, 2, null, 3, null), 3);
         });
 
         test('the focus stays when it is still in the stack', () => {
-            const windows = windows_of(window(2, h => (h.stack = 7)));
-            assert.equal(windows.focus_after_stack_close(1, 7, 2, 3, null), null);
+            const windows = windows_of(window(2));
+            assert.equal(windows.focus_after_stack_close(1, 7, 2, 7, 3, null), null);
         });
 
         test('the focus goes to the window that a dissolved stack left', () => {
             const windows = windows_of(window(2));
-            assert.equal(windows.focus_after_stack_close(1, 7, 2, null, 4), 4);
-            assert.equal(windows.focus_after_stack_close(1, 7, 2, null, 2), null);
-            assert.equal(windows.focus_after_stack_close(1, 7, 2, null, null), null);
+            assert.equal(windows.focus_after_stack_close(1, 7, 2, null, null, 4), 4);
+            assert.equal(windows.focus_after_stack_close(1, 7, 2, null, null, 2), null);
+            assert.equal(windows.focus_after_stack_close(1, 7, 2, null, null, null), null);
         });
 
         test('nothing when no known window has the focus', () => {
-            assert.equal(windows_of().focus_after_stack_close(1, 7, 2, 3, 4), null);
-            assert.equal(windows_of().focus_after_stack_close(1, 7, null, 3, 4), null);
+            assert.equal(windows_of().focus_after_stack_close(1, 7, 2, null, 3, 4), null);
+            assert.equal(windows_of().focus_after_stack_close(1, 7, null, null, 3, 4), null);
         });
     });
 
