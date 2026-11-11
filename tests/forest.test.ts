@@ -5,7 +5,8 @@ import type { Fork } from '../src/core/fork.js';
 
 import { Forest } from '../src/core/forest.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
-import { NodeKind, stack_remove } from '../src/core/node.js';
+import { stack_remove } from '../src/core/leaf.js';
+import { NodeKind } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
 import { Direction } from '../src/core/placement.js';
 import { AUTO, at, env_of, FakeTabBar, forest_with_one } from './fake_tree.js';

@@ -1,8 +1,10 @@
 import type { LayoutSizes } from './layout_sizes.js';
 import type { Layout, Node, NodeStack, TabBars } from './node.js';
+import type { Root } from './root.js';
 
 import { copy_rect, type Rect } from './geom.js';
 import { workspaceID } from './ids.js';
+import { stack_replace } from './leaf.js';
 import * as node from './node.js';
 import { Orientation } from './orientation.js';
 
@@ -10,70 +12,6 @@ const XPOS = 'x' as const;
 const YPOS = 'y' as const;
 const WIDTH = 'width' as const;
 const HEIGHT = 'height' as const;
-
-/** The workspaces as the display server has them now */
-export interface WorkspaceList {
-    /** The index that `workspace` has now, or -1 if it has been removed */
-    index_of(workspace: object): number;
-
-    /** The workspace that has this index now, if there is one */
-    at(index: number): object | null;
-
-    /** How many workspaces there are */
-    count(): number;
-
-    /** Adds a workspace after the last one */
-    append(): void;
-}
-
-/**
- * What a tree knows about where it is: its monitor and its workspace. Every fork of the tree shares
- * this one object, so that moving the tree only changes it once, and its forks can't disagree.
- */
-export class Root {
-    monitor: MonitorID;
-
-    /**
-     * The workspace that the tree is on. This is the display server's own workspace rather than its
-     * index, as the workspaces are renumbered whenever one before it is removed or they're
-     * reordered, and the tree must stay where it is. It's only compared, never asked anything.
-     */
-    workspace: object;
-
-    on_primary_display: boolean;
-
-    constructor(
-        monitor: MonitorID,
-        workspace: object,
-        on_primary_display: boolean,
-        private readonly workspaces: WorkspaceList,
-    ) {
-        this.monitor = monitor;
-        this.workspace = workspace;
-        this.on_primary_display = on_primary_display;
-    }
-
-    /** The index of the tree's workspace now, or -1 if it has been removed */
-    index(): number {
-        return this.workspaces.index_of(this.workspace);
-    }
-
-    /** Whether the tree's workspace still exists, rather than having been removed */
-    workspace_exists(): boolean {
-        return this.index() !== -1;
-    }
-
-    /** Whether the tree is on this workspace, given by its index as it is now */
-    is_on(workspace: WorkspaceID): boolean {
-        return this.workspaces.at(workspace) === this.workspace;
-    }
-
-    /** Moves the tree to the workspace that has this index now, if there is one */
-    move_to(workspace: WorkspaceID) {
-        const found = this.workspaces.at(workspace);
-        if (found) this.workspace = found;
-    }
-}
 
 /**
  * A tiling fork contains two children nodes, which may either be leaves or sub-forks.
@@ -287,7 +225,7 @@ export class Fork {
         if (!branch?.is_leaf()) return null;
 
         const leaf = branch.inner;
-        return () => node.stack_replace(tabs, leaf, a, b);
+        return () => stack_replace(tabs, leaf, a, b);
     }
 
     /** Sets a new area for this fork */

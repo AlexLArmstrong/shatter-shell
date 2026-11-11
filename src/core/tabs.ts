@@ -1,6 +1,7 @@
 import type { Forest, TabBar, TreeEnv } from './forest.js';
 import type { Fork } from './fork.js';
 
+import { stack_move_left, stack_move_right, stack_remove } from './leaf.js';
 import * as node from './node.js';
 import { Orientation } from './orientation.js';
 import { Direction } from './placement.js';
@@ -125,12 +126,12 @@ export class Tabs<S extends TabBar = TabBar> {
 
         let left_stack: boolean;
         if (leave || direction === Direction.Up || direction === Direction.Down) {
-            node.stack_remove(tabs, leaf, window);
+            stack_remove(tabs, leaf, window);
             left_stack = true;
         } else if (direction === Direction.Left) {
-            left_stack = !node.stack_move_left(tabs, leaf, window);
+            left_stack = !stack_move_left(tabs, leaf, window);
         } else {
-            left_stack = !node.stack_move_right(tabs, leaf, window);
+            left_stack = !stack_move_right(tabs, leaf, window);
         }
 
         if (left_stack) this.put_beside_stack(fork, is_left, window, direction);

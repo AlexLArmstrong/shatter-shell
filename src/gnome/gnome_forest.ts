@@ -27,6 +27,7 @@ import type { MainLoop } from './main_loop.js';
 import type { MutterDesktop } from './mutter_desktop.js';
 
 import { place_of, placement } from '../core/desktop.js';
+import { stack_insert, stack_remove } from '../core/leaf.js';
 import { Log } from '../log.js';
 
 /**
@@ -128,7 +129,7 @@ export class GnomeForest {
                 const stack_info = stack ? this.forest.stack_of(stack.active) : null;
                 if (stack && stack_info) {
                     this.forest.on_attach(win.entity);
-                    node.stack_insert(this.tab_bars, stack_info[1].inner, win.entity, true);
+                    stack_insert(this.tab_bars, stack_info[1].inner, win.entity, true);
                     stack.activate(win.entity);
                     this.tile(fork, fork.area);
                     return;
@@ -471,7 +472,7 @@ export class GnomeForest {
         direction: Direction,
     ) {
         this.forest.trees.unsmart(fork);
-        node.stack_remove(this.tab_bars, branch.inner, focused.entity);
+        stack_remove(this.tab_bars, branch.inner, focused.entity);
         this.forest.tabs.put_beside_stack(fork, is_left, focused.entity, direction);
 
         this.tile(fork, fork.area);

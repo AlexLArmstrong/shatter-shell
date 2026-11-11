@@ -4,7 +4,7 @@ import type { GnomeAutoTiling } from './gnome_auto_tiling.js';
 import type { GnomeWindows } from './gnome_windows.js';
 import type { MutterWindow } from './mutter_window.js';
 
-import { tab_beside } from '../core/node.js';
+import { tab_beside } from '../core/leaf.js';
 import { Direction } from '../core/placement.js';
 
 /**

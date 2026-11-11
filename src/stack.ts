@@ -6,7 +6,6 @@ import type { MutterWindow } from './gnome/mutter_window.js';
 import type * as Settings from './settings.js';
 
 import * as a from './core/arena.js';
-import * as Node from './core/node.js';
 
 const Arena = a.Arena;
 import Atk from 'gi://Atk';
@@ -21,6 +20,8 @@ import type { TabBars } from './core/node.js';
 import type { Windows } from './core/windows.js';
 import type { GnomeWindows } from './gnome/gnome_windows.js';
 import type { MainLoop } from './gnome/main_loop.js';
+
+import { stack_activate } from './core/leaf.js';
 
 enum TabActive {
     active,
@@ -308,7 +309,7 @@ export class Stack {
 
     /** Shows this window of the stack, by changing the leaf */
     activate(entity: WindowId) {
-        Node.stack_activate(this.tab_bars, this.node, entity);
+        stack_activate(this.tab_bars, this.node, entity);
     }
 
     /**

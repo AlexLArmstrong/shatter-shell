@@ -4,9 +4,11 @@ import type { LayoutSizes } from './layout_sizes.js';
 import * as arena from './arena.js';
 import * as Fork from './fork.js';
 import * as geom from './geom.js';
+import { stack_insert, stack_remove } from './leaf.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
 import { Err, Ok, type Result } from './result.js';
+import { Root, type WorkspaceList } from './root.js';
 import { Tabs } from './tabs.js';
 import { Trees } from './trees.js';
 
@@ -46,7 +48,7 @@ interface Request {
  */
 /** What a forest needs from outside of it */
 export interface TreeEnv {
-    readonly workspaces: Fork.WorkspaceList;
+    readonly workspaces: WorkspaceList;
     readonly tabs: Node.TabBars;
     readonly sizes: LayoutSizes;
     /** Whether the window is managed */
@@ -297,7 +299,7 @@ export class Forest<S extends TabBar = TabBar> {
         if (container) {
             if (this.env.has_window(new_entity)) {
                 this.on_attach(new_entity);
-                Node.stack_insert(this.env.tabs, stack, new_entity, stack_from_left);
+                stack_insert(this.env.tabs, stack, new_entity, stack_from_left);
 
                 if (this.env.has_focus(new_entity)) {
                     container.activate(new_entity);
@@ -450,7 +452,7 @@ export class Forest<S extends TabBar = TabBar> {
     }
 
     /** Create a new fork */
-    create_fork(left: Node.Node, right: Node.Node | null, area: Rect, root: Fork.Root): Fork.Fork {
+    create_fork(left: Node.Node, right: Node.Node | null, area: Rect, root: Root): Fork.Fork {
         const orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL;
         const fork = new Fork.Fork(left, right, area, root, this.leaves, orientation);
         this.forks.add(fork);
@@ -461,7 +463,7 @@ export class Forest<S extends TabBar = TabBar> {
     create_toplevel(window: WindowId, area: Rect, id: MonitorWorkspaceID): Fork.Fork {
         const workspace = this.env.workspaces.at(id[1]) ?? this.env.active_workspace();
         const on_primary = this.env.primary_monitor() === id[0];
-        const root = new Fork.Root(id[0], workspace, on_primary, this.env.workspaces);
+        const root = new Root(id[0], workspace, on_primary, this.env.workspaces);
         const fork = this.create_fork(Node.Node.window(window), null, area, root);
         fork.is_toplevel = true;
         this.tops.add(fork);
@@ -493,7 +495,7 @@ export class Forest<S extends TabBar = TabBar> {
             // The window only leaves its stack, which keeps its place in the tree
             reflow_fork = fork;
             stack_detach = true;
-            Node.stack_remove(this.env.tabs, branch.inner, window);
+            stack_remove(this.env.tabs, branch.inner, window);
         } else if (branch?.is_leaf()) {
             // The leaf leaves the tree along with its last window, whether or not it has tabs
             if (branch.inner.idx !== null) this.stacks.remove(branch.inner.idx)?.destroy();

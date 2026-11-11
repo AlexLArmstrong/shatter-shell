@@ -4,11 +4,12 @@ import { describe, test } from 'node:test';
 import type { Rect } from '../src/core/geom.js';
 import type { Layout, NodeStack } from '../src/core/node.js';
 
-import { Fork, Root, type WorkspaceList } from '../src/core/fork.js';
+import { Fork } from '../src/core/fork.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { LayoutSizes } from '../src/core/layout_sizes.js';
 import { Node } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
+import { Root, type WorkspaceList } from '../src/core/root.js';
 
 /** Workspaces A and B, at indices 0 and 1, of which a test can remove one */
 class FakeWorkspaces implements WorkspaceList {

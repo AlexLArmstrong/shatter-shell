@@ -27,8 +27,8 @@ import {
     resize_steps,
     window_or_monitor,
 } from '../core/grid.js';
+import { stack_remove } from '../core/leaf.js';
 import { calculate } from '../core/movement.js';
-import * as Node from '../core/node.js';
 import { Direction, keyboard_move } from '../core/placement.js';
 import { Window } from '../core/window.js';
 import * as exec from '../executor.js';
@@ -312,7 +312,7 @@ export class GnomeTilingMode {
                 gnome_forest.tile(sibling!, sibling!.area);
                 break;
             case 'leave_left_stack':
-                if (sibling!.left.is_leaf()) Node.stack_remove(this.tab_bars, sibling!.left.inner, focused.entity);
+                if (sibling!.left.is_leaf()) stack_remove(this.tab_bars, sibling!.left.inner, focused.entity);
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
                 gnome_forest.attach_to_window(target!, focused, { src: focused.handle.meta.get_frame_rect() }, false);
