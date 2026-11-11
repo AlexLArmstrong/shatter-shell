@@ -1,13 +1,12 @@
-import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
-import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { NodeStack } from './core/node.js';
 import type { Ext } from './extension.js';
 
 import { Fork } from './core/fork.js';
-import * as geom from './core/geom.js';
+import { copy_rect, type Rect, rects_equal } from './core/geom.js';
+import { grid_cell, grid_change, nearest_monitor, resize_step, resize_steps, window_or_monitor } from './core/grid.js';
 import { calculate } from './core/movement.js';
 import * as Node from './core/node.js';
 import { Direction, keyboard_move } from './core/placement.js';
@@ -67,93 +66,23 @@ export class Tiler {
         if (win) this.overlay_watch(ext, win);
     }
 
-    rect(ext: Ext, monitor: Mtk.Rectangle): Mtk.Rectangle | null {
+    /** The grid cell on a monitor, while the overlay shows where the window goes */
+    rect(ext: Ext, monitor: Rect): Rect | null {
         if (!ext.overlay.visible) return null;
 
-        const columns = Math.floor(monitor.width / ext.sizes.column_size);
-        const rows = Math.floor(monitor.height / ext.sizes.row_size);
-
-        return monitor_rect(monitor, columns, rows);
+        return grid_cell(monitor, ext.sizes.column_size, ext.sizes.row_size);
     }
 
-    change(
-        overlay: St.Viewport | Mtk.Rectangle,
-        rect: Mtk.Rectangle,
-        dx: number,
-        dy: number,
-        dw: number,
-        dh: number,
-    ): Tiler {
-        const changed = new Mtk.Rectangle({
-            x: overlay.x + dx * rect.width,
-            y: overlay.y + dy * rect.height,
-            width: overlay.width + dw * rect.width,
-            height: overlay.height + dh * rect.height,
-        });
-
-        // Align to grid
-        changed.x = Lib.round_increment(changed.x - rect.x, rect.width) + rect.x;
-        changed.y = Lib.round_increment(changed.y - rect.y, rect.height) + rect.y;
-        changed.width = Lib.round_increment(changed.width, rect.width);
-        changed.height = Lib.round_increment(changed.height, rect.height);
-
-        // Ensure that width is not too small
-        if (changed.width < rect.width) {
-            changed.width = rect.width;
+    /** Moves and resizes the overlay by whole cells of the grid, as {@link grid_change} allows */
+    change(ext: Ext, cell: Rect, dx: number, dy: number, dw: number, dh: number): Tiler {
+        const overlay = ext.overlay;
+        const changed = grid_change(overlay, cell, [dx, dy, dw, dh], work_areas());
+        if (changed) {
+            overlay.x = changed.x;
+            overlay.y = changed.y;
+            overlay.width = changed.width;
+            overlay.height = changed.height;
         }
-
-        // Ensure that height is not too small
-        if (changed.height < rect.height) {
-            changed.height = rect.height;
-        }
-
-        // Check that corrected Mtk.Rectangle fits on monitors
-        const monitors = tile_monitors(changed);
-
-        // Do not use change if there are no matching displays
-        if (monitors.length == 0) return this;
-
-        let min_x: number | null = null;
-        let min_y: number | null = null;
-        let max_x: number | null = null;
-        let max_y: number | null = null;
-
-        for (const monitor of monitors) {
-            if (min_x === null || monitor.x < min_x) {
-                min_x = monitor.x;
-            }
-            if (min_y === null || monitor.y < min_y) {
-                min_y = monitor.y;
-            }
-            if (max_x === null || monitor.x + monitor.width > max_x) {
-                max_x = monitor.x + monitor.width;
-            }
-            if (max_y === null || monitor.y + monitor.height < max_y) {
-                max_y = monitor.y + monitor.height;
-            }
-        }
-
-        if (
-            // Do not use change if maxima cannot be found
-            min_x === null
-            || min_y === null
-            || max_x === null
-            || max_y === null
-            // Prevent moving too far left
-            || changed.x < min_x
-            // Prevent moving too far right
-            || changed.x + changed.width > max_x
-            // Prevent moving too far up
-            || changed.y < min_y
-            // Prevent moving too far down
-            || changed.y + changed.height > max_y
-        )
-            return this;
-
-        overlay.x = changed.x;
-        overlay.y = changed.y;
-        overlay.width = changed.width;
-        overlay.height = changed.height;
 
         return this;
     }
@@ -204,7 +133,7 @@ export class Tiler {
         } else {
             this.swap_window = null;
             this.rect_by_active_area(ext, (_monitor, rect) => {
-                this.change(ext.overlay, rect, x, y, w, h).change(ext.overlay, rect, 0, 0, 0, 0);
+                this.change(ext, rect, x, y, w, h).change(ext, rect, 0, 0, 0, 0);
             });
         }
     }
@@ -260,63 +189,33 @@ export class Tiler {
         gnome_forest.dissolve_single_stack(leaf);
     }
 
-    move_auto_(
-        ext: Ext,
-        mov1: Mtk.Rectangle,
-        mov2: Mtk.Rectangle,
-        callback: (m: Mtk.Rectangle, a: Mtk.Rectangle, mov: Mtk.Rectangle) => boolean,
-    ) {
-        if (ext.gnome_forest && this.window !== null) {
-            const entity = ext.gnome_forest.forest.fork_of(this.window);
-            if (entity) {
-                const fork = entity;
-                const window = ext.windows.get(this.window);
+    /** Resizes the tiled window by the steps of {@link resize_steps}, within its tree's area */
+    private resize_by(ext: Ext, steps: [Rect, Rect]) {
+        const gnome_forest = ext.gnome_forest;
+        if (!gnome_forest || this.window === null) return;
 
-                if (!fork || !window) return;
+        const fork = gnome_forest.forest.fork_of(this.window);
+        const window = ext.windows.get(this.window);
+        if (!fork || !window) return;
 
-                const workspace_id = ext.workspace_id(window);
+        const tree = gnome_forest.forest.find_toplevel(ext.workspace_id(window));
+        if (!tree) return;
 
-                const toplevel = ext.gnome_forest.forest.find_toplevel(workspace_id);
+        // The frame before the last resize
+        let last: Rect = copy_rect(window.handle.rect());
+        let rect = last;
 
-                if (!toplevel) return;
+        for (const step of steps) {
+            rect = resize_step(rect, step, tree.area);
+            if (rects_equal(rect, last)) continue;
 
-                const topfork = toplevel;
-
-                if (!topfork) return;
-
-                const toparea = new Mtk.Rectangle(topfork.area);
-
-                const before = window.handle.rect();
-
-                // The frame before the last resize
-                let last = before;
-
-                const crect = before.copy();
-
-                const resize = (
-                    mov: Mtk.Rectangle,
-                    func: (m: Mtk.Rectangle, a: Mtk.Rectangle, mov: Mtk.Rectangle) => boolean,
-                ) => {
-                    if (func(toparea, crect, mov) || crect.equal(last)) return;
-
-                    ext.gnome_layout.resize(
-                        ext.gnome_forest!.forest,
-                        fork,
-                        this.window!,
-                        calculate(last, crect),
-                        crect,
-                    );
-                    last = crect.copy();
-                };
-
-                resize(mov1, callback);
-                resize(mov2, callback);
-
-                ext.gnome_layout.arrange(ext.gnome_forest.forest);
-
-                ext.register_fn(() => ext.set_overlay(window.handle.rect()));
-            }
+            ext.gnome_layout.resize(gnome_forest.forest, fork, this.window, calculate(last, rect), rect);
+            last = copy_rect(rect);
         }
+
+        ext.gnome_layout.arrange(gnome_forest.forest);
+
+        ext.register_fn(() => ext.set_overlay(window.handle.rect()));
     }
 
     overlay_watch(ext: Ext, window: Window<mutter.MutterWindow>) {
@@ -326,7 +225,7 @@ export class Tiler {
         });
     }
 
-    rect_by_active_area(ext: Ext, callback: (monitor: Mtk.Rectangle, area: Mtk.Rectangle) => void) {
+    rect_by_active_area(ext: Ext, callback: (monitor: Rect, area: Rect) => void) {
         if (this.window !== null) {
             const window = ext.windows.get(this.window);
             if (window) {
@@ -341,42 +240,7 @@ export class Tiler {
     }
 
     resize_auto(ext: Ext, direction: Direction) {
-        let mov1: [number, number, number, number], mov2: [number, number, number, number];
-
-        const hrow = 64;
-        const hcolumn = 64;
-
-        switch (direction) {
-            case Direction.Left:
-                mov1 = [hrow, 0, -hrow, 0];
-                mov2 = [0, 0, -hrow, 0];
-                break;
-            case Direction.Right:
-                mov1 = [0, 0, hrow, 0];
-                mov2 = [-hrow, 0, hrow, 0];
-                break;
-            case Direction.Up:
-                mov1 = [0, hcolumn, 0, -hcolumn];
-                mov2 = [0, 0, 0, -hcolumn];
-                break;
-            default:
-                mov1 = [0, 0, 0, hcolumn];
-                mov2 = [0, -hcolumn, 0, hcolumn];
-        }
-
-        this.move_auto_(
-            ext,
-            new Mtk.Rectangle({ x: mov1[0], y: mov1[1], width: mov1[2], height: mov1[3] }),
-            new Mtk.Rectangle({ x: mov2[0], y: mov2[1], width: mov2[2], height: mov2[3] }),
-            (work_area, crect, mov) => {
-                geom.add(crect, mov);
-                const before = crect.copy();
-                geom.clamp(crect, work_area);
-                const diff = geom.diff(before, crect);
-                geom.add(crect, { x: 0, y: 0, width: -diff.x, height: -diff.y });
-                return false;
-            },
-        );
+        this.resize_by(ext, resize_steps(direction));
     }
 
     /** Moves the focused window onto another window or a monitor, as {@link keyboard_move} says */
@@ -445,42 +309,15 @@ export class Tiler {
     }
 
     move_left(ext: Ext, window?: WindowId) {
-        this.move(
-            ext,
-            window ?? this.window,
-            -1,
-            0,
-            0,
-            0,
-            Direction.Left,
-            move_window_or_monitor(ext, Direction.Left, Meta.DisplayDirection.LEFT),
-        );
+        this.move(ext, window ?? this.window, -1, 0, 0, 0, Direction.Left, move_window_or_monitor(ext, Direction.Left));
     }
 
     move_down(ext: Ext, window?: WindowId) {
-        this.move(
-            ext,
-            window ?? this.window,
-            0,
-            1,
-            0,
-            0,
-            Direction.Down,
-            move_window_or_monitor(ext, Direction.Down, Meta.DisplayDirection.DOWN),
-        );
+        this.move(ext, window ?? this.window, 0, 1, 0, 0, Direction.Down, move_window_or_monitor(ext, Direction.Down));
     }
 
     move_up(ext: Ext, window?: WindowId) {
-        this.move(
-            ext,
-            window ?? this.window,
-            0,
-            -1,
-            0,
-            0,
-            Direction.Up,
-            move_window_or_monitor(ext, Direction.Up, Meta.DisplayDirection.UP),
-        );
+        this.move(ext, window ?? this.window, 0, -1, 0, 0, Direction.Up, move_window_or_monitor(ext, Direction.Up));
     }
 
     move_right(ext: Ext, window?: WindowId) {
@@ -492,7 +329,7 @@ export class Tiler {
             0,
             0,
             Direction.Right,
-            move_window_or_monitor(ext, Direction.Right, Meta.DisplayDirection.RIGHT),
+            move_window_or_monitor(ext, Direction.Right),
         );
     }
 
@@ -522,7 +359,7 @@ export class Tiler {
 
             this.swap_window = null;
             this.rect_by_active_area(ext, (_monitor, rect) => {
-                this.change(ext.overlay, rect, x, y, w, h).change(ext.overlay, rect, 0, 0, 0, 0);
+                this.change(ext, rect, x, y, w, h).change(ext, rect, 0, 0, 0, 0);
             });
         }
 
@@ -590,7 +427,7 @@ export class Tiler {
             if (!ext.gnome_forest || win.floating) {
                 // Make sure overlay is valid
                 this.rect_by_active_area(ext, (_monitor, rect) => {
-                    this.change(ext.overlay, rect, 0, 0, 0, 0);
+                    this.change(ext, rect, 0, 0, 0, 0);
                 });
             }
 
@@ -658,125 +495,54 @@ export class Tiler {
     }
 
     snap(ext: Ext, win: Window<mutter.MutterWindow>) {
-        const mon_geom = ext.monitor_work_area(win.handle.monitor_id());
+        const cell = grid_cell(
+            ext.monitor_work_area(win.handle.monitor_id()),
+            ext.sizes.column_size,
+            ext.sizes.row_size,
+        );
         const rect = win.handle.rect();
-        const columns = Math.floor(mon_geom.width / ext.sizes.column_size);
-        const rows = Math.floor(mon_geom.height / ext.sizes.row_size);
-        this.change(rect, monitor_rect(mon_geom, columns, rows), 0, 0, 0, 0);
 
-        win.handle.move(rect);
+        win.handle.move(grid_change(rect, cell, [0, 0, 0, 0], work_areas()) ?? rect);
 
         ext.snapped.add(win.entity);
     }
 }
 
-function locate_monitor(
-    win: Window<mutter.MutterWindow>,
-    direction: Meta.DisplayDirection,
-): [MonitorID, Mtk.Rectangle] | null {
-    if (!win.handle.actor_exists()) return null;
-
-    const from = win.handle.monitor_id();
-    const ref = win.handle.meta.get_work_area_for_monitor(from);
-    const n_monitors = global.display.get_n_monitors();
-
-    const { UP, DOWN, LEFT } = Meta.DisplayDirection;
-
-    let origin: [number, number];
-    let exclude: (rect: Mtk.Rectangle) => boolean;
-
-    if (direction === UP) {
-        origin = [ref.x + ref.width / 2, ref.y];
-        exclude = (rect: Mtk.Rectangle) => {
-            return rect.y > ref.y;
-        };
-    } else if (direction === DOWN) {
-        origin = [ref.x + ref.width / 2, ref.y + ref.height];
-        exclude = (rect: Mtk.Rectangle) => rect.y < ref.y;
-    } else if (direction === LEFT) {
-        origin = [ref.x, ref.y + ref.height / 2];
-        exclude = (rect: Mtk.Rectangle) => rect.x > ref.x;
-    } else {
-        origin = [ref.x + ref.width, ref.y + ref.height / 2];
-        exclude = (rect: Mtk.Rectangle) => rect.x < ref.x;
-    }
-
-    let next: [MonitorID, number, Mtk.Rectangle] | null = null;
-
-    for (let mon = 0; mon < n_monitors; mon += 1) {
-        if (mon === from) continue;
-
-        const work_area = win.handle.meta.get_work_area_for_monitor(mon);
-
-        if (exclude(work_area)) continue;
-
-        const weight = geom.shortest_side(origin, work_area);
-
-        if (next === null || next[1] > weight) {
-            next = [monitorID(mon), weight, work_area];
-        }
-    }
-
-    return next ? [next[0], next[2]] : null;
+/** The work area of every monitor, on the active workspace */
+function work_areas(): Array<Rect> {
+    const workspace = global.workspace_manager.get_active_workspace();
+    return Main.layoutManager.monitors.map((_mon, i: number) => workspace.get_work_area_for_monitor(i));
 }
 
-function monitor_rect(monitor: Mtk.Rectangle, columns: number, rows: number): Mtk.Rectangle {
-    let tile_width = monitor.width / columns;
-    let tile_height = monitor.height / rows;
-
-    // Anything above 21:9 is considered ultrawide
-    if (monitor.width * 9 >= monitor.height * 21) {
-        tile_width /= 2;
-    }
-
-    // Anything below 9:21 is probably a rotated ultrawide
-    if (monitor.height * 9 >= monitor.width * 21) {
-        tile_height /= 2;
-    }
-
-    return new Mtk.Rectangle({ x: monitor.x, y: monitor.y, width: tile_width, height: tile_height });
-}
-
-function move_window_or_monitor(
-    ext: Ext,
-    toward: Direction,
-    direction: Meta.DisplayDirection,
-): () => Window<mutter.MutterWindow> | MonitorID | null {
+/** Where a keyboard move of the focused window goes, as {@link window_or_monitor} says */
+function move_window_or_monitor(ext: Ext, toward: Direction): () => Window<mutter.MutterWindow> | MonitorID | null {
     return () => {
         let next_window = ext.gnome_focus.toward(toward);
         next_window = next_window && next_window.handle.actor_exists() ? next_window : null;
 
-        // Check if a display exists between the next window and the focused window.
         const focus = ext.gnome_windows.get_focused_window();
-        if (focus) {
-            // Return display number if the next window didn't exist.
-            const next_monitor = locate_monitor(focus, direction);
-            if (!next_window) return next_monitor ? next_monitor[0] : null;
+        if (!focus) return next_window;
 
-            // If no monitor found, or next window is on the same display, pick the window.
-            if (!next_monitor || focus.handle.monitor_id() == next_window.handle.monitor_id()) return next_window;
-
-            // If the next window is not contained within the next display, return the display.
-            return next_monitor[1].contains_rect(next_window.handle.rect()) ? next_window : next_monitor[0];
-        }
-
-        return next_window;
+        const next_monitor = focus.handle.actor_exists() ? nearest_monitor_of(focus, toward) : null;
+        return window_or_monitor(
+            next_window && {
+                window: next_window,
+                monitor: next_window.handle.monitor_id(),
+                rect: next_window.handle.rect(),
+            },
+            focus.handle.monitor_id(),
+            next_monitor,
+        );
     };
 }
 
-function tile_monitors(rect: Mtk.Rectangle): Array<Mtk.Rectangle> {
-    const total_size = (a: Mtk.Rectangle, b: Mtk.Rectangle): number => a.width * a.height - b.width * b.height;
+/** The monitor nearest to the window's in a direction, with its work area */
+function nearest_monitor_of(win: Window<mutter.MutterWindow>, direction: Direction): [MonitorID, Rect] | null {
+    const from = win.handle.monitor_id();
+    const others: Array<[MonitorID, Rect]> = [];
+    for (let mon = 0; mon < global.display.get_n_monitors(); mon += 1) {
+        if (mon !== from) others.push([monitorID(mon), win.handle.meta.get_work_area_for_monitor(mon)]);
+    }
 
-    const workspace = global.workspace_manager.get_active_workspace();
-    return Main.layoutManager.monitors
-        .map((_mon, i: number) => workspace.get_work_area_for_monitor(i))
-        .filter((monitor: Mtk.Rectangle) => {
-            return (
-                rect.x + rect.width > monitor.x
-                && rect.y + rect.height > monitor.y
-                && rect.x < monitor.x + monitor.width
-                && rect.y < monitor.y + monitor.height
-            );
-        })
-        .sort(total_size);
+    return nearest_monitor(win.handle.meta.get_work_area_for_monitor(from), direction, others);
 }
