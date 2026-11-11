@@ -3,6 +3,7 @@ import type { TilingRules } from './window.js';
 import type { WindowHandle } from './window_handle.js';
 
 import { contains_rect } from './geom.js';
+import { Err, Ok, type Result } from './result.js';
 import { Window } from './window.js';
 
 /** What kind of window the display server says a window is */
@@ -169,6 +170,34 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         if (focused.override_redirect) return { kind: 'none' };
         if (tiling && focused.desktop) return { kind: 'refocus' };
         return { kind: 'activate' };
+    }
+
+    /**
+     * The window that a new window is tiled beside: the one that had the focus before it, if that
+     * one is tilable, not minimized, tiled, and on the same monitor and workspace. Otherwise why not.
+     *
+     * @param tiled Whether a window is in a tree
+     */
+    attach_target(
+        window: Window<H>,
+        history: FocusHistory<number>,
+        rules: TilingRules,
+        tiled: (window: number) => boolean,
+    ): Result<Window<H>, string> {
+        const previous = history.previous_to(window.entity);
+        if (previous === null) return Err('no window has been previously focused');
+
+        const onto = this.get(previous);
+        if (!onto) return Err('no focus window');
+        if (onto === window) return Err('tiled window and attach window are the same window');
+        if (!onto.is_tilable(rules)) return Err('focused window is not tilable');
+        if (onto.handle.is_minimized()) return Err('previous window was minimized');
+        if (!tiled(onto.entity)) return Err('focused window is not attached');
+
+        const same_place =
+            onto.handle.monitor_id() === window.handle.monitor_id()
+            && onto.handle.workspace_id() === window.handle.workspace_id();
+        return same_place ? Ok(onto) : Err('window is not on the same monitor or workspace');
     }
 
     /** The window to put the focus back on: the most recently focused one that's still here */

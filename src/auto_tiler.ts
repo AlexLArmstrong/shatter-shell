@@ -10,9 +10,9 @@ import type { MutterWindow } from './gnome/mutter_window.js';
 import { copy_rect, type Rect } from './core/geom.js';
 import * as node from './core/node.js';
 import { Direction, drop_action, drop_placement, swaps } from './core/placement.js';
+import { Result, Ok, Err } from './core/result.js';
 import * as WorkspaceEvents from './core/workspace_events.js';
 import * as lib from './lib.js';
-import { Result, Ok, Err } from './result.js';
 import { Stack } from './stack.js';
 
 const { NodeKind } = node;
@@ -717,42 +717,9 @@ export class AutoTiler {
         win: Window<MutterWindow>,
         ignore_focus: boolean = false,
     ): Result<Window<MutterWindow>, string> {
-        if (ignore_focus) {
-            return Err('ignoring focus');
-        }
+        if (ignore_focus) return Err('ignoring focus');
 
-        const prev = ext.focus_history.previous_to(win.entity);
-
-        if (prev === null) {
-            return Err('no window has been previously focused');
-        }
-
-        const onto = ext.windows.get(prev);
-
-        if (!onto) {
-            return Err('no focus window');
-        }
-
-        if (onto.entity === win.entity) {
-            return Err('tiled window and attach window are the same window');
-        }
-
-        if (!onto.is_tilable(ext.rules)) {
-            return Err('focused window is not tilable');
-        }
-
-        if (onto.handle.meta.minimized) {
-            return Err('previous window was minimized');
-        }
-
-        if (!this.attached.contains(onto.entity)) {
-            return Err('focused window is not attached');
-        }
-
-        return onto.handle.monitor_id() == win.handle.monitor_id()
-            && onto.handle.workspace_id() == win.handle.workspace_id()
-            ? Ok(onto)
-            : Err('window is not on the same monitor or workspace');
+        return ext.windows.attach_target(win, ext.focus_history, ext.rules, window => this.attached.contains(window));
     }
 
     private toggle_orientation_(ext: Ext, focused: Window<MutterWindow>): Result<void, string> {

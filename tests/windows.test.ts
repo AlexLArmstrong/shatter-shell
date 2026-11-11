@@ -226,4 +226,41 @@ describe('Windows', () => {
             assert.equal(windows.refocus_target(history_of(4, 5)), null);
         });
     });
+
+    describe('attach_target', () => {
+        const tiled = (id: number) => id !== 9;
+
+        /** The window that had the focus, 1, the new window, 2, and what attach_target says */
+        function target(change: (previous: FakeWindow) => void = () => {}, is_tiled = tiled) {
+            const previous = window(1, change);
+            const fresh = window(2);
+            const windows = windows_of(previous, fresh);
+            return { previous, result: windows.attach_target(fresh, history_of(1, 2), rules, is_tiled) };
+        }
+
+        test('the window that had the focus before', () => {
+            const { previous, result } = target();
+            assert.deepEqual(result, { ok: true, value: previous });
+        });
+
+        test('not when nothing had the focus before', () => {
+            const windows = windows_of(window(2));
+            const result = windows.attach_target(windows.get(2)!, history_of(2), rules, tiled);
+            assert.equal(result.ok, false);
+        });
+
+        test('not when that window is not tilable, minimized, tiled, or on the same monitor and workspace', () => {
+            assert.equal(target(h => (h.normal = false)).result.ok, false);
+            assert.equal(target(h => (h.minimized = true)).result.ok, false);
+            assert.equal(
+                target(
+                    () => {},
+                    () => false,
+                ).result.ok,
+                false,
+            );
+            assert.equal(target(h => (h.workspace = 1)).result.ok, false);
+            assert.equal(target(h => (h.monitor = 1)).result.ok, false);
+        });
+    });
 });

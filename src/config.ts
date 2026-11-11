@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import { Result, Ok, Err } from './result.js';
+import { Result, Ok, Err } from './core/result.js';
 
 const CONF_DIR = GLib.get_user_config_dir() + '/shatter-shell';
 const CONF_FILE = CONF_DIR + '/config.json';
