@@ -1,0 +1,144 @@
+import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
+
+import type { StackLookup } from './mutter_window.js';
+
+/** How long a window takes to fade in or out, in milliseconds */
+const FADE_DURATION = 150;
+
+/**
+ * Whether a window is drawn. These are the only methods that change the visibility or the opacity of
+ * the window's actor, or fade between them, so that one set of rules applies to every change. Each
+ * does nothing if the window has no actor.
+ */
+export class GnomeVisibility {
+    /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
+    private show_watcher: [Meta.WindowActor, SignalID] | null = null;
+
+    constructor(
+        private readonly meta: Meta.Window,
+        private readonly entity: WindowId,
+        private readonly stacks: StackLookup,
+    ) {}
+
+    private actor(): Meta.WindowActor | null {
+        return this.meta.get_compositor_private<Meta.WindowActor | null>();
+    }
+
+    /**
+     * Whether the window is an inactive tab of a stack, which hides it. This is worked out from the
+     * tree whenever it's asked, so that a window that has left its stack, or whose stack is gone, is
+     * never kept hidden, whichever way it left.
+     */
+    hidden_by_stack(): boolean {
+        return this.stacks.tabs_of(this.entity)?.hides ?? false;
+    }
+
+    /**
+     * Shows the window if it may be shown and no stack hides it, and hides it otherwise. Call this
+     * whenever that may have changed, such as when the window joins or leaves a stack, or its stack
+     * shows another window. It fades, unless `animate` is false.
+     */
+    update(animate: boolean = true) {
+        if (this.hidden_by_stack()) {
+            this.watch_shows();
+            if (animate) this.fade_out();
+            else this.hide_now();
+        } else if (animate) {
+            this.fade_in();
+        } else {
+            this.show_now();
+        }
+    }
+
+    /**
+     * Mutter shows every window of a workspace on entering it, and a window that is unminimized, so
+     * hide the window again straight away whenever that happens while a stack hides it.
+     */
+    private watch_shows() {
+        const actor = this.actor();
+        if (!actor || this.show_watcher?.[0] === actor) return;
+
+        this.unwatch_shows();
+        this.show_watcher = [
+            actor,
+            actor.connect('show', () => {
+                if (this.hidden_by_stack()) this.hide_now();
+            }),
+        ];
+    }
+
+    /** Stops hiding the window again when mutter shows it, such as when the extension is disabled */
+    unwatch_shows() {
+        if (!this.show_watcher) return;
+
+        const [actor, signal] = this.show_watcher;
+        // A destroyed actor has already lost its signals
+        if (this.actor() === actor) actor.disconnect(signal);
+        this.show_watcher = null;
+    }
+
+    /** Fades the window in */
+    fade_in() {
+        const actor = this.actor();
+        if (!actor) return;
+        if (actor.visible && actor.opacity >= 255) return;
+
+        actor.remove_all_transitions();
+        if (actor.opacity > 250) actor.opacity = 0;
+        actor.show();
+        actor.ease({
+            opacity: 255,
+            duration: FADE_DURATION * (1 - actor.opacity / 255),
+            mode: Clutter.AnimationMode.EASE_OUT_QUART,
+        });
+    }
+
+    /** Fades the window out, then hides it */
+    fade_out() {
+        const actor = this.actor();
+        if (!actor?.visible) return;
+
+        actor.remove_all_transitions();
+        actor.ease({
+            opacity: 0,
+            duration: FADE_DURATION * (actor.opacity / 255),
+            mode: Clutter.AnimationMode.EASE_IN_QUART,
+            onComplete: () => {
+                actor.hide();
+                actor.opacity = 255;
+            },
+        });
+    }
+
+    /** Shows the window straight away */
+    show_now() {
+        const actor = this.actor();
+        if (!actor) return;
+
+        actor.remove_all_transitions();
+        actor.opacity = 255;
+        actor.show();
+    }
+
+    /** Hides the window straight away */
+    hide_now() {
+        const actor = this.actor();
+        if (!actor) return;
+
+        actor.remove_all_transitions();
+        actor.hide();
+        actor.opacity = 255;
+    }
+
+    /** Makes the window opaque, without changing whether it's shown */
+    restore_opacity() {
+        const actor = this.actor();
+        if (actor) actor.opacity = 255;
+    }
+
+    /** Stops every transition on the window, such as before moving it */
+    settle() {
+        this.actor()?.remove_all_transitions();
+    }
+}

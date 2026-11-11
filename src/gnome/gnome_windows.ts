@@ -188,7 +188,7 @@ export class GnomeWindows {
             for (const signal of win.handle.signals) win.handle.meta.disconnect(signal);
             win.handle.signals = [];
             win.handle.tilable_signals = [];
-            win.handle.unwatch_shows();
+            win.handle.visibility.unwatch_shows();
         }
 
         for (const [_meta, tag] of this.size_requests) {
@@ -293,7 +293,7 @@ export class GnomeWindows {
         if (!movement) return;
         this.movements.delete(window.entity);
 
-        window.handle.settle();
+        window.handle.visibility.settle();
         const { x, y, width, height } = movement;
 
         window.handle.meta.move_resize_frame(true, x, y, width, height);

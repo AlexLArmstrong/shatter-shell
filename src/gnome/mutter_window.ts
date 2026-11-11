@@ -4,11 +4,9 @@ import type { Window } from '../core/window.js';
 import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 
 import { WindowKind } from '../core/windows.js';
-import * as focus from '../focus_position.js';
 import * as lib from '../lib.js';
 const { monitorID, workspaceID } = lib;
 
-import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
@@ -23,11 +21,10 @@ import type { MainLoop } from './main_loop.js';
 
 import { Log } from '../log.js';
 import { GnomeBorder, RESTACK_STATE } from './gnome_border.js';
+import { GnomeVisibility } from './gnome_visibility.js';
+import { place_pointer_on, pointer_already_on_window, pointer_in_work_area } from './pointer.js';
 
 const wom = global.workspace_manager;
-
-/** How long a window takes to fade in or out, in milliseconds */
-const FADE_DURATION = 150;
 
 export const window_tracker = Shell.WindowTracker.get_default();
 
@@ -82,8 +79,8 @@ export class MutterWindow implements WindowHandle {
 
     window_app: Shell.App;
 
-    /** The handler that hides the window's actor again when mutter shows it while its stack hides it */
-    private show_watcher: [Meta.WindowActor, SignalID] | null = null;
+    /** Whether the window is drawn, and its fades */
+    readonly visibility: GnomeVisibility;
 
     constructor(
         entity: WindowId,
@@ -94,7 +91,7 @@ export class MutterWindow implements WindowHandle {
         private readonly main_loop: MainLoop,
         overlay: GnomeOverlay,
         private readonly gnome_windows: GnomeWindows,
-        private readonly stacks: StackLookup,
+        stacks: StackLookup,
     ) {
         this.window_app = window_app;
         this.name_ = window_app.get_name().replace(/&/g, '&amp;');
@@ -104,6 +101,7 @@ export class MutterWindow implements WindowHandle {
 
         this.bind_window_events();
         this.border = new GnomeBorder(this, windows, settings, overlay, gnome_windows, stacks);
+        this.visibility = new GnomeVisibility(window, entity, stacks);
     }
 
     /** Activates a window, and moves the mouse pointer. */
@@ -134,133 +132,6 @@ export class MutterWindow implements WindowHandle {
 
     actor_exists(): boolean {
         return !this.destroying && this.meta.get_compositor_private<Meta.WindowActor | null>() !== null;
-    }
-
-    /*
-     * Whether the window is drawn. These are the only methods that change the visibility or the
-     * opacity of the window's actor, or fade between them, so that one set of rules applies to every
-     * change. Each does nothing if the window has no actor.
-     */
-
-    private actor(): Meta.WindowActor | null {
-        return this.meta.get_compositor_private<Meta.WindowActor | null>();
-    }
-
-    /**
-     * Whether the window is an inactive tab of a stack, which hides it. This is worked out from the
-     * tree whenever it's asked, so that a window that has left its stack, or whose stack is gone, is
-     * never kept hidden, whichever way it left.
-     */
-    hidden_by_stack(): boolean {
-        return this.stacks.tabs_of(this.entity)?.hides ?? false;
-    }
-
-    /**
-     * Shows the window if it may be shown and no stack hides it, and hides it otherwise. Call this
-     * whenever that may have changed, such as when the window joins or leaves a stack, or its stack
-     * shows another window. It fades, unless `animate` is false.
-     */
-    update_visibility(animate: boolean = true) {
-        if (this.hidden_by_stack()) {
-            this.watch_shows();
-            if (animate) this.fade_out();
-            else this.hide_now();
-        } else if (animate) {
-            this.fade_in();
-        } else {
-            this.show_now();
-        }
-    }
-
-    /**
-     * Mutter shows every window of a workspace on entering it, and a window that is unminimized, so
-     * hide the window again straight away whenever that happens while a stack hides it.
-     */
-    private watch_shows() {
-        const actor = this.actor();
-        if (!actor || this.show_watcher?.[0] === actor) return;
-
-        this.unwatch_shows();
-        this.show_watcher = [
-            actor,
-            actor.connect('show', () => {
-                if (this.hidden_by_stack()) this.hide_now();
-            }),
-        ];
-    }
-
-    /** Stops hiding the window again when mutter shows it, such as when the extension is disabled */
-    unwatch_shows() {
-        if (!this.show_watcher) return;
-
-        const [actor, signal] = this.show_watcher;
-        // A destroyed actor has already lost its signals
-        if (this.actor() === actor) actor.disconnect(signal);
-        this.show_watcher = null;
-    }
-
-    /** Fades the window in */
-    fade_in() {
-        const actor = this.actor();
-        if (!actor) return;
-        if (actor.visible && actor.opacity >= 255) return;
-
-        actor.remove_all_transitions();
-        if (actor.opacity > 250) actor.opacity = 0;
-        actor.show();
-        actor.ease({
-            opacity: 255,
-            duration: FADE_DURATION * (1 - actor.opacity / 255),
-            mode: Clutter.AnimationMode.EASE_OUT_QUART,
-        });
-    }
-
-    /** Fades the window out, then hides it */
-    fade_out() {
-        const actor = this.actor();
-        if (!actor?.visible) return;
-
-        actor.remove_all_transitions();
-        actor.ease({
-            opacity: 0,
-            duration: FADE_DURATION * (actor.opacity / 255),
-            mode: Clutter.AnimationMode.EASE_IN_QUART,
-            onComplete: () => {
-                actor.hide();
-                actor.opacity = 255;
-            },
-        });
-    }
-
-    /** Shows the window straight away */
-    show_now() {
-        const actor = this.actor();
-        if (!actor) return;
-
-        actor.remove_all_transitions();
-        actor.opacity = 255;
-        actor.show();
-    }
-
-    /** Hides the window straight away */
-    hide_now() {
-        const actor = this.actor();
-        if (!actor) return;
-
-        actor.remove_all_transitions();
-        actor.hide();
-        actor.opacity = 255;
-    }
-
-    /** Makes the window opaque, without changing whether it's shown */
-    restore_opacity() {
-        const actor = this.actor();
-        if (actor) actor.opacity = 255;
-    }
-
-    /** Stops every transition on the window, such as before moving it */
-    settle() {
-        this.actor()?.remove_all_transitions();
     }
 
     bind_window_events() {
@@ -371,7 +242,7 @@ export class MutterWindow implements WindowHandle {
             if (this.is_maximized()) {
                 meta.unmaximize();
             }
-            this.settle();
+            this.visibility.settle();
 
             this.gnome_windows.movements.set(this.entity, rect);
 
@@ -461,56 +332,4 @@ export class MutterWindow implements WindowHandle {
     private workspace_changed() {
         this.border.restack(RESTACK_STATE.WORKSPACE_CHANGED);
     }
-}
-
-function pointer_in_work_area(): boolean {
-    const cursor = lib.cursor_rect();
-    const indice = global.display.get_current_monitor();
-    const mon = global.display.get_workspace_manager().get_active_workspace().get_work_area_for_monitor(indice);
-    return cursor.overlap(mon);
-}
-
-function place_pointer_on(settings: ExtensionSettings, win: Meta.Window) {
-    const rect = win.get_frame_rect();
-    let x = rect.x;
-    let y = rect.y;
-
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const keys = Object.keys(focus.FocusPosition) as (keyof typeof focus.FocusPosition)[];
-    const key = keys[settings.get_mouse_cursor_focus_location()]!;
-    const pointer_position_ = focus.FocusPosition[key];
-
-    switch (pointer_position_) {
-        case focus.FocusPosition.TopLeft:
-            x += 8;
-            y += 8;
-            break;
-        case focus.FocusPosition.BottomLeft:
-            x += 8;
-            y += rect.height - 16;
-            break;
-        case focus.FocusPosition.TopRight:
-            x += rect.width - 16;
-            y += 8;
-            break;
-        case focus.FocusPosition.BottomRight:
-            x += rect.width - 16;
-            y += rect.height - 16;
-            break;
-        case focus.FocusPosition.Center:
-            x += rect.width / 2 + 8;
-            y += rect.height / 2 + 8;
-            break;
-        default:
-            x += 8;
-            y += 8;
-    }
-
-    global.stage.get_context().get_backend().get_default_seat().warp_pointer(x, y);
-}
-
-function pointer_already_on_window(meta: Meta.Window): boolean {
-    const cursor = lib.cursor_rect();
-
-    return cursor.overlap(meta.get_frame_rect());
 }

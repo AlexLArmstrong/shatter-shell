@@ -328,7 +328,7 @@ export class Stack {
             this.window_exec(tab, tab.entity, window => {
                 const active = tab.entity === this.active;
                 const is_new = added.some(entity => entity === tab.entity);
-                window.handle.update_visibility(!is_new);
+                window.handle.visibility.update(!is_new);
 
                 this.buttons.get(tab.button)?.set_active(active ? TabActive.active : TabActive.inactive);
             });
@@ -400,7 +400,7 @@ export class Stack {
      */
     tab_disconnect(c: Tab) {
         this.unwatch(c);
-        this.windows.get(c.entity)?.handle.update_visibility();
+        this.windows.get(c.entity)?.handle.visibility.update();
     }
 
     /** Disconnects the signals of a tab, without changing whether its window is shown */

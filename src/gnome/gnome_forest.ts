@@ -236,7 +236,7 @@ export class GnomeForest {
         const swapped = this.forest.swap_windows(a, b);
         if (!swapped) return;
 
-        for (const entity of swapped.windows) this.windows.get(entity)?.handle.show_now();
+        for (const entity of swapped.windows) this.windows.get(entity)?.handle.visibility.show_now();
         for (const fork of swapped.forks) this.tile(fork, fork.area);
     }
 
