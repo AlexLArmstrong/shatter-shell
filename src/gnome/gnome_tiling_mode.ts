@@ -1,11 +1,9 @@
 import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { NodeStack } from '../core/node.js';
 import type { Ext } from '../extension.js';
 
 import { place_of, placement } from '../core/desktop.js';
-import { Fork } from '../core/fork.js';
 import { copy_rect, type Rect, rects_equal } from '../core/geom.js';
 import { grid_cell, grid_change, nearest_monitor, resize_step, resize_steps, window_or_monitor } from '../core/grid.js';
 import { calculate } from '../core/movement.js';
@@ -26,10 +24,7 @@ const { monitorID } = Lib;
 export class GnomeTilingMode {
     private keybindings;
 
-    window: WindowId | null = null;
-
     moving: boolean = false;
-    resizing_window: boolean = false;
 
     private swap_window: WindowId | null = null;
 
@@ -59,7 +54,7 @@ export class GnomeTilingMode {
     /** Leaves the tiling mode when the window being tiled goes */
     listen() {
         this.ext.gnome_windows.events.on('destroyed', window => {
-            if (this.window === window.entity) this.exit();
+            if (this.ext.tiling_mode.window === window.entity) this.exit();
         });
     }
 
@@ -122,7 +117,7 @@ export class GnomeTilingMode {
                     if (this.ext.gnome_auto_tiling.gnome_forest) {
                         const s = this.ext.gnome_auto_tiling.gnome_forest.forest.stack_of(focused.entity);
                         if (s) {
-                            this.move_from_stack(s, focused, direction);
+                            this.ext.gnome_auto_tiling.gnome_forest.move_from_stack(s, focused, direction);
                             this.moving = false;
                             place_pointer();
                             return;
@@ -142,62 +137,13 @@ export class GnomeTilingMode {
         }
     }
 
-    /** Moves the focused window out of a stack, beside it on the side of `direction` */
-    move_alongside_stack(
-        [fork, branch, is_left]: [Fork, Node.Node<NodeStack>, boolean],
-        focused: Window<mutter.MutterWindow>,
-        direction: Direction,
-    ) {
-        const gnome_forest = this.ext.gnome_auto_tiling.gnome_forest;
-        if (!gnome_forest) return;
-
-        gnome_forest.forest.unsmart(fork);
-        Node.stack_remove(this.ext.tab_bars, branch.inner, focused.entity);
-        gnome_forest.forest.put_beside_stack(fork, is_left, focused.entity, direction);
-
-        gnome_forest.tile(fork, fork.area);
-        this.overlay_watch(focused);
-    }
-
-    /**
-     * Moves the focused window of a stack in a direction, as {@link Forest.move_in_stack} does, or takes
-     * the tabs away from a stack of one window
-     */
-    move_from_stack(
-        [fork, branch, is_left]: [Fork, Node.Node<NodeStack>, boolean],
-        focused: Window<mutter.MutterWindow>,
-        direction: Direction,
-        force_detach: boolean = false,
-    ) {
-        const gnome_forest = this.ext.gnome_auto_tiling.gnome_forest;
-        if (!gnome_forest) return;
-
-        const leaf = branch.inner;
-
-        if (leaf.entities.length === 1) {
-            gnome_forest.toggle_stacking();
-            this.overlay_watch(focused);
-            return;
-        }
-
-        gnome_forest.forest.unsmart(fork);
-
-        if (gnome_forest.forest.move_in_stack(fork, is_left, focused.entity, direction, force_detach)) {
-            gnome_forest.tile(fork, fork.area);
-            this.overlay_watch(focused);
-        }
-
-        if (direction === Direction.Left || direction === Direction.Right) gnome_forest.update_stack(leaf);
-        gnome_forest.dissolve_single_stack(leaf);
-    }
-
     /** Resizes the tiled window by the steps of {@link resize_steps}, within its tree's area */
     private resize_by(steps: [Rect, Rect]) {
         const gnome_forest = this.ext.gnome_auto_tiling.gnome_forest;
-        if (!gnome_forest || this.window === null) return;
+        if (!gnome_forest || this.ext.tiling_mode.window === null) return;
 
-        const fork = gnome_forest.forest.fork_of(this.window);
-        const window = this.ext.windows.get(this.window);
+        const fork = gnome_forest.forest.fork_of(this.ext.tiling_mode.window);
+        const window = this.ext.windows.get(this.ext.tiling_mode.window);
         if (!fork || !window) return;
 
         const tree = gnome_forest.forest.find_toplevel(place_of(window.handle));
@@ -211,13 +157,25 @@ export class GnomeTilingMode {
             rect = resize_step(rect, step, tree.area);
             if (rects_equal(rect, last)) continue;
 
-            this.ext.gnome_layout.resize(gnome_forest.forest, fork, this.window, calculate(last, rect), rect);
+            this.ext.gnome_layout.resize(
+                gnome_forest.forest,
+                fork,
+                this.ext.tiling_mode.window,
+                calculate(last, rect),
+                rect,
+            );
             last = copy_rect(rect);
         }
 
         this.ext.gnome_layout.arrange(gnome_forest.forest);
 
         this.ext.main_loop.later(() => this.ext.overlay.place(window.handle.rect()));
+    }
+
+    /** Leaves the tiling mode, and hides the overlay, also of a grab */
+    exit_modes() {
+        this.exit();
+        this.ext.overlay.hide();
     }
 
     overlay_watch(window: Window<mutter.MutterWindow>) {
@@ -228,8 +186,8 @@ export class GnomeTilingMode {
     }
 
     rect_by_active_area(callback: (monitor: Rect, area: Rect) => void) {
-        if (this.window !== null) {
-            const window = this.ext.windows.get(this.window);
+        if (this.ext.tiling_mode.window !== null) {
+            const window = this.ext.windows.get(this.ext.tiling_mode.window);
             if (window) {
                 const monitor = this.ext.desktop.work_area(
                     placement(
@@ -287,7 +245,7 @@ export class GnomeTilingMode {
                 const [stack_fork, branch] = stack!;
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
-                gnome_forest.update_stack(branch.inner);
+                this.ext.gnome_layout.update_stack(gnome_forest.forest, branch.inner);
                 gnome_forest.tile(stack_fork, stack_fork.area);
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
@@ -315,20 +273,44 @@ export class GnomeTilingMode {
     }
 
     move_left(window?: WindowId) {
-        this.move(window ?? this.window, -1, 0, 0, 0, Direction.Left, move_window_or_monitor(this.ext, Direction.Left));
+        this.move(
+            window ?? this.ext.tiling_mode.window,
+            -1,
+            0,
+            0,
+            0,
+            Direction.Left,
+            move_window_or_monitor(this.ext, Direction.Left),
+        );
     }
 
     move_down(window?: WindowId) {
-        this.move(window ?? this.window, 0, 1, 0, 0, Direction.Down, move_window_or_monitor(this.ext, Direction.Down));
+        this.move(
+            window ?? this.ext.tiling_mode.window,
+            0,
+            1,
+            0,
+            0,
+            Direction.Down,
+            move_window_or_monitor(this.ext, Direction.Down),
+        );
     }
 
     move_up(window?: WindowId) {
-        this.move(window ?? this.window, 0, -1, 0, 0, Direction.Up, move_window_or_monitor(this.ext, Direction.Up));
+        this.move(
+            window ?? this.ext.tiling_mode.window,
+            0,
+            -1,
+            0,
+            0,
+            Direction.Up,
+            move_window_or_monitor(this.ext, Direction.Up),
+        );
     }
 
     move_right(window?: WindowId) {
         this.move(
-            window ?? this.window,
+            window ?? this.ext.tiling_mode.window,
             1,
             0,
             0,
@@ -339,10 +321,10 @@ export class GnomeTilingMode {
     }
 
     resize(direction: Direction) {
-        if (this.window === null) return;
-        this.resizing_window = true;
+        if (this.ext.tiling_mode.window === null) return;
+        this.ext.tiling_mode.resizing = true;
 
-        if (this.ext.gnome_auto_tiling.gnome_forest && !this.ext.windows.get(this.window)?.floating) {
+        if (this.ext.gnome_auto_tiling.gnome_forest && !this.ext.windows.get(this.ext.tiling_mode.window)?.floating) {
             this.resize_auto(direction);
         } else {
             let array: [number, number, number, number];
@@ -368,7 +350,7 @@ export class GnomeTilingMode {
             });
         }
 
-        this.resizing_window = false;
+        this.ext.tiling_mode.resizing = false;
     }
 
     swap(selector: Window<mutter.MutterWindow> | null) {
@@ -415,11 +397,11 @@ export class GnomeTilingMode {
     }
 
     enter() {
-        if (this.window === null) {
+        if (this.ext.tiling_mode.window === null) {
             const win = this.ext.gnome_windows.get_focused_window();
             if (!win) return;
 
-            this.window = win.entity;
+            this.ext.tiling_mode.window = win.entity;
 
             if (win.handle.is_maximized()) {
                 win.handle.meta.unmaximize();
@@ -441,8 +423,8 @@ export class GnomeTilingMode {
     }
 
     accept() {
-        if (this.window !== null) {
-            const meta = this.ext.windows.get(this.window);
+        if (this.ext.tiling_mode.window !== null) {
+            const meta = this.ext.windows.get(this.ext.tiling_mode.window);
             if (meta) {
                 let tree_swapped = false;
 
@@ -451,7 +433,10 @@ export class GnomeTilingMode {
                     if (meta_swap) {
                         if (this.ext.gnome_auto_tiling.gnome_forest) {
                             tree_swapped = true;
-                            this.ext.gnome_auto_tiling.gnome_forest.attach_swap(this.swap_window, this.window);
+                            this.ext.gnome_auto_tiling.gnome_forest.attach_swap(
+                                this.swap_window,
+                                this.ext.tiling_mode.window,
+                            );
                         } else {
                             this.ext.gnome_windows.size_signals_block(meta_swap);
 
@@ -482,8 +467,8 @@ export class GnomeTilingMode {
     exit() {
         this.queue.clear();
 
-        if (this.window !== null) {
-            this.window = null;
+        if (this.ext.tiling_mode.window !== null) {
+            this.ext.tiling_mode.window = null;
 
             // Disable overlay
             this.ext.overlay.hide();

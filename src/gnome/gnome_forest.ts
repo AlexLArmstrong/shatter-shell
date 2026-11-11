@@ -452,10 +452,10 @@ export class GnomeForest {
 
         switch (action.kind) {
             case 'move_from_stack':
-                if (stack) this.ext.gnome_tiling_mode.move_from_stack(stack, win, action.direction, true);
+                if (stack) this.move_from_stack(stack, win, action.direction, true);
                 return true;
             case 'move_alongside_stack':
-                if (stack) this.ext.gnome_tiling_mode.move_alongside_stack(stack, win, action.direction);
+                if (stack) this.move_alongside_stack(stack, win, action.direction);
                 return true;
             case 'swap':
                 turn(action.placement, action.direction);
@@ -561,14 +561,56 @@ export class GnomeForest {
         );
     }
 
-    /** Draws a stack again from the tree, and places its tab bar if it has been measured */
-    update_stack(stack: node.NodeStack) {
-        const container = this.forest.view_of(stack);
-        if (!container) return;
+    /** Moves the focused window out of a stack, beside it on the side of `direction` */
+    move_alongside_stack(
+        [fork, branch, is_left]: [Fork, node.Node<node.NodeStack>, boolean],
+        focused: Window<MutterWindow>,
+        direction: Direction,
+    ) {
+        this.forest.unsmart(fork);
+        node.stack_remove(this.ext.tab_bars, branch.inner, focused.entity);
+        this.forest.put_beside_stack(fork, is_left, focused.entity, direction);
 
-        // Only what differs from the last time is changed, so a retile leaves the windows as they are
-        container.sync();
-        if (stack.rect) container.update_positions(stack.rect);
+        this.tile(fork, fork.area);
+        this.follow(focused);
+    }
+
+    /**
+     * Moves the focused window of a stack in a direction, as {@link Forest.move_in_stack} does, or takes
+     * the tabs away from a stack of one window
+     */
+    move_from_stack(
+        [fork, branch, is_left]: [Fork, node.Node<node.NodeStack>, boolean],
+        focused: Window<MutterWindow>,
+        direction: Direction,
+        force_detach: boolean = false,
+    ) {
+        const leaf = branch.inner;
+
+        if (leaf.entities.length === 1) {
+            this.toggle_stacking();
+            this.follow(focused);
+            return;
+        }
+
+        this.forest.unsmart(fork);
+
+        if (this.forest.move_in_stack(fork, is_left, focused.entity, direction, force_detach)) {
+            this.tile(fork, fork.area);
+            this.follow(focused);
+        }
+
+        if (direction === Direction.Left || direction === Direction.Right)
+            this.ext.gnome_layout.update_stack(this.forest, leaf);
+        this.dissolve_single_stack(leaf);
+    }
+
+    /** Shows the overlay on a window once it has moved there, and focuses it */
+    private follow(window: Window<MutterWindow>) {
+        this.ext.main_loop.later(() => {
+            this.ext.overlay.place(window.handle.rect());
+            window.handle.request_activate(false);
+        });
     }
 
     private fetch_mode(win: Window<MutterWindow>, ignore_focus: boolean = false): Result<Window<MutterWindow>, string> {

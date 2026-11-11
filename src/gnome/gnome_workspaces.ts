@@ -48,7 +48,7 @@ export class GnomeWorkspaces {
     private on_switched() {
         const { ext } = this;
         ext.main_loop.later(() => {
-            ext.exit_modes();
+            ext.gnome_tiling_mode.exit_modes();
             this.restack();
 
             const focused = ext.gnome_windows.get_focused_window();

@@ -6,7 +6,7 @@ import type { Rect } from '../core/geom.js';
 import type { Migrations } from '../core/migrations.js';
 import type { Migration } from '../core/monitor_changes.js';
 import type { Movement } from '../core/movement.js';
-import type { Layout } from '../core/node.js';
+import type { Layout, NodeStack } from '../core/node.js';
 import type { Window } from '../core/window.js';
 import type { Ext } from '../extension.js';
 import type { MutterWindow } from './mutter_window.js';
@@ -27,7 +27,7 @@ export class GnomeLayout {
         return forest.layout({
             gap_inner_half: ext.sizes.gap_inner_half,
             tab_height: () => ext.sizes.scale * TAB_HEIGHT_UNSCALED,
-            manually_moved: () => ext.grab.window !== null || ext.gnome_tiling_mode.resizing_window,
+            manually_moved: () => ext.grab.window !== null || ext.tiling_mode.resizing,
         });
     }
 
@@ -58,8 +58,8 @@ export class GnomeLayout {
                 if (!window.handle.actor_exists()) return;
             };
 
-            if (ext.gnome_tiling_mode.window !== null) {
-                if (ext.gnome_tiling_mode.window === entity) {
+            if (ext.tiling_mode.window !== null) {
+                if (ext.tiling_mode.window === entity) {
                     on_complete = () => {
                         ext.overlay.place(window.handle.rect());
 
@@ -74,8 +74,18 @@ export class GnomeLayout {
         forest.requested.clear();
 
         for (const [stack] of forest.stack_updates.splice(0)) {
-            ext.gnome_auto_tiling.gnome_forest?.update_stack(stack);
+            this.update_stack(forest, stack);
         }
+    }
+
+    /** Draws a stack again from the tree, and places its tab bar if it has been measured */
+    update_stack(forest: Forest<Stack>, stack: NodeStack) {
+        const container = forest.view_of(stack);
+        if (!container) return;
+
+        // Only what differs from the last time is changed, so a retile leaves the windows as they are
+        container.sync();
+        if (stack.rect) container.update_positions(stack.rect);
     }
 
     /** Moves the tree of one step of `migrations` to its monitor and workspace, along with its windows */

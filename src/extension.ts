@@ -41,6 +41,7 @@ import { Grab } from './core/grab.js';
 import { LayoutSizes } from './core/layout_sizes.js';
 import { Monitors } from './core/monitors.js';
 import { Signals } from './core/signals.js';
+import { TilingMode } from './core/tiling_mode.js';
 import { Windows } from './core/windows.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
 import { Log } from './log.js';
@@ -84,6 +85,9 @@ export class Ext {
     /** Where the user is, and what the monitors leave for windows */
     readonly desktop = new MutterDesktop();
 
+    /** The window that the keyboard's tiling mode tiles, if it's on */
+    readonly tiling_mode = new TilingMode();
+
     /** The window that the user is grabbing, if any */
     readonly grab = new Grab();
 
@@ -123,7 +127,10 @@ export class Ext {
 
     /** Draws the tab bars of the tree's tabbed leaves again */
     readonly tab_bars: TabBars = {
-        update: leaf => this.gnome_auto_tiling.gnome_forest?.update_stack(leaf),
+        update: leaf => {
+            const gnome_forest = this.gnome_auto_tiling.gnome_forest;
+            if (gnome_forest) this.gnome_layout.update_stack(gnome_forest.forest, leaf);
+        },
     };
 
     /** What the tree needs from the extension */
@@ -187,13 +194,8 @@ export class Ext {
 
     // Extension methods
 
-    exit_modes() {
-        this.gnome_tiling_mode.exit();
-        this.overlay.hide();
-    }
-
     on_overview_shown() {
-        this.exit_modes();
+        this.gnome_tiling_mode.exit_modes();
         this.gnome_grab.cancel();
     }
 
@@ -221,7 +223,7 @@ export class Ext {
                 }
 
                 if (sessionMode.isLocked) {
-                    this.exit_modes();
+                    this.gnome_tiling_mode.exit_modes();
                 }
             }),
         );
@@ -357,7 +359,7 @@ export default class ShatterShellExtension extends Extension {
             }
 
             ext.signals_remove();
-            ext.exit_modes();
+            ext.gnome_tiling_mode.exit_modes();
             ext.gnome_windows.hide_all_borders();
 
             layoutManager.removeChrome(ext.overlay.actor);
