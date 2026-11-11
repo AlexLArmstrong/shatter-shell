@@ -36,8 +36,6 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const { layoutManager, overview, panel, screenShield } = Main;
 import type { Misc } from '@girs/gnome-shell';
 
-import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
-
 import type { Rect } from './core/geom.js';
 import type { TabBars } from './core/node.js';
 
@@ -55,12 +53,6 @@ import { get_current_path } from './paths.js';
 const { monitorID, workspaceID } = Lib;
 
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
-
-interface Injection<T extends object, K extends keyof T = keyof T> {
-    object: T;
-    method: K;
-    func: T[K];
-}
 
 export class Ext {
     extension: ShatterShellExtension | null;
@@ -117,11 +109,6 @@ export class Ext {
 
     /** Reads the monitors from GNOME, and fits or moves the trees when they change */
     readonly gnome_monitors = new GnomeMonitors(this, this.monitors);
-
-    /** Functions replaced in GNOME */
-    injections: {
-        screen_unlock?: Injection<ScreenShield, 'deactivate'>;
-    } = {};
 
     /** Misc GLib timeouts that will need to be removed when the extension is `disable`d. */
     readonly timeouts = new Set<number>();
@@ -186,7 +173,7 @@ export class Ext {
     constructor(extension: ShatterShellExtension, conf: Config.Config) {
         this.extension = extension;
 
-        this.load_settings();
+        this.gnome_sizes.load();
 
         this.conf = conf;
         this.gnome_exceptions = new GnomeExceptions(conf, this);
@@ -194,7 +181,6 @@ export class Ext {
 
     // System interface
 
-    /** Queues an event, to be run from the event loop */
     /** Runs `callback` from the main loop once it's idle, after what was registered before it */
     register_fn(callback: () => void) {
         this.executor.wake(callback => callback(), callback);
@@ -214,34 +200,6 @@ export class Ext {
     exit_modes() {
         this.tiler.exit(this);
         this.overlay.visible = false;
-    }
-
-    injections_add() {
-        const screen_unlock_fn = ScreenShield.prototype['deactivate'];
-        this.injections.screen_unlock = {
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-            object: ScreenShield.prototype as ScreenShield,
-            method: 'deactivate',
-            func: screen_unlock_fn,
-        };
-        ScreenShield.prototype['deactivate'] = (animate: boolean) => {
-            screen_unlock_fn.apply(screenShield, [animate]);
-            this.gnome_monitors.update();
-        };
-    }
-
-    injections_remove() {
-        for (const injection of Object.values(this.injections)) {
-            injection.object[injection.method] = injection.func;
-        }
-        this.injections = {};
-    }
-
-    load_settings() {
-        this.sizes.set_gap_inner(this.settings.get_gap_inner());
-        this.sizes.set_gap_outer(this.settings.get_gap_outer());
-        this.sizes.set_column_size(this.settings.get_column_size());
-        this.sizes.set_row_size(this.settings.get_row_size());
     }
 
     monitor_work_area(monitor: MonitorID): Mtk.Rectangle {
@@ -354,6 +312,7 @@ export class Ext {
         this.gnome_grab.cancel();
 
         this.gnome_monitors.cancel();
+        this.gnome_monitors.detach();
 
         this.tiler.queue.stop();
     }
@@ -455,7 +414,6 @@ export default class ShatterShellExtension extends Extension {
             return;
         }
 
-        ext.injections_add();
         ext.signals_attach();
 
         layoutManager.addChrome(ext.overlay);
@@ -485,7 +443,6 @@ export default class ShatterShellExtension extends Extension {
                 return;
             }
 
-            ext.injections_remove();
             ext.signals_remove();
             ext.exit_modes();
             ext.gnome_windows.hide_all_borders();

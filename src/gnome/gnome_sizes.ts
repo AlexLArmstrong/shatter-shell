@@ -15,6 +15,15 @@ import type { Ext } from '../extension.js';
 export class GnomeSizes {
     constructor(private readonly ext: Ext) {}
 
+    /** Reads the sizes from the settings, as the extension starts */
+    load() {
+        const { ext } = this;
+        ext.sizes.set_gap_inner(ext.settings.get_gap_inner());
+        ext.sizes.set_gap_outer(ext.settings.get_gap_outer());
+        ext.sizes.set_column_size(ext.settings.get_column_size());
+        ext.sizes.set_row_size(ext.settings.get_row_size());
+    }
+
     /** Connects to the settings and to the scale factor */
     attach(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
         const settings = this.ext.settings.ext;

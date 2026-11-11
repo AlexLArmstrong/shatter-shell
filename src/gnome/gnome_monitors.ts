@@ -4,6 +4,7 @@ import type GObject from 'gi://GObject';
 import GLib from 'gi://GLib';
 import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
 import type { Fork } from '../core/fork.js';
 import type { Migration, MonitorInfo } from '../core/monitor_changes.js';
@@ -35,14 +36,28 @@ export class GnomeMonitors {
     /** Whether to skip the next update, which adding a workspace sets off */
     private skipping: boolean = false;
 
+    /** GNOME's own way to unlock the screen, which {@link attach} wraps, to put back on {@link detach} */
+    private unlock: ScreenShield['deactivate'] | null = null;
+
     constructor(
         private readonly ext: Ext,
         private readonly monitors: Monitors<MonitorID, Mtk.Rectangle>,
     ) {}
 
-    /** Connects to mutter's signals about the monitors and their work areas */
+    /**
+     * Connects to mutter's signals about the monitors and their work areas, and updates the trees
+     * when the screen is unlocked, as the monitors may have changed while it was locked
+     */
     attach(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
         const { ext } = this;
+
+        const unlock = ScreenShield.prototype['deactivate'];
+        this.unlock = unlock;
+        ScreenShield.prototype['deactivate'] = (animate: boolean) => {
+            unlock.apply(Main.screenShield, [animate]);
+            this.update();
+        };
+
         const display = global.display;
         const layout = Main.layoutManager;
 
@@ -123,6 +138,12 @@ export class GnomeMonitors {
         for (const fork of forest.toplevels()) {
             ext.gnome_layout.fit(forest, fork, ext.monitor_work_area(fork.monitor), smart_gaps);
         }
+    }
+
+    /** Puts GNOME's own way to unlock the screen back */
+    detach() {
+        if (this.unlock) ScreenShield.prototype['deactivate'] = this.unlock;
+        this.unlock = null;
     }
 
     /** Stops the pending updates */
