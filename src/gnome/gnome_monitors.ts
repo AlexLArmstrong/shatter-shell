@@ -1,3 +1,6 @@
+import type { Misc } from '@girs/gnome-shell';
+import type GObject from 'gi://GObject';
+
 import GLib from 'gi://GLib';
 import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -5,6 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { Fork } from '../core/fork.js';
 import type { Migration, MonitorInfo } from '../core/monitor_changes.js';
 import type { Monitors } from '../core/monitors.js';
+import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
 
 import { Migrations } from '../core/migrations.js';
@@ -35,6 +39,22 @@ export class GnomeMonitors {
         private readonly ext: Ext,
         private readonly monitors: Monitors<MonitorID, Mtk.Rectangle>,
     ) {}
+
+    /** Connects to mutter's signals about the monitors and their work areas */
+    attach(signals: Signals<GObject.Object | Misc.signals.EventEmitter>) {
+        const { ext } = this;
+        const display = global.display;
+        const layout = Main.layoutManager;
+
+        signals.connect(display, () => display.connect('workareas-changed', () => this.update()));
+        signals.connect(ext.settings.mutter, mutter =>
+            mutter.connect('changed::workspaces-only-on-primary', () => ext.register_fn(() => this.update())),
+        );
+        signals.connect(layout, () =>
+            // @ts-expect-error GObject.Object.connect types are borked
+            layout.connect('monitors-changed', () => ext.register_fn(() => this.update())),
+        );
+    }
 
     /** Skips the next update, which adding a workspace sets off */
     skip_next_update() {

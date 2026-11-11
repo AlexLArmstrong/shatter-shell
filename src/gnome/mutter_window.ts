@@ -444,7 +444,7 @@ export class MutterWindow implements WindowHandle {
             this.ext.movements.set(this.entity, rect);
 
             const window = this.managed();
-            if (window) this.ext.register({ tag: 'window_move', window });
+            if (window) this.ext.gnome_windows.move_later(window, rect);
             if (on_complete) this.ext.register_fn(on_complete);
             if (meta.appears_focused) {
                 this.update_border_layout();

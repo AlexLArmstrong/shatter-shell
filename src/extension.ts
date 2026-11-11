@@ -1,13 +1,11 @@
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import type { TreeEnv } from './core/forest.js';
-import type { ExtEvent } from './events.js';
 import type { Indicator } from './panel_settings.js';
 
 import * as auto_tiler from './auto_tiler.js';
 import * as Config from './config.js';
 import * as node from './core/node.js';
-import * as Events from './events.js';
 import * as Executor from './executor.js';
 import * as Focus from './focus.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
@@ -33,7 +31,6 @@ import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
-const { GlobalEvent, WindowEventType } = Events;
 const { cursor_rect } = Lib;
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const { layoutManager, overview, panel, screenShield } = Main;
@@ -71,7 +68,7 @@ export class Ext {
     extension: ShatterShellExtension | null;
 
     /** Runs the registered events from the event loop */
-    private readonly executor = new Executor.GLibExecutor<ExtEvent>();
+    private readonly executor = new Executor.GLibExecutor<() => void>();
 
     /** Mechanism for managing keybindings */
     keybindings: Keybindings.Keybindings = new Keybindings.Keybindings(this);
@@ -200,123 +197,9 @@ export class Ext {
     // System interface
 
     /** Queues an event, to be run from the event loop */
-    register(event: ExtEvent) {
-        this.executor.wake(event => this.run(event), event);
-    }
-
-    /** Registers a generic callback to be executed in the event loop. */
-    register_fn(callback: () => void, name?: string) {
-        this.register({ tag: 'callback', callback, name });
-    }
-
-    /** Executes an event on the system */
-    run(event: ExtEvent) {
-        switch (event.tag) {
-            case 'callback':
-                event.callback();
-                break;
-
-            case 'window_move': {
-                const window = event.window;
-
-                /** Validate that the window's actor still exists. */
-                if (!window.handle.actor_exists()) return;
-
-                const movement = this.movements.get(window.entity);
-                if (!movement) return;
-                this.movements.delete(window.entity);
-
-                const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
-                if (!actor) {
-                    this.auto_tiler?.detach_window(this, window.entity);
-                    return;
-                }
-
-                window.handle.settle();
-                const { x, y, width, height } = movement;
-
-                window.handle.meta.move_resize_frame(true, x, y, width, height);
-                window.handle.meta.move_frame(true, x, y);
-
-                if (window.handle.activate_after_move) {
-                    window.handle.activate_after_move = false;
-                    window.handle.request_activate();
-                }
-                break;
-            }
-
-            case 'window_event':
-                const win = event.window;
-
-                /** Validate that the window's actor still exists. */
-                if (!win.handle.actor_exists()) return;
-
-                switch (event.event) {
-                    case WindowEventType.Maximize:
-                        this.gnome_grab.cancel();
-                        this.gnome_windows.on_maximize(win);
-                        break;
-
-                    case WindowEventType.Minimize:
-                        this.gnome_grab.cancel();
-                        this.gnome_windows.on_minimize(win);
-                        break;
-
-                    case WindowEventType.Size:
-                        if (this.auto_tiler && !win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) {
-                            this.auto_tiler.reflow(this, win.entity);
-                        }
-                        break;
-
-                    case WindowEventType.Workspace:
-                        this.gnome_workspaces.on_window_moved(win);
-                        break;
-
-                    case WindowEventType.Fullscreen:
-                        if (this.auto_tiler) {
-                            const attachment = this.auto_tiler.forest.fork_of(win.entity);
-                            if (attachment) {
-                                if (!win.handle.meta.is_fullscreen()) {
-                                    this.auto_tiler.reflow(this, win.entity);
-                                    if (win.handle.stack !== null) {
-                                        this.auto_tiler.forest.stacks.get(win.handle.stack)?.set_visible(true);
-                                    }
-                                } else {
-                                    // not full screened
-                                    if (win.handle.stack !== null) {
-                                        this.auto_tiler.forest.stacks.get(win.handle.stack)?.set_visible(false);
-                                    }
-                                }
-                            }
-                        }
-
-                        break;
-                }
-
-                break;
-
-            /** Window Create Event */
-            case 'window_create':
-                const actor = event.window.get_compositor_private<Meta.WindowActor | null>();
-                if (!actor) return;
-
-                this.gnome_windows.on_window_create(event.window, actor);
-                break;
-
-            /** Stateless global events */
-            case 'global':
-                switch (event.event) {
-                    case GlobalEvent.MonitorsChanged:
-                        this.gnome_monitors.update();
-                        break;
-
-                    case GlobalEvent.OverviewShown:
-                        this.on_overview_shown();
-                        break;
-                }
-
-                break;
-        }
+    /** Runs `callback` from the main loop once it's idle, after what was registered before it */
+    register_fn(callback: () => void) {
+        this.executor.wake(callback => callback(), callback);
     }
 
     // Extension methods
@@ -446,30 +329,13 @@ export class Ext {
             return true;
         });
 
-        this.signals.connect(display, () =>
-            display.connect('workareas-changed', () => {
-                this.gnome_monitors.update();
-            }),
-        );
+        this.gnome_monitors.attach(this.signals);
 
         this.signals.connect(this.settings.ext, settings =>
             settings.connect('changed::active-hint', () => this.gnome_windows.show_border_on_focused()),
         );
 
         this.gnome_sizes.attach(this.signals);
-
-        this.signals.connect(this.settings.mutter, mutter =>
-            mutter.connect('changed::workspaces-only-on-primary', () => {
-                this.register(Events.global(GlobalEvent.MonitorsChanged));
-            }),
-        );
-
-        this.signals.connect(layoutManager, () =>
-            // @ts-expect-error GObject.Object.connect types are borked
-            layoutManager.connect('monitors-changed', () => {
-                this.register(Events.global(GlobalEvent.MonitorsChanged));
-            }),
-        );
 
         this.signals.connect(sessionMode, () =>
             sessionMode.connect('updated', () => {
@@ -485,7 +351,7 @@ export class Ext {
 
         this.signals.connect(overview, () =>
             overview.connect('showing', () => {
-                this.register(Events.global(GlobalEvent.OverviewShown));
+                this.register_fn(() => this.on_overview_shown());
             }),
         );
 
@@ -495,7 +361,6 @@ export class Ext {
                 if (window) {
                     this.gnome_windows.on_focused(window);
                 }
-                this.register(Events.global(GlobalEvent.OverviewHidden));
             }),
         );
 
@@ -526,7 +391,7 @@ export class Ext {
 
         if (this.init) {
             for (const window of this.gnome_windows.tab_list(Meta.TabList.NORMAL, null)) {
-                this.register({ tag: 'window_create', window: window.handle.meta });
+                this.gnome_windows.add_later(window.handle.meta);
             }
 
             this.register_fn(() => (this.init = false));

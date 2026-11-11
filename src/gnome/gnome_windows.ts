@@ -7,6 +7,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { Rect } from '../core/geom.js';
 import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
 
@@ -14,11 +15,8 @@ import * as geom from '../core/geom.js';
 import * as node from '../core/node.js';
 import { Window } from '../core/window.js';
 import { Windows } from '../core/windows.js';
-import * as Events from '../events.js';
 import { Log } from '../log.js';
 import * as mutter from './mutter_window.js';
-
-const { WindowEventType } = Events;
 
 const display = global.display;
 const wom = global.workspace_manager;
@@ -48,16 +46,19 @@ export class GnomeWindows {
                 if (!win) return;
 
                 if (event === Meta.SizeChange.MAXIMIZE || event === Meta.SizeChange.UNMAXIMIZE) {
-                    this.ext.register(Events.window_event(win, WindowEventType.Maximize));
+                    this.later(win, () => {
+                        this.ext.gnome_grab.cancel();
+                        this.on_maximize(win);
+                    });
                 } else {
-                    this.ext.register(Events.window_event(win, WindowEventType.Fullscreen));
+                    this.later(win, () => this.on_fullscreen(win));
                 }
             }),
         );
 
         signals.connect(display, () =>
             display.connect('window-created', (_, window) => {
-                this.ext.register({ tag: 'window_create', window });
+                this.add_later(window);
             }),
         );
 
@@ -200,6 +201,74 @@ export class GnomeWindows {
         }
     }
 
+    /** Runs `react` from the main loop, once it's idle, if the window is still there by then */
+    private later(win: Window<mutter.MutterWindow>, react: () => void) {
+        this.ext.register_fn(() => {
+            if (win.handle.actor_exists()) react();
+        });
+    }
+
+    /** Adds a window that mutter created, once the main loop is idle, if it has an actor by then */
+    add_later(meta: Meta.Window) {
+        this.ext.register_fn(() => {
+            const actor = meta.get_compositor_private<Meta.WindowActor | null>();
+            if (actor) this.on_window_create(meta, actor);
+        });
+    }
+
+    /** Queues a movement of the window to `rect`, which is carried out once the main loop is idle */
+    move_later(window: Window<mutter.MutterWindow>, rect: Rect) {
+        this.ext.movements.set(window.entity, rect);
+        this.ext.register_fn(() => this.move(window));
+    }
+
+    /** Carries out the movement queued for the window, if there still is one */
+    move(window: Window<mutter.MutterWindow>) {
+        const { ext } = this;
+
+        /** Validate that the window's actor still exists. */
+        if (!window.handle.actor_exists()) return;
+
+        const movement = ext.movements.get(window.entity);
+        if (!movement) return;
+        ext.movements.delete(window.entity);
+
+        const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
+        if (!actor) {
+            ext.auto_tiler?.detach_window(ext, window.entity);
+            return;
+        }
+
+        window.handle.settle();
+        const { x, y, width, height } = movement;
+
+        window.handle.meta.move_resize_frame(true, x, y, width, height);
+        window.handle.meta.move_frame(true, x, y);
+
+        if (window.handle.activate_after_move) {
+            window.handle.activate_after_move = false;
+            window.handle.request_activate();
+        }
+    }
+
+    /** Lays the tree out again around a window that the user resized, unless it fills its monitor */
+    private on_resized(win: Window<mutter.MutterWindow>) {
+        const { ext } = this;
+        if (ext.auto_tiler && !win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) {
+            ext.auto_tiler.reflow(ext, win.entity);
+        }
+    }
+
+    /** Hides the tab bar of a tiled window that went fullscreen, and shows it again when it's back */
+    private on_fullscreen(win: Window<mutter.MutterWindow>) {
+        const { ext } = this;
+        if (!ext.auto_tiler?.forest.is_tiled(win.entity)) return;
+
+        const fullscreen = win.handle.meta.is_fullscreen();
+        if (!fullscreen) ext.auto_tiler.reflow(ext, win.entity);
+        if (win.handle.stack !== null) ext.auto_tiler.forest.stacks.get(win.handle.stack)?.set_visible(!fullscreen);
+    }
+
     connect_tilable_window_signals(win: Window<mutter.MutterWindow>) {
         const debounce_size_event = () => {
             const old = this.size_requests.get(win.handle.meta) ?? 0;
@@ -208,7 +277,7 @@ export class GnomeWindows {
             }
 
             const new_s = GLib.timeout_add(GLib.PRIORITY_LOW, 150, () => {
-                this.ext.register(Events.window_event(win, WindowEventType.Size));
+                this.later(win, () => this.on_resized(win));
                 this.size_requests.delete(win.handle.meta);
                 return GLib.SOURCE_REMOVE;
             });
@@ -216,17 +285,20 @@ export class GnomeWindows {
         };
 
         this.connect_meta(win, 'workspace-changed', () => {
-            this.ext.register(Events.window_event(win, WindowEventType.Workspace));
+            this.later(win, () => this.ext.gnome_workspaces.on_window_moved(win));
         });
         this.connect_meta(win, 'notify::main-monitor', () => {
-            this.ext.register(Events.window_event(win, WindowEventType.Workspace));
+            this.later(win, () => this.ext.gnome_workspaces.on_window_moved(win));
         });
 
         this.connect_size_signal(win, 'size-changed', debounce_size_event);
         this.connect_size_signal(win, 'position-changed', debounce_size_event);
 
         this.connect_size_signal(win, 'notify::minimized', () => {
-            this.ext.register(Events.window_event(win, WindowEventType.Minimize));
+            this.later(win, () => {
+                this.ext.gnome_grab.cancel();
+                this.on_minimize(win);
+            });
         });
     }
 
@@ -378,7 +450,7 @@ export class GnomeWindows {
         if (!this.ext.settings.get_untile_reset_windows()) return;
         const window = this.ext.windows.get(win);
         if (window?.prev_rect && !window.ignore_detach) {
-            this.ext.register(Events.window_move(this.ext, window, window.prev_rect));
+            this.move_later(window, window.prev_rect);
             window.prev_rect = null;
         }
     }
