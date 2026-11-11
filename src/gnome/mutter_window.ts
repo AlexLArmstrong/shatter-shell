@@ -1,5 +1,6 @@
 import type { Fork } from '../core/fork.js';
 import type { Rect } from '../core/geom.js';
+import type { NodeStack } from '../core/node.js';
 import type { Window } from '../core/window.js';
 import type { SizeLimits, WindowHandle } from '../core/window_handle.js';
 
@@ -68,7 +69,11 @@ export class MutterWindow implements WindowHandle {
     meta: Meta.Window;
     grab: boolean = false;
     activate_after_move: boolean = false;
-    was_attached_to?: [Fork, boolean | number];
+    /**
+     * Where the window was tiled before it was minimized: its fork and whether it was on the left, or
+     * the stack it was in
+     */
+    was_attached_to?: [Fork, boolean | NodeStack];
     destroying: boolean = false;
 
     // True if this window is currently smart-gapped

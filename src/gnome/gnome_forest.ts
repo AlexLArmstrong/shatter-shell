@@ -105,7 +105,7 @@ export class GnomeForest {
             const fork = this.forest.fork_of(win.entity);
             if (!fork) return;
 
-            const attachment = this.forest.stack_id(win.entity) ?? fork.left.is_window(win.entity);
+            const attachment = this.forest.stack_of(win.entity)?.[1].inner ?? fork.left.is_window(win.entity);
             win.handle.was_attached_to = [fork, attachment];
             this.detach_window(win.entity);
             return;
@@ -117,21 +117,22 @@ export class GnomeForest {
             const [fork, attachment] = win.handle.was_attached_to;
             delete win.handle.was_attached_to;
 
-            // The fork may have left the tree while the window was minimized
-            if (!fork.detached) {
-                if (typeof attachment === 'boolean') {
+            if (typeof attachment === 'boolean') {
+                // The fork may have left the tree while the window was minimized
+                if (!fork.detached) {
                     this.forest.attach_fork(fork, win.entity, attachment);
                     this.tile(fork, fork.area);
                     return;
                 }
-
-                const stack = this.forest.stacks.get(attachment);
-                const stack_info = stack ? this.forest.stack_of(stack.active) : null;
-                if (stack && stack_info) {
+            } else {
+                // The stack may have left the tree, or lost its tabs, while the window was minimized
+                const parent = attachment.parent;
+                const bar = this.forest.view_of(attachment);
+                if (parent && attachment.tabbed && bar) {
                     this.forest.on_attach(win.entity);
-                    stack_insert(this.tab_bars, stack_info[1].inner, win.entity, true);
-                    stack.activate(win.entity);
-                    this.tile(fork, fork.area);
+                    stack_insert(this.tab_bars, attachment, win.entity, true);
+                    bar.activate(win.entity);
+                    this.tile(parent, parent.area);
                     return;
                 }
             }
