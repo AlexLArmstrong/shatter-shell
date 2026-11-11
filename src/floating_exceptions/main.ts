@@ -7,6 +7,7 @@ import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import * as Config from '../config.js';
+import { DEFAULT_FLOAT_RULES } from '../default_float_rules.js';
 
 const WM_CLASS_ID = 'org.gnome.shell.extensions.shatter-shell.exceptions';
 
@@ -175,7 +176,7 @@ class App {
             content: this.nav,
         });
 
-        for (const value of Config.DEFAULT_FLOAT_RULES.values()) {
+        for (const value of DEFAULT_FLOAT_RULES.values()) {
             const wmtitle = value.title;
             const wmclass = value.class;
 
