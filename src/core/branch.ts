@@ -14,36 +14,36 @@ const WIDTH = 'width' as const;
 const HEIGHT = 'height' as const;
 
 /**
- * A tiling fork contains two children nodes, which may either be leaves or sub-forks.
+ * A tiling branch contains two children nodes, which may either be leaves or sub-branches.
  *
- * Only the top fork of a tree may have just one child, its left: a fork below it that is left with
+ * Only the top branch of a tree may have just one child, its left: a branch below it that is left with
  * one child is replaced by that child.
  */
-let next_fork_id = 1;
+let next_branch_id = 1;
 
-export class Fork {
+export class Branch {
     private left_!: Node;
     private right_: Node | null = null;
     /**
-     * The fork that holds this one, or null for the top fork of a tree and a fork that has been
-     * dropped. Only the fork that takes or drops this one sets it.
+     * The branch that holds this one, or null for the top branch of a tree and a branch that has been
+     * dropped. Only the branch that takes or drops this one sets it.
      */
-    parent: Fork | null = null;
+    parent: Branch | null = null;
     /**
-     * The leaf of every tiled window, shared by all the forks of a forest. A fork records the windows
+     * The leaf of every tiled window, shared by all the branches of a forest. A branch records the windows
      * of each leaf it takes and forgets those of each leaf it drops, and the stack functions of
      * `node` record the windows that join or leave a leaf.
      */
     readonly leaves: Map<WindowId, Leaf>;
     area: Rect;
-    /** A number that tells forks apart in logs */
-    readonly id: number = next_fork_id++;
+    /** A number that tells branches apart in logs */
+    readonly id: number = next_branch_id++;
     /**
-     * Whether the fork has left the tree. A node of the tree that still links to it is out of date,
+     * Whether the branch has left the tree. A node of the tree that still links to it is out of date,
      * so walks of the tree skip it.
      */
     detached: boolean = false;
-    /** The tree's monitor and workspace, which all of its forks share */
+    /** The tree's monitor and workspace, which all of its branches share */
     readonly root: Root;
     length_left: number;
     prev_length_left: number;
@@ -56,7 +56,7 @@ export class Fork {
 
     smart_gapped: boolean = false;
 
-    /** Tracks toggle count so that we may swap branches when toggled twice */
+    /** Tracks toggle count so that we may swap sides when toggled twice */
     private n_toggled: number = 0;
 
     constructor(
@@ -77,59 +77,59 @@ export class Fork {
         this.orientation = orientation;
     }
 
-    /** The left branch, which every fork has */
+    /** The left side, which every branch has */
     get left(): Node {
         return this.left_;
     }
 
-    set left(branch: Node) {
+    set left(side: Node) {
         const old = this.left_ as Node | undefined;
-        this.left_ = branch;
-        this.take(branch);
+        this.left_ = side;
+        this.take(side);
         if (old) this.drop(old);
     }
 
-    /** The right branch, which only the top fork of a tree may lack */
+    /** The right side, which only the top branch of a tree may lack */
     get right(): Node | null {
         return this.right_;
     }
 
-    set right(branch: Node | null) {
+    set right(side: Node | null) {
         const old = this.right_;
-        this.right_ = branch;
-        if (branch) this.take(branch);
+        this.right_ = side;
+        if (side) this.take(side);
         if (old) this.drop(old);
     }
 
-    /** Whether one of the branches is this fork or leaf */
-    private holds(inner: Fork | Leaf): boolean {
+    /** Whether one of the sides is this branch or leaf */
+    private holds(inner: Branch | Leaf): boolean {
         return [this.left_, this.right_].some(
-            branch => branch && (branch.inner.kind === node.NodeKind.FORK ? branch.inner.fork : branch.inner) === inner,
+            side => side && (side.inner.kind === node.NodeKind.BRANCH ? side.inner.branch : side.inner) === inner,
         );
     }
 
-    /** Becomes the parent of a branch it now holds */
-    private take(branch: Node) {
-        const inner = branch.inner;
-        if (inner.kind === node.NodeKind.FORK) {
-            inner.fork.parent = this;
+    /** Becomes the parent of a side it now holds */
+    private take(side: Node) {
+        const inner = side.inner;
+        if (inner.kind === node.NodeKind.BRANCH) {
+            inner.branch.parent = this;
         } else {
             inner.parent = this;
             for (const window of inner.entities) this.leaves.set(window, inner);
         }
     }
 
-    /** Stops being the parent of a branch that it no longer holds */
-    private drop(branch: Node) {
-        const inner = branch.inner;
-        if (!this.holds(inner.kind === node.NodeKind.FORK ? inner.fork : inner)) this.release(branch);
+    /** Stops being the parent of a side that it no longer holds */
+    private drop(side: Node) {
+        const inner = side.inner;
+        if (!this.holds(inner.kind === node.NodeKind.BRANCH ? inner.branch : inner)) this.release(side);
     }
 
-    /** Stops being the parent of a branch, if it still is */
-    private release(branch: Node) {
-        const inner = branch.inner;
-        if (inner.kind === node.NodeKind.FORK) {
-            if (inner.fork.parent === this) inner.fork.parent = null;
+    /** Stops being the parent of a side, if it still is */
+    private release(side: Node) {
+        const inner = side.inner;
+        if (inner.kind === node.NodeKind.BRANCH) {
+            if (inner.branch.parent === this) inner.branch.parent = null;
         } else if (inner.parent === this) {
             inner.parent = null;
             for (const window of inner.entities) {
@@ -138,7 +138,7 @@ export class Fork {
         }
     }
 
-    /** Leaves the tree, letting go of its branches, which a fork that took them keeps */
+    /** Leaves the tree, letting go of its sides, which a branch that took them keeps */
     leave_tree() {
         this.detached = true;
         this.release(this.left_);
@@ -173,7 +173,7 @@ export class Fork {
         this.root.on_primary_display = primary;
     }
 
-    /** The calculated left area of this fork */
+    /** The calculated left area of this branch */
     area_of_left(sizes: LayoutSizes): Rect {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
@@ -184,7 +184,7 @@ export class Fork {
         return { x, y, width, height };
     }
 
-    /** The calculated right area of this fork */
+    /** The calculated right area of this branch */
     area_of_right(sizes: LayoutSizes): Rect {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
@@ -201,8 +201,8 @@ export class Fork {
         return this.is_horizontal() ? this.area.height : this.area.width;
     }
 
-    find_branch(entity: WindowId): Node | null {
-        const locate = (branch: Node): Node | null => (branch.has(entity) ? branch : null);
+    find_side(entity: WindowId): Node | null {
+        const locate = (side: Node): Node | null => (side.has(entity) ? side : null);
 
         const node = locate(this.left);
         if (node) return node;
@@ -210,7 +210,7 @@ export class Fork {
         return this.right ? locate(this.right) : null;
     }
 
-    /** If this fork has a horizontal orientation */
+    /** If this branch has a horizontal orientation */
     is_horizontal(): boolean {
         return this.orientation == Orientation.HORIZONTAL;
     }
@@ -219,34 +219,34 @@ export class Fork {
         return this.is_horizontal() ? this.area.width : this.area.height;
     }
 
-    /** Replaces the association of a window in a fork with another */
+    /** Replaces the association of a window in a branch with another */
     replace_window(a: WindowId, b: WindowId): (() => void) | null {
-        const branch = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
-        if (!branch?.is_leaf()) return null;
+        const side = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
+        if (!side?.is_leaf()) return null;
 
-        const leaf = branch.inner;
+        const leaf = side.inner;
         return () => stack_replace(leaf, a, b);
     }
 
-    /** Sets a new area for this fork */
+    /** Sets a new area for this branch */
     set_area(area: Rect): Rect {
         this.area = area;
         return this.area;
     }
 
-    /** Sets the ratio of this fork
+    /** Sets the ratio of this branch
      *
      * Ensures that the ratio is never smaller or larger than the constraints.
      */
-    set_ratio(left_length: number): Fork {
-        const fork_len = this.is_horizontal() ? this.area.width : this.area.height;
-        const clamped = Math.round(Math.max(256, Math.min(fork_len - 256, left_length)));
+    set_ratio(left_length: number): Branch {
+        const branch_len = this.is_horizontal() ? this.area.width : this.area.height;
+        const clamped = Math.round(Math.max(256, Math.min(branch_len - 256, left_length)));
         this.prev_length_left = clamped;
         this.length_left = clamped;
         return this;
     }
 
-    /** Calculates the future arrangement of windows in this fork */
+    /** Calculates the future arrangement of windows in this branch */
     measure(layout: Layout, area: Rect) {
         let ratio = null;
 
@@ -313,8 +313,8 @@ export class Fork {
         }
     }
 
-    /** Swaps the left branch with the right branch, if there is a right branch */
-    swap_branches() {
+    /** Swaps the left side with the right side, if there is a right side */
+    swap_sides() {
         if (this.right) {
             const temp = this.left;
             this.left = this.right;
@@ -322,7 +322,7 @@ export class Fork {
         }
     }
 
-    /** Toggles the orientation of this fork */
+    /** Toggles the orientation of this branch */
     toggle_orientation() {
         this.orientation = this.orientation === Orientation.HORIZONTAL ? Orientation.VERTICAL : Orientation.HORIZONTAL;
 

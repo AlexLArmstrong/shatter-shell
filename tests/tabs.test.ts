@@ -90,11 +90,11 @@ describe('Tabs', () => {
 
             assert.equal(top.right?.lone_window(), 2);
             assert.equal(top.orientation, Orientation.VERTICAL);
-            assert.equal(forest.fork_of(2), top);
+            assert.equal(forest.branch_of(2), top);
             assert.deepEqual(top.left.is_leaf() && top.left.inner.entities, [1]);
         });
 
-        test('one that leaves a stack beside another window gets a new fork with the stack', () => {
+        test('one that leaves a stack beside another window gets a new branch with the stack', () => {
             const { env } = env_of([1, 2, 3]);
             const forest = new Forest(env);
             const top = forest.create_toplevel(3, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
@@ -104,13 +104,13 @@ describe('Tabs', () => {
 
             assert.equal(forest.tabs.move_in_stack(top, false, 2, Direction.Up, false), true);
 
-            const split = forest.fork_of(2)!;
+            const split = forest.branch_of(2)!;
             assert.notEqual(split, top);
             assert.equal(forest.parent_of(split), top);
             assert.equal(split.left.lone_window(), 2);
             assert.equal(split.orientation, Orientation.VERTICAL);
-            assert.equal(forest.fork_of(1), split);
-            assert.equal(forest.fork_of(3), top);
+            assert.equal(forest.branch_of(1), split);
+            assert.equal(forest.branch_of(3), top);
         });
 
         test('left and right move its tab, and it leaves at the end, or when told to', () => {

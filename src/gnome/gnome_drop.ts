@@ -52,8 +52,8 @@ export class GnomeDrop {
             windowless: gnome_forest.largest_on_workspace(monitor, workspace) === null,
         });
 
-        const fork = gnome_forest.forest.fork_of(win.entity);
-        if (retile && fork) gnome_forest.tile(fork, fork.area);
+        const branch = gnome_forest.forest.branch_of(win.entity);
+        if (retile && branch) gnome_forest.tile(branch, branch.area);
 
         switch (target.kind) {
             case 'none':
@@ -85,14 +85,14 @@ export class GnomeDrop {
         attach_to: Window<MutterWindow>,
         cursor: Mtk.Rectangle,
     ): boolean {
-        const fork = gnome_forest.forest.fork_of(attach_to.entity);
-        if (!fork) return true;
+        const branch = gnome_forest.forest.branch_of(attach_to.entity);
+        if (!branch) return true;
 
         const sibling = gnome_forest.forest.siblings(win.entity, attach_to.entity) !== null;
         const win_stack = gnome_forest.forest.stack_of(win.entity)?.[1].inner ?? null;
 
-        // Beside its sibling, a window that isn't stacked takes a side of their fork
-        const area: Rect = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
+        // Beside its sibling, a window that isn't stacked takes a side of their branch
+        const area: Rect = win_stack === null && sibling ? branch.area : attach_to.handle.meta.get_frame_rect();
         const placement = drop_placement(area, [cursor.x, cursor.y], this.settings.get_stacking_with_mouse());
         const stack = gnome_forest.forest.stack_of(attach_to.entity);
 
@@ -102,13 +102,13 @@ export class GnomeDrop {
             same_stack: win_stack !== null && win_stack === stack?.[1].inner,
             in_stack: win_stack !== null,
             sibling,
-            lone_tree: fork.is_toplevel && fork.right === null,
+            lone_tree: branch.is_toplevel && branch.right === null,
         });
 
         const turn = (placement: MoveByCursor, direction: Direction) => {
-            fork.set_orientation(placement.orientation);
-            if (swaps(fork.left.is_window(win.entity), direction)) fork.swap_branches();
-            gnome_forest.tile(fork, fork.area);
+            branch.set_orientation(placement.orientation);
+            if (swaps(branch.left.is_window(win.entity), direction)) branch.swap_sides();
+            gnome_forest.tile(branch, branch.area);
         };
 
         switch (action.kind) {
@@ -127,7 +127,7 @@ export class GnomeDrop {
                 turn(action.placement, action.direction);
                 return true;
             case 'retile':
-                gnome_forest.tile(fork, fork.area);
+                gnome_forest.tile(branch, branch.area);
                 return true;
             case 'stack':
                 if (stack === null) gnome_forest.create_stack(attach_to);

@@ -45,7 +45,7 @@ export function direction_of(placement: MoveByCursor): Direction {
 }
 
 /**
- * Whether a fork's branches swap, so that a window that's on its left, or not, ends up on the side
+ * Whether a branch's sides swap, so that a window that's on its left, or not, ends up on the side
  * of `direction`
  */
 export function swaps(is_left: boolean, direction: Direction): boolean {
@@ -81,7 +81,7 @@ export interface Drop {
     same_stack: boolean;
     /** Whether the window is in a stack */
     in_stack: boolean;
-    /** Whether the window and the target share a fork */
+    /** Whether the window and the target share a branch */
     sibling: boolean;
     /** Whether the target is alone in its tree */
     lone_tree: boolean;
@@ -137,7 +137,7 @@ export function drop_target<W>({
     tiled: boolean;
     /** The first other tiled window under the pointer */
     under_pointer: W | null;
-    /** The window that shares its fork, when both are leaves of one window */
+    /** The window that shares its branch, when both are leaves of one window */
     sibling: W | null;
     /** Whether the workspace under the pointer has no tiled window yet */
     windowless: boolean;
@@ -159,7 +159,7 @@ export type KeyboardMove =
     | { kind: 'into_stack' }
     /** Swaps places with its sibling, the target */
     | { kind: 'swap_sibling' }
-    /** Leaves the stack that is the left branch of the fork it shares with the target */
+    /** Leaves the stack that is the left side of the branch it shares with the target */
     | { kind: 'leave_left_stack' }
     /** Beside the target, on the side it comes from */
     | { kind: 'beside' }
@@ -173,17 +173,17 @@ export type KeyboardMove =
 export function keyboard_move({
     onto_monitor,
     target_stacked,
-    sibling_fork,
+    sibling_branch,
 }: {
     /** Whether it moves onto a monitor rather than a window */
     onto_monitor: boolean;
     /** Whether the target window is in a stack */
     target_stacked: boolean;
-    /** The fork that both windows are leaves of, if they are: whether its left branch is a stack */
-    sibling_fork: { left_stacked: boolean } | null;
+    /** The branch that both windows are leaves of, if they are: whether its left side is a stack */
+    sibling_branch: { left_stacked: boolean } | null;
 }): KeyboardMove {
     if (onto_monitor) return { kind: 'monitor' };
     if (target_stacked) return { kind: 'into_stack' };
-    if (sibling_fork) return sibling_fork.left_stacked ? { kind: 'leave_left_stack' } : { kind: 'swap_sibling' };
+    if (sibling_branch) return sibling_branch.left_stacked ? { kind: 'leave_left_stack' } : { kind: 'swap_sibling' };
     return { kind: 'beside' };
 }

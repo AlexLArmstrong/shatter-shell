@@ -1,7 +1,7 @@
 import Meta from 'gi://Meta';
 
+import type { Branch } from '../core/branch.js';
 import type { Forest } from '../core/forest.js';
-import type { Fork } from '../core/fork.js';
 import type { Rect } from '../core/geom.js';
 import type { Grab } from '../core/grab.js';
 import type { LayoutSizes } from '../core/layout_sizes.js';
@@ -45,20 +45,20 @@ export class GnomeLayout {
         });
     }
 
-    /** Works out where the windows of the tree from `fork` go, in `area` */
-    measure(forest: Forest, fork: Fork, area: Rect) {
-        fork.measure(this.layout(forest), area);
+    /** Works out where the windows of the tree from `branch` go, in `area` */
+    measure(forest: Forest, branch: Branch, area: Rect) {
+        branch.measure(this.layout(forest), area);
     }
 
-    /** Lays out the tree from `fork` in `area`, and moves its windows there */
-    tile(forest: Forest, fork: Fork, area: Rect) {
-        this.measure(forest, fork, area);
+    /** Lays out the tree from `branch` in `area`, and moves its windows there */
+    tile(forest: Forest, branch: Branch, area: Rect) {
+        this.measure(forest, branch, area);
         this.arrange(forest);
     }
 
     /** Resizes the tree around a window that the user resized by `movement` to `rect` */
-    resize(forest: Forest, fork: Fork, window: WindowId, movement: Movement, rect: Rect) {
-        resize(forest, this.layout(forest), fork, window, movement, rect);
+    resize(forest: Forest, branch: Branch, window: WindowId, movement: Movement, rect: Rect) {
+        resize(forest, this.layout(forest), branch, window, movement, rect);
     }
 
     /** Moves every window to where the tree put it, and places the tab bars that need it */
@@ -92,7 +92,7 @@ export class GnomeLayout {
     }
 
     /** Moves the tree of one step of `migrations` to its monitor and workspace, along with its windows */
-    migrate(forest: Forest, migrations: Migrations, step: Migration<Fork, MonitorID>) {
+    migrate(forest: Forest, migrations: Migrations, step: Migration<Branch, MonitorID>) {
         const windows = [];
         for (const leaf of forest.iter(step.tree)) {
             if (!leaf.is_leaf()) continue;
@@ -113,12 +113,12 @@ export class GnomeLayout {
     }
 
     /** Fits a tree to a work area, as {@link Forest.fit} does, and moves its windows there */
-    fit(forest: Forest, fork: Fork) {
-        forest.trees.fit(this.layout(forest), fork);
+    fit(forest: Forest, branch: Branch) {
+        forest.trees.fit(this.layout(forest), branch);
 
-        const lone = fork.left.lone_window();
+        const lone = branch.left.lone_window();
         const window = lone === null ? null : this.windows.get(lone);
-        if (window) window.handle.smart_gapped = fork.smart_gapped;
+        if (window) window.handle.smart_gapped = branch.smart_gapped;
 
         this.arrange(forest);
     }

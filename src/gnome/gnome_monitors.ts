@@ -3,7 +3,7 @@ import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
-import type { Fork } from '../core/fork.js';
+import type { Branch } from '../core/branch.js';
 import type { Migration, MonitorInfo } from '../core/monitor_changes.js';
 import type { Monitors } from '../core/monitors.js';
 import type { Windows } from '../core/windows.js';
@@ -23,7 +23,7 @@ import * as lib from '../lib.js';
 
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 
-type TreeMigration = Migration<Fork, MonitorID, Mtk.Rectangle>;
+type TreeMigration = Migration<Branch, MonitorID, Mtk.Rectangle>;
 
 /**
  * The GNOME side of the monitors: it reads them from mutter when they or their work areas change, and
@@ -140,8 +140,8 @@ export class GnomeMonitors {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 
         const forest = this.gnome_auto_tiling.gnome_forest.forest;
-        for (const fork of forest.toplevels()) {
-            this.gnome_layout.fit(forest, fork);
+        for (const branch of forest.toplevels()) {
+            this.gnome_layout.fit(forest, branch);
         }
     }
 
@@ -185,7 +185,7 @@ export class GnomeMonitors {
             if (!w.handle.actor_exists() || !this.gnome_auto_tiling.gnome_forest?.forest.is_tiled(entity)) continue;
 
             yield [
-                placement(this.gnome_auto_tiling.gnome_forest?.forest.fork_of(w.entity) ?? null, w.handle)[0],
+                placement(this.gnome_auto_tiling.gnome_forest?.forest.branch_of(w.entity) ?? null, w.handle)[0],
                 w.handle.monitor_id(),
             ];
         }

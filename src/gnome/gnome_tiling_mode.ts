@@ -201,9 +201,9 @@ export class GnomeTilingMode {
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest || this.tiling_mode.window === null) return;
 
-        const fork = gnome_forest.forest.fork_of(this.tiling_mode.window);
+        const branch = gnome_forest.forest.branch_of(this.tiling_mode.window);
         const window = this.windows.get(this.tiling_mode.window);
-        if (!fork || !window) return;
+        if (!branch || !window) return;
 
         const tree = gnome_forest.forest.find_toplevel(place_of(window.handle));
         if (!tree) return;
@@ -216,7 +216,7 @@ export class GnomeTilingMode {
             rect = resize_step(rect, step, tree.area);
             if (rects_equal(rect, last)) continue;
 
-            this.gnome_layout.resize(gnome_forest.forest, fork, this.tiling_mode.window, calculate(last, rect), rect);
+            this.gnome_layout.resize(gnome_forest.forest, branch, this.tiling_mode.window, calculate(last, rect), rect);
             last = copy_rect(rect);
         }
 
@@ -244,7 +244,7 @@ export class GnomeTilingMode {
             if (window) {
                 const monitor = this.desktop.work_area(
                     placement(
-                        this.gnome_auto_tiling.gnome_forest?.forest.fork_of(window.entity) ?? null,
+                        this.gnome_auto_tiling.gnome_forest?.forest.branch_of(window.entity) ?? null,
                         window.handle,
                     )[0],
                 );
@@ -277,7 +277,7 @@ export class GnomeTilingMode {
         const monitor = move_to instanceof Window ? null : move_to;
         const sibling = target ? gnome_forest.forest.siblings(focused.entity, target.entity) : null;
         if (sibling && !sibling.right) {
-            Log.error('move_auto: detected as sibling, but fork lacks right branch');
+            Log.error('move_auto: detected as sibling, but branch lacks right side');
             return;
         }
 
@@ -285,7 +285,7 @@ export class GnomeTilingMode {
         const move = keyboard_move({
             onto_monitor: monitor !== null,
             target_stacked: stack !== null,
-            sibling_fork: sibling && { left_stacked: sibling.left.is_leaf() && sibling.left.inner.tabbed },
+            sibling_branch: sibling && { left_stacked: sibling.left.is_leaf() && sibling.left.inner.tabbed },
         });
 
         switch (move.kind) {
@@ -295,18 +295,18 @@ export class GnomeTilingMode {
                 gnome_forest.attach_to_workspace(focused, [monitor!, this.desktop.active_workspace()]);
                 break;
             case 'into_stack': {
-                const [stack_fork, branch] = stack!;
+                const [stack_branch, side] = stack!;
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
-                branch.inner.bar?.update();
-                gnome_forest.tile(stack_fork, stack_fork.area);
+                side.inner.bar?.update();
+                gnome_forest.tile(stack_branch, stack_branch.area);
                 focused.ignore_detach = true;
                 gnome_forest.detach_window(focused.entity);
                 gnome_forest.attach_to_window(target!, focused, { auto: 0 }, stack_from_left);
                 break;
             }
             case 'swap_sibling':
-                sibling!.swap_branches();
+                sibling!.swap_sides();
                 gnome_forest.tile(sibling!, sibling!.area);
                 break;
             case 'leave_left_stack':

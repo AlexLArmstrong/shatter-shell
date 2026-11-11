@@ -1,4 +1,4 @@
-import type { Fork } from '../core/fork.js';
+import type { Branch } from '../core/branch.js';
 import type { Rect } from '../core/geom.js';
 import type { Leaf } from '../core/node.js';
 import type { Window } from '../core/window.js';
@@ -70,10 +70,10 @@ export class MutterWindow implements WindowHandle {
     grab: boolean = false;
     activate_after_move: boolean = false;
     /**
-     * Where the window was tiled before it was minimized: its fork and whether it was on the left, or
+     * Where the window was tiled before it was minimized: its branch and whether it was on the left, or
      * the stack it was in
      */
-    was_attached_to?: [Fork, boolean | Leaf];
+    was_attached_to?: [Branch, boolean | Leaf];
     destroying: boolean = false;
 
     // True if this window is currently smart-gapped

@@ -157,7 +157,7 @@ export class GnomeGrab {
 
         const [cursor, monitor] = this.desktop.pointer();
 
-        // The tiled window under the pointer, or else the window's sibling in its fork
+        // The tiled window under the pointer, or else the window's sibling in its branch
         let attach_to: Window<MutterWindow> | null = null;
         for (const found of this.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
             if (found !== win && gnome_forest.forest.is_tiled(found.entity)) {
@@ -166,12 +166,12 @@ export class GnomeGrab {
             }
         }
 
-        const fork = gnome_forest.forest.fork_of(win.entity);
-        if (!fork) return GLib.SOURCE_CONTINUE;
+        const branch = gnome_forest.forest.branch_of(win.entity);
+        if (!branch) return GLib.SOURCE_CONTINUE;
 
         if (attach_to === null) {
-            const left = fork.left.lone_window();
-            const right = fork.right?.lone_window() ?? null;
+            const left = branch.left.lone_window();
+            const right = branch.right?.lone_window() ?? null;
             if (left !== null && right !== null) {
                 attach_to = this.windows.get(left === win.entity ? right : left) ?? null;
             }
@@ -185,7 +185,7 @@ export class GnomeGrab {
         const target: Target | null = attach_to && {
             frame: attach_to.handle.meta.get_frame_rect(),
             sibling: gnome_forest.forest.siblings(win.entity, attach_to.entity) !== null,
-            fork_area: fork.area,
+            branch_area: branch.area,
             in_stack: gnome_forest.forest.stack_of(win.entity) !== null,
         };
 
@@ -224,7 +224,7 @@ export class GnomeGrab {
 
         const pointer = lib.cursor_rect();
         const monitor = placement(
-            this.gnome_auto_tiling.gnome_forest?.forest.fork_of(win.entity) ?? null,
+            this.gnome_auto_tiling.gnome_forest?.forest.branch_of(win.entity) ?? null,
             win.handle,
         )[0];
 
@@ -269,9 +269,9 @@ export class GnomeGrab {
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest) return;
 
-        const fork = gnome_forest.forest.fork_of(win.entity);
-        if (!fork) {
-            Log.error(`no fork entity found`);
+        const branch = gnome_forest.forest.branch_of(win.entity);
+        if (!branch) {
+            Log.error(`no branch entity found`);
             return;
         }
 
@@ -300,10 +300,10 @@ export class GnomeGrab {
         });
 
         if (valid) {
-            this.gnome_layout.resize(gnome_forest.forest, fork, win.entity, movement, crect);
+            this.gnome_layout.resize(gnome_forest.forest, branch, win.entity, movement, crect);
             this.gnome_layout.arrange(gnome_forest.forest);
         } else {
-            this.gnome_layout.tile(gnome_forest.forest, fork, fork.area);
+            this.gnome_layout.tile(gnome_forest.forest, branch, branch.area);
         }
     }
 }

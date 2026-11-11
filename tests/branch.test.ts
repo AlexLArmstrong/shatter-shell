@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import type { Rect } from '../src/core/geom.js';
 import type { Layout, Leaf } from '../src/core/node.js';
 
-import { Fork } from '../src/core/fork.js';
+import { Branch } from '../src/core/branch.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { LayoutSizes } from '../src/core/layout_sizes.js';
 import { Node } from '../src/core/node.js';
@@ -40,7 +40,7 @@ class FakeLayout implements Layout {
     manually_moved() {
         return this.moving;
     }
-    place(window: number, _parent: Fork, rect: Rect) {
+    place(window: number, _parent: Branch, rect: Rect) {
         this.placed.set(window, { ...rect });
     }
     restack(leaf: Leaf) {
@@ -55,11 +55,11 @@ function root() {
     return { workspaces, root: new Root(monitorID(0), workspaces.all[0]!, true, workspaces) };
 }
 
-/** A top fork of windows 1 and 2 in a 1000×500 area */
+/** A top branch of windows 1 and 2 in a 1000×500 area */
 function two_windows(orientation = Orientation.HORIZONTAL) {
-    const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, new Map(), orientation);
-    fork.is_toplevel = true;
-    return fork;
+    const branch = new Branch(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, new Map(), orientation);
+    branch.is_toplevel = true;
+    return branch;
 }
 
 describe('Root', () => {
@@ -84,8 +84,8 @@ describe('Root', () => {
     });
 });
 
-describe('Fork.measure', () => {
-    test('splits its area in half between its branches, less the gap', () => {
+describe('Branch.measure', () => {
+    test('splits its area in half between its sides, less the gap', () => {
         const layout = new FakeLayout();
         two_windows().measure(layout, at(0, 0, 1000, 500));
         assert.deepEqual(layout.placed.get(1), at(0, 0, 496, 500));
@@ -117,40 +117,40 @@ describe('Fork.measure', () => {
         assert.equal(layout.placed.get(1)?.width, 320 - 4);
     });
 
-    test('a fork with one branch gives it all of its area', () => {
-        const fork = new Fork(Node.window(1), null, at(0, 0, 1000, 500), root().root, new Map());
-        fork.is_toplevel = true;
+    test('a branch with one side gives it all of its area', () => {
+        const branch = new Branch(Node.window(1), null, at(0, 0, 1000, 500), root().root, new Map());
+        branch.is_toplevel = true;
         const layout = new FakeLayout();
-        fork.measure(layout, fork.area);
+        branch.measure(layout, branch.area);
         assert.deepEqual(layout.placed.get(1), at(0, 0, 1000, 500));
     });
 
-    test('a fork below the top keeps its ratio in its new area', () => {
-        const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, new Map());
-        fork.length_left = 250;
+    test('a branch below the top keeps its ratio in its new area', () => {
+        const branch = new Branch(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, new Map());
+        branch.length_left = 250;
         const layout = new FakeLayout();
-        fork.measure(layout, at(0, 0, 2000, 500));
-        assert.equal(fork.length_left, 500);
-        assert.deepEqual(fork.area, at(0, 0, 2000, 500));
+        branch.measure(layout, at(0, 0, 2000, 500));
+        assert.equal(branch.length_left, 500);
+        assert.deepEqual(branch.area, at(0, 0, 2000, 500));
     });
 
     test('a tabbed leaf keeps room for its tab bar, and asks for it to be placed', () => {
         const stacked = Node.window(1);
         stacked.inner.tabbed = true;
         stacked.inner.entities = [1, 3];
-        const fork = new Fork(stacked, Node.window(2), at(0, 0, 1000, 500), root().root, new Map());
-        fork.is_toplevel = true;
+        const branch = new Branch(stacked, Node.window(2), at(0, 0, 1000, 500), root().root, new Map());
+        branch.is_toplevel = true;
         const layout = new FakeLayout();
 
-        fork.measure(layout, fork.area);
+        branch.measure(layout, branch.area);
 
         assert.deepEqual(layout.placed.get(1), at(0, 20, 496, 480));
         assert.deepEqual(layout.placed.get(3), at(0, 20, 496, 480));
         assert.deepEqual(layout.restacked, [stacked.inner]);
     });
 
-    test('a nested fork is measured in its branch', () => {
-        const inner = new Fork(
+    test('a nested branch is measured in its side', () => {
+        const inner = new Branch(
             Node.window(2),
             Node.window(3),
             at(0, 0, 1, 1),
@@ -158,52 +158,52 @@ describe('Fork.measure', () => {
             new Map(),
             Orientation.VERTICAL,
         );
-        const fork = new Fork(Node.window(1), Node.fork(inner), at(0, 0, 1000, 500), root().root, new Map());
-        fork.is_toplevel = true;
+        const branch = new Branch(Node.window(1), Node.branch(inner), at(0, 0, 1000, 500), root().root, new Map());
+        branch.is_toplevel = true;
         const layout = new FakeLayout();
 
-        fork.measure(layout, fork.area);
+        branch.measure(layout, branch.area);
 
         assert.deepEqual(layout.placed.get(2), at(504, 0, 496, 246));
         assert.deepEqual(layout.placed.get(3), at(504, 254, 496, 246));
     });
 });
 
-describe('Fork', () => {
-    test('the areas of its branches are split at its left length, less the gap', () => {
-        const fork = two_windows();
-        fork.length_left = 600;
+describe('Branch', () => {
+    test('the areas of its sides are split at its left length, less the gap', () => {
+        const branch = two_windows();
+        branch.length_left = 600;
         const sizes = new LayoutSizes(1);
         sizes.set_gap_inner(2);
-        assert.deepEqual(fork.area_of_left(sizes), at(0, 0, 596, 500));
-        assert.deepEqual(fork.area_of_right(sizes), at(604, 0, 396, 500));
+        assert.deepEqual(branch.area_of_left(sizes), at(0, 0, 596, 500));
+        assert.deepEqual(branch.area_of_right(sizes), at(604, 0, 396, 500));
     });
 
-    test('set_ratio keeps both branches at least 256 pixels', () => {
-        const fork = two_windows();
-        assert.equal(fork.set_ratio(100).length_left, 256);
-        assert.equal(fork.set_ratio(900).length_left, 1000 - 256);
-        assert.equal(fork.set_ratio(400.4).length_left, 400);
+    test('set_ratio keeps both sides at least 256 pixels', () => {
+        const branch = two_windows();
+        assert.equal(branch.set_ratio(100).length_left, 256);
+        assert.equal(branch.set_ratio(900).length_left, 1000 - 256);
+        assert.equal(branch.set_ratio(400.4).length_left, 400);
     });
 
-    test('toggling the orientation swaps the branches every second time', () => {
-        const fork = two_windows();
-        const [left, right] = [fork.left, fork.right];
+    test('toggling the orientation swaps the sides every second time', () => {
+        const branch = two_windows();
+        const [left, right] = [branch.left, branch.right];
 
-        fork.toggle_orientation();
-        assert.equal(fork.orientation, Orientation.VERTICAL);
-        assert.equal(fork.left, left);
+        branch.toggle_orientation();
+        assert.equal(branch.orientation, Orientation.VERTICAL);
+        assert.equal(branch.left, left);
 
-        fork.toggle_orientation();
-        assert.equal(fork.orientation, Orientation.HORIZONTAL);
-        assert.equal(fork.left, right);
-        assert.equal(fork.right, left);
+        branch.toggle_orientation();
+        assert.equal(branch.orientation, Orientation.HORIZONTAL);
+        assert.equal(branch.left, right);
+        assert.equal(branch.right, left);
     });
 
     test('rebalancing splits along the longer side', () => {
-        const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 500, 1000), root().root, new Map());
-        fork.rebalance_orientation();
-        assert.equal(fork.orientation, Orientation.VERTICAL);
-        assert.equal(fork.orientation_changed, true);
+        const branch = new Branch(Node.window(1), Node.window(2), at(0, 0, 500, 1000), root().root, new Map());
+        branch.rebalance_orientation();
+        assert.equal(branch.orientation, Orientation.VERTICAL);
+        assert.equal(branch.orientation_changed, true);
     });
 });

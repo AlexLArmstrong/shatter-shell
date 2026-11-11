@@ -6,7 +6,7 @@ import { resize } from '../src/core/resize.js';
 import { AUTO, at, forest_with_one } from './fake_tree.js';
 
 describe('resize', () => {
-    test('resizing a window grows its side of the fork', () => {
+    test('resizing a window grows its side of the branch', () => {
         const { forest, top } = forest_with_one();
         forest.attach_window(1, 2, AUTO, false);
         const layout = forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });

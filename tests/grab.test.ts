@@ -138,7 +138,7 @@ describe('Grab', () => {
         const target = (changes: Partial<Target> = {}): Target => ({
             frame: at(100, 0),
             sibling: false,
-            fork_area: at(0, 0, 200),
+            branch_area: at(0, 0, 200),
             in_stack: false,
             ...changes,
         });
@@ -155,7 +155,7 @@ describe('Grab', () => {
             assert.deepEqual(grab.overlay_for([105, 50], null, target(), false), at(100, 0, 50));
         });
 
-        test("beside a sibling it isn't stacked with, the half of their fork nearest the pointer", () => {
+        test("beside a sibling it isn't stacked with, the half of their branch nearest the pointer", () => {
             assert.deepEqual(grab.overlay_for([190, 50], null, target({ sibling: true }), false), at(100, 0, 100));
         });
 

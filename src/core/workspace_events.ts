@@ -18,7 +18,7 @@
 
 /*
  * The trees, windows and workspaces are type parameters, so that tests can use plain objects. The
- * extension uses forks, shell windows and mutter's workspaces.
+ * extension uses branches, shell windows and mutter's workspaces.
  */
 
 /** Where mutter has a window of a tree */
@@ -31,7 +31,7 @@ export interface WindowState<Window, Workspace> {
 
 /** A tree, and where mutter has each of its windows that is on one workspace */
 export interface TreeState<Tree, Window, Workspace> {
-    fork: Tree;
+    branch: Tree;
     /** The index of the tree's workspace, or -1 if that workspace has been removed */
     index: number;
     windows: Array<WindowState<Window, Workspace>>;
@@ -44,7 +44,7 @@ export type WorkspaceEvent<Tree, Window, Workspace> =
      */
     | { kind: 'inserted'; trees: Array<[Tree, number]> }
     /** The tree's workspace was removed, and mutter moved all of its windows to this one */
-    | { kind: 'removed'; fork: Tree; to: Workspace }
+    | { kind: 'removed'; branch: Tree; to: Workspace }
     /** The window is on another workspace than its tree, and nothing else explains it */
     | { kind: 'window_moved'; window: Window };
 
@@ -78,8 +78,8 @@ const removed: Recognizer = <Tree, Window, Workspace>(
         if (tree.index !== -1 || !first || first.index === -1) continue;
         if (!tree.windows.every(window => window.workspace === first.workspace)) continue;
 
-        events.push({ kind: 'removed', fork: tree.fork, to: first.workspace });
-        moves.set(tree.fork, first.index);
+        events.push({ kind: 'removed', branch: tree.branch, to: first.workspace });
+        moves.set(tree.branch, first.index);
         for (const window of tree.windows) explained.add(window.window);
     }
 
@@ -115,13 +115,13 @@ const inserted: Recognizer = <Tree, Window, Workspace>(
 
         const moving = live.filter(tree => tree.index >= at && moved_on(tree).length > 0);
         for (const tree of moving) {
-            moves.set(tree.fork, tree.index + 1);
+            moves.set(tree.branch, tree.index + 1);
             for (const window of moved_on(tree)) explained.add(window.window);
         }
 
         const event: WorkspaceEvent<Tree, Window, Workspace> = {
             kind: 'inserted',
-            trees: moving.map(tree => [tree.fork, tree.index + 1]),
+            trees: moving.map(tree => [tree.branch, tree.index + 1]),
         };
         return [event];
     }
@@ -165,7 +165,7 @@ export function analyze<Tree, Window, Workspace>(
 
     // Each window that is still on another workspace than its tree ends up on moved on its own
     for (const tree of trees) {
-        const index = findings.moves.get(tree.fork) ?? tree.index;
+        const index = findings.moves.get(tree.branch) ?? tree.index;
         for (const window of tree.windows) {
             if (!findings.explained.has(window.window) && window.index !== index) {
                 events.push({ kind: 'window_moved', window: window.window });

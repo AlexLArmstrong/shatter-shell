@@ -69,8 +69,8 @@ export class GnomeSizes {
     private on_smart_gaps() {
         if (this.gnome_auto_tiling.gnome_forest) {
             const forest = this.gnome_auto_tiling.gnome_forest.forest;
-            for (const fork of Array.from(forest.trees.lone_trees())) {
-                this.gnome_layout.fit(forest, fork);
+            for (const branch of Array.from(forest.trees.lone_trees())) {
+                this.gnome_layout.fit(forest, branch);
             }
         }
 
@@ -95,8 +95,8 @@ export class GnomeSizes {
             return;
         }
 
-        for (const fork of this.gnome_auto_tiling.gnome_forest.forest.toplevels())
-            this.gnome_auto_tiling.gnome_forest.tile(fork, fork.area);
+        for (const branch of this.gnome_auto_tiling.gnome_forest.forest.toplevels())
+            this.gnome_auto_tiling.gnome_forest.tile(branch, branch.area);
     }
 
     /** Moves every tree `change` pixels further in from its monitor's edges, and lays it out again */

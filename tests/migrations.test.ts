@@ -33,27 +33,27 @@ function forest_of(trees: Array<[monitor: number, workspace: number]>) {
         warn: () => {},
     };
     const forest = new Forest(env);
-    const forks = trees.map(([m, w], i) =>
+    const branches = trees.map(([m, w], i) =>
         forest.create_toplevel(i + 1, at(0, 0, 1000, 500), [monitorID(m), workspaceID(w)]),
     );
     const layout = forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });
-    return { forest, forks, layout, workspaces };
+    return { forest, branches, layout, workspaces };
 }
 
 describe('Migrations', () => {
     test('the trees of a removed monitor take the free workspaces of the one they go to', () => {
         // Monitor 1 is removed. Its trees on workspaces 0 and 1 go to monitor 0, whose tree stays on 0.
-        const { forest, forks, layout } = forest_of([
+        const { forest, branches, layout } = forest_of([
             [0, 0],
             [1, 0],
             [1, 1],
         ]);
-        const [stays, first, second] = forks;
+        const [stays, first, second] = branches;
         const changes = new Map([
             [monitorID(0), monitorID(0)],
             [monitorID(1), monitorID(0)],
         ]);
-        const plan = plan_migrations(forks, changes, new Map([[monitorID(0), info(0)]]));
+        const plan = plan_migrations(branches, changes, new Map([[monitorID(0), info(0)]]));
         const migrations = new Migrations(forest, plan, changes);
 
         const workspaces = plan.map(step => migrations.apply(layout, step));
@@ -67,15 +67,15 @@ describe('Migrations', () => {
 
     test('a moving tree gives up its workspace before any tree is moved', () => {
         // Monitor 1's tree is the only one that moves, to monitor 0, where its old workspace 1 is free
-        const { forest, forks, layout } = forest_of([
+        const { forest, branches, layout } = forest_of([
             [1, 1],
             [0, 0],
         ]);
         const changes = new Map([[monitorID(1), monitorID(0)]]);
-        const plan = plan_migrations(forks, changes, new Map([[monitorID(0), info(0)]]));
+        const plan = plan_migrations(branches, changes, new Map([[monitorID(0), info(0)]]));
         const migrations = new Migrations(forest, plan, changes);
 
-        assert.equal(forks[0]!.workspace, 0);
+        assert.equal(branches[0]!.workspace, 0);
         // The first tree to arrive on a monitor whose trees didn't stay gets its first workspace
         assert.equal(migrations.apply(layout, plan[0]!), 0);
     });

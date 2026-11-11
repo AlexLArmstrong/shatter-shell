@@ -1,7 +1,7 @@
 import Meta from 'gi://Meta';
 
+import type { Branch } from '../core/branch.js';
 import type { Forest, MoveBy } from '../core/forest.js';
-import type { Fork } from '../core/fork.js';
 import type { Window } from '../core/window.js';
 import type { MutterWindow } from './mutter_window.js';
 
@@ -12,7 +12,7 @@ import { Result, Err } from '../core/result.js';
 import * as WorkspaceEvents from '../core/workspace_events.js';
 import { GnomeTabBar } from './gnome_tab_bar.js';
 
-type TreeState = WorkspaceEvents.TreeState<Fork, WindowId, Meta.Workspace>;
+type TreeState = WorkspaceEvents.TreeState<Branch, WindowId, Meta.Workspace>;
 type WindowState = WorkspaceEvents.WindowState<WindowId, Meta.Workspace>;
 import type { FocusHistory } from '../core/focus_history.js';
 import type { Startup } from '../core/startup.js';
@@ -79,7 +79,7 @@ export class GnomeForest {
             const actor = win.handle.meta.get_compositor_private<Meta.WindowActor | null>();
             if (actor) global.window_group.set_child_above_sibling(actor, null);
 
-            const [monitor, workspace] = placement(this.forest.fork_of(win.entity), win.handle);
+            const [monitor, workspace] = placement(this.forest.branch_of(win.entity), win.handle);
             if (monitor !== win.handle.monitor_id() || workspace !== win.handle.workspace_id()) {
                 win.ignore_detach = true;
                 this.detach_window(win.entity);
@@ -89,23 +89,23 @@ export class GnomeForest {
             this.main_loop.later(() => {
                 if (this.destroyed) return;
 
-                const fork = this.forest.fork_of(win.entity);
-                if (fork) this.tile(fork, fork.area);
+                const branch = this.forest.branch_of(win.entity);
+                if (branch) this.tile(branch, branch.area);
             });
         }
     }
 
     /**
      * Untiles a window as it's minimized, remembering where it was, and tiles it there again when it's
-     * shown, if that fork is still in the tree, or anywhere otherwise
+     * shown, if that branch is still in the tree, or anywhere otherwise
      */
     on_minimized(win: Window<MutterWindow>) {
         if (win.handle.meta.minimized) {
-            const fork = this.forest.fork_of(win.entity);
-            if (!fork) return;
+            const branch = this.forest.branch_of(win.entity);
+            if (!branch) return;
 
-            const attachment = this.forest.stack_of(win.entity)?.[1].inner ?? fork.left.is_window(win.entity);
-            win.handle.was_attached_to = [fork, attachment];
+            const attachment = this.forest.stack_of(win.entity)?.[1].inner ?? branch.left.is_window(win.entity);
+            win.handle.was_attached_to = [branch, attachment];
             this.detach_window(win.entity);
             return;
         }
@@ -113,14 +113,14 @@ export class GnomeForest {
         if (win.floating) return;
 
         if (win.handle.was_attached_to) {
-            const [fork, attachment] = win.handle.was_attached_to;
+            const [branch, attachment] = win.handle.was_attached_to;
             delete win.handle.was_attached_to;
 
             if (typeof attachment === 'boolean') {
-                // The fork may have left the tree while the window was minimized
-                if (!fork.detached) {
-                    this.forest.attach_fork(fork, win.entity, attachment);
-                    this.tile(fork, fork.area);
+                // The branch may have left the tree while the window was minimized
+                if (!branch.detached) {
+                    this.forest.attach_branch(branch, win.entity, attachment);
+                    this.tile(branch, branch.area);
                     return;
                 }
             } else {
@@ -177,9 +177,9 @@ export class GnomeForest {
         const win = window.entity;
         const stack = this.forest.stack_of(win)?.[1].inner ?? null;
 
-        const fork = this.forest.fork_of(win);
-        if (fork?.right && fork.right.is_window(win)) {
-            this.windows.get(fork.right.inner.entities[0]!)?.handle.request_activate();
+        const branch = this.forest.branch_of(win);
+        if (branch?.right && branch.right.is_window(win)) {
+            this.windows.get(branch.right.inner.entities[0]!)?.handle.request_activate();
         }
 
         const stack_node = this.forest.stack_of(win)?.[1].inner;
@@ -239,15 +239,15 @@ export class GnomeForest {
         if (!swapped) return;
 
         for (const entity of swapped.windows) this.windows.get(entity)?.handle.visibility.show_now();
-        for (const fork of swapped.forks) this.tile(fork, fork.area);
+        for (const branch of swapped.branches) this.tile(branch, branch.area);
     }
 
     /** Starts a tree of `win` on a monitor and workspace */
     attach_to_monitor(win: Window<MutterWindow>, workspace_id: MonitorWorkspaceID) {
-        const fork = this.forest.trees.add_tree(win.entity, workspace_id);
-        win.handle.smart_gapped = fork.smart_gapped;
+        const branch = this.forest.trees.add_tree(win.entity, workspace_id);
+        win.handle.smart_gapped = branch.smart_gapped;
 
-        this.tile(fork, copy_rect(fork.area));
+        this.tile(branch, copy_rect(branch.area));
     }
 
     /** Tiles a window into another */
@@ -260,8 +260,8 @@ export class GnomeForest {
         const attached = this.forest.attach_window(attachee.entity, attacher.entity, move_by, stack_from_left);
 
         if (attached) {
-            const fork = attached;
-            this.tile(fork, copy_rect(fork.area));
+            const branch = attached;
+            this.tile(branch, copy_rect(branch.area));
             return true;
         }
 
@@ -328,12 +328,12 @@ export class GnomeForest {
         }
 
         const trees: Array<TreeState> = [];
-        for (const fork of this.forest.toplevels()) {
+        for (const branch of this.forest.toplevels()) {
             const windows: Array<WindowState> = [];
-            for (const branch of this.forest.iter(fork)) {
-                if (!branch.is_leaf()) continue;
+            for (const side of this.forest.iter(branch)) {
+                if (!side.is_leaf()) continue;
 
-                for (const entity of branch.inner.entities) {
+                for (const entity of side.inner.entities) {
                     const window = this.windows.get(entity);
                     if (!window?.handle.actor_exists() || window.handle.meta.is_on_all_workspaces()) continue;
 
@@ -342,7 +342,7 @@ export class GnomeForest {
                 }
             }
 
-            trees.push({ fork, index: indices.get(fork.root.workspace) ?? -1, windows });
+            trees.push({ branch, index: indices.get(branch.root.workspace) ?? -1, windows });
         }
 
         return trees;
@@ -359,15 +359,15 @@ export class GnomeForest {
         }
     }
 
-    /** Detaches the window from a tiling branch, if it is attached to one. */
+    /** Detaches the window from a tiling side, if it is attached to one. */
     detach_window(win: WindowId) {
         const stack = this.forest.stack_of(win)?.[1].inner;
 
-        const prev_fork = this.forest.fork_of(win);
-        if (prev_fork) {
-            const reflow_fork = this.forest.detach(prev_fork, win);
+        const prev_branch = this.forest.branch_of(win);
+        if (prev_branch) {
+            const reflow_branch = this.forest.detach(prev_branch, win);
 
-            if (reflow_fork) this.tile(reflow_fork, reflow_fork.area);
+            if (reflow_branch) this.tile(reflow_branch, reflow_branch.area);
 
             const window = this.windows.get(win);
             if (window) window.ignore_detach = false;
@@ -382,9 +382,9 @@ export class GnomeForest {
         if (!stack.tabbed || stack.entities.length !== 1) return;
 
         const entity = stack.entities[0]!;
-        const fork = this.forest.fork_of(entity);
+        const branch = this.forest.branch_of(entity);
         const window = this.windows.get(entity);
-        if (fork && window) this.unstack(fork, window);
+        if (branch && window) this.unstack(branch, window);
     }
 
     /** The largest window on a monitor and workspace, if any is tiled there */
@@ -394,19 +394,19 @@ export class GnomeForest {
         return largest === null ? null : (this.windows.get(largest) ?? null);
     }
 
-    /** Schedules a fork to be reflowed */
+    /** Schedules a branch to be reflowed */
     reflow(win: WindowId) {
-        const fork_entity = this.forest.fork_of(win);
-        if (!fork_entity) return;
+        const branch_entity = this.forest.branch_of(win);
+        if (!branch_entity) return;
 
         this.main_loop.later(() => {
-            const fork = fork_entity;
-            if (fork) this.tile(fork, fork.area);
+            const branch = branch_entity;
+            if (branch) this.tile(branch, branch.area);
         });
     }
 
-    tile(fork: Fork, area: Rect) {
-        this.gnome_layout.tile(this.forest, fork, area);
+    tile(branch: Branch, area: Rect) {
+        this.gnome_layout.tile(this.forest, branch, area);
     }
 
     toggle_floating() {
@@ -447,19 +447,19 @@ export class GnomeForest {
             this.auto_tile(focused, false);
         }
 
-        const fork_entity = this.forest.fork_of(focused.entity);
+        const branch_entity = this.forest.branch_of(focused.entity);
 
-        if (fork_entity) {
-            const fork = fork_entity;
-            if (fork) {
-                this.unstack(fork, focused, true);
+        if (branch_entity) {
+            const branch = branch_entity;
+            if (branch) {
+                this.unstack(branch, focused, true);
             }
         }
     }
 
-    unstack(fork: Fork, win: Window<MutterWindow>, toggled: boolean = false) {
-        this.forest.tabs.unstack(this.gnome_layout.layout(this.forest), fork, win.entity, toggled, this.make_bar);
-        this.tile(fork, fork.area);
+    unstack(branch: Branch, win: Window<MutterWindow>, toggled: boolean = false) {
+        this.forest.tabs.unstack(this.gnome_layout.layout(this.forest), branch, win.entity, toggled, this.make_bar);
+        this.tile(branch, branch.area);
     }
 
     /** Gives the leaf of a window tabs, if it has none yet */
@@ -469,15 +469,15 @@ export class GnomeForest {
 
     /** Moves the focused window out of a stack, beside it on the side of `direction` */
     move_alongside_stack(
-        [fork, branch, is_left]: [Fork, node.Node<node.Leaf>, boolean],
+        [branch, side, is_left]: [Branch, node.Node<node.Leaf>, boolean],
         focused: Window<MutterWindow>,
         direction: Direction,
     ) {
-        this.forest.trees.unsmart(fork);
-        stack_remove(branch.inner, focused.entity);
-        this.forest.tabs.put_beside_stack(fork, is_left, focused.entity, direction);
+        this.forest.trees.unsmart(branch);
+        stack_remove(side.inner, focused.entity);
+        this.forest.tabs.put_beside_stack(branch, is_left, focused.entity, direction);
 
-        this.tile(fork, fork.area);
+        this.tile(branch, branch.area);
         this.follow(focused);
     }
 
@@ -486,12 +486,12 @@ export class GnomeForest {
      * the tabs away from a stack of one window
      */
     move_from_stack(
-        [fork, branch, is_left]: [Fork, node.Node<node.Leaf>, boolean],
+        [branch, side, is_left]: [Branch, node.Node<node.Leaf>, boolean],
         focused: Window<MutterWindow>,
         direction: Direction,
         force_detach: boolean = false,
     ) {
-        const leaf = branch.inner;
+        const leaf = side.inner;
 
         if (leaf.entities.length === 1) {
             this.toggle_stacking();
@@ -499,10 +499,10 @@ export class GnomeForest {
             return;
         }
 
-        this.forest.trees.unsmart(fork);
+        this.forest.trees.unsmart(branch);
 
-        if (this.forest.tabs.move_in_stack(fork, is_left, focused.entity, direction, force_detach)) {
-            this.tile(fork, fork.area);
+        if (this.forest.tabs.move_in_stack(branch, is_left, focused.entity, direction, force_detach)) {
+            this.tile(branch, branch.area);
             this.follow(focused);
         }
 

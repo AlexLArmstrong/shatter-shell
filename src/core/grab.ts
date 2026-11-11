@@ -59,10 +59,10 @@ export interface Drop {
 export interface Target {
     /** The window that it would go beside or into the stack of */
     frame: Rect;
-    /** Whether that window is the dragged one's sibling in its fork */
+    /** Whether that window is the dragged one's sibling in its branch */
     sibling: boolean;
-    /** The area of the dragged window's fork */
-    fork_area: Rect;
+    /** The area of the dragged window's branch */
+    branch_area: Rect;
     /** Whether the dragged window is in a stack */
     in_stack: boolean;
 }
@@ -131,7 +131,7 @@ export class Grab {
     /**
      * Where the overlay previews that the dragged window would go: all of an empty workspace, or the
      * part of its target nearest the pointer. Next to a sibling that it isn't stacked with, it would
-     * take the side of their fork.
+     * take the side of their branch.
      *
      * @param empty_area The work area that the window would fill, if the workspace has no tiled window
      */
@@ -144,7 +144,7 @@ export class Grab {
         if (empty_area !== null) return overlay_area(empty_area, Side.CENTER);
         if (target === null) return null;
 
-        const area = target.sibling && !target.in_stack ? target.fork_area : target.frame;
+        const area = target.sibling && !target.in_stack ? target.branch_area : target.frame;
         return overlay_area(area, nearest_side(pointer, area, stacking_with_mouse).side);
     }
 }

@@ -14,8 +14,8 @@ export interface WorkspaceList {
 }
 
 /**
- * What a tree knows about where it is: its monitor and its workspace. Every fork of the tree shares
- * this one object, so that moving the tree only changes it once, and its forks can't disagree.
+ * What a tree knows about where it is: its monitor and its workspace. Every branch of the tree shares
+ * this one object, so that moving the tree only changes it once, and its branches can't disagree.
  */
 export class Root {
     monitor: MonitorID;

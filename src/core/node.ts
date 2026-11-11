@@ -1,30 +1,30 @@
-import type { Fork } from './fork.js';
+import type { Branch } from './branch.js';
 
 import { copy_rect, type Rect } from './geom.js';
 
 /**
- * A node is either a fork, or a stack of windows, which is every leaf of the tree. A window on its own
+ * A node is either a branch, or a stack of windows, which is every leaf of the tree. A window on its own
  * is a stack of one that has no tab bar.
  */
 export enum NodeKind {
-    FORK = 1,
+    BRANCH = 1,
     LEAF = 3,
 }
 
 /** Fetch the string representation of this value */
 function node_kind_as_string(kind: NodeKind): string {
     switch (kind) {
-        case NodeKind.FORK:
-            return 'NodeKind.FORK';
+        case NodeKind.BRANCH:
+            return 'NodeKind.BRANCH';
         case NodeKind.LEAF:
             return 'NodeKind.LEAF';
     }
 }
 
-/** Identifies this node as a fork, which it links to directly */
-export interface NodeFork {
-    kind: NodeKind.FORK;
-    fork: Fork;
+/** Identifies this node as a branch, which it links to directly */
+export interface NodeBranch {
+    kind: NodeKind.BRANCH;
+    branch: Branch;
 }
 
 /**
@@ -46,8 +46,8 @@ export interface Leaf {
     /** The window that was shown before, which is shown again when the active one leaves */
     prev_active: WindowId | null;
     rect: Rect | null;
-    /** The fork that holds this leaf, which only that fork sets, or null while none does */
-    parent: Fork | null;
+    /** The branch that holds this leaf, which only that branch sets, or null while none does */
+    parent: Branch | null;
 }
 
 /** The widget that draws the tab bar of a tabbed leaf */
@@ -67,19 +67,19 @@ export interface Layout {
     /** The height that a tabbed leaf keeps for its tab bar, in pixels */
     tab_height(): number;
 
-    /** Whether the user is moving or resizing a window right now, which keeps the forks' ratios */
+    /** Whether the user is moving or resizing a window right now, which keeps the branches' ratios */
     manually_moved(): boolean;
 
-    /** Says where a window of the fork `parent` goes */
-    place(window: WindowId, parent: Fork, rect: Rect): void;
+    /** Says where a window of the branch `parent` goes */
+    place(window: WindowId, parent: Branch, rect: Rect): void;
 
     /** Says that the tab bar of a tabbed leaf of `parent` needs placing again */
-    restack(leaf: Leaf, parent: Fork): void;
+    restack(leaf: Leaf, parent: Branch): void;
 }
 
-export type NodeADT = NodeFork | Leaf;
+export type NodeADT = NodeBranch | Leaf;
 
-/** A tiling node may either refer to a window entity, or another fork entity */
+/** A tiling node may either refer to a window entity, or another branch entity */
 export class Node<T extends NodeADT = NodeADT> {
     /** The actual data for this node */
     inner: T;
@@ -88,9 +88,9 @@ export class Node<T extends NodeADT = NodeADT> {
         this.inner = inner;
     }
 
-    /** Create a fork variant of a `Node` */
-    static fork(fork: Fork): Node<NodeFork> {
-        return new Node({ kind: NodeKind.FORK, fork });
+    /** Create a branch variant of a `Node` */
+    static branch(branch: Branch): Node<NodeBranch> {
+        return new Node({ kind: NodeKind.BRANCH, branch });
     }
 
     /** Creates a leaf of one window, without tabs */
@@ -111,8 +111,8 @@ export class Node<T extends NodeADT = NodeADT> {
     display(): string {
         let fmt = `Node{\n    kind: ${node_kind_as_string(this.inner.kind)},\n`;
         switch (this.inner.kind) {
-            case NodeKind.FORK:
-                fmt += `    fork: (${this.inner.fork.id})\n  }`;
+            case NodeKind.BRANCH:
+                fmt += `    branch: (${this.inner.branch.id})\n  }`;
                 break;
             case NodeKind.LEAF:
                 fmt += `    tabbed: ${this.inner.tabbed}, entities: ${this.inner.entities}\n  }`;
@@ -121,7 +121,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return fmt;
     }
 
-    /** Whether this is a leaf, which every node but a fork is */
+    /** Whether this is a leaf, which every node but a branch is */
     is_leaf(): this is Node<Leaf> {
         return this.inner.kind === NodeKind.LEAF;
     }
@@ -136,9 +136,9 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.has(entity) && this.inner.tabbed;
     }
 
-    /** Asks if this fork is the fork we are looking for */
-    is_fork(fork: Fork): boolean {
-        return this.inner.kind === NodeKind.FORK && this.inner.fork === fork;
+    /** Asks if this branch is the branch we are looking for */
+    is_branch(branch: Branch): boolean {
+        return this.inner.kind === NodeKind.BRANCH && this.inner.branch === branch;
     }
 
     /** Whether this is a leaf without tabs, which holds only this window */
@@ -152,12 +152,12 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     /** Calculates the future arrangement of windows in this node */
-    measure(layout: Layout, parent: Fork, area: Rect) {
+    measure(layout: Layout, parent: Branch, area: Rect) {
         switch (this.inner.kind) {
-            case NodeKind.FORK:
-                const fork = this.inner.fork;
-                if (!fork.detached) {
-                    fork.measure(layout, area);
+            case NodeKind.BRANCH:
+                const branch = this.inner.branch;
+                if (!branch.detached) {
+                    branch.measure(layout, area);
                 }
 
                 break;

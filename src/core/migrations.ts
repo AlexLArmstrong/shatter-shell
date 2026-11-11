@@ -1,5 +1,5 @@
+import type { Branch } from './branch.js';
 import type { Forest } from './forest.js';
-import type { Fork } from './fork.js';
 import type { Layout } from './node.js';
 
 import { type Migration, unchanged_monitors, workspace_on } from './monitor_changes.js';
@@ -11,14 +11,14 @@ import { type Migration, unchanged_monitors, workspace_on } from './monitor_chan
  */
 export class Migrations {
     /** The trees of the plan that haven't been moved yet, which don't occupy their workspaces */
-    private readonly moving = new Set<Fork>();
+    private readonly moving = new Set<Branch>();
 
     /** The monitors that already have a tree on their first workspace */
     private readonly claimed: Set<MonitorID>;
 
     constructor(
         private readonly forest: Forest,
-        plan: Iterable<Migration<Fork, MonitorID>>,
+        plan: Iterable<Migration<Branch, MonitorID>>,
         changes: Map<MonitorID, MonitorID>,
     ) {
         this.claimed = unchanged_monitors(changes);
@@ -30,7 +30,7 @@ export class Migrations {
     }
 
     /** Moves the tree of one step of the plan, and returns the workspace it's on now */
-    apply(layout: Layout, { tree, monitor, work_area, moved }: Migration<Fork, MonitorID>): WorkspaceID {
+    apply(layout: Layout, { tree, monitor, work_area, moved }: Migration<Branch, MonitorID>): WorkspaceID {
         const workspace = moved
             ? workspace_on(monitor, this.claimed, monitor => this.forest.trees.unused_workspace(monitor, this.moving))
             : tree.workspace;
