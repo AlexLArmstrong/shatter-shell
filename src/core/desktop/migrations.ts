@@ -29,11 +29,18 @@ export class Migrations {
         for (const step of plan) this.moving.add(step.tree);
     }
 
-    /** Moves the tree of one step of the plan, and returns the workspace it's on now */
+    /**
+     * Moves the tree of one step of the plan, and returns the workspace it's on now. A tree that stays
+     * on its monitor keeps its workspace, unless that workspace has been removed, and then it takes a
+     * free one.
+     */
     apply(layout: Layout, { tree, monitor, work_area, moved }: Migration<Branch, MonitorID>): WorkspaceID {
+        const unused = (monitor: MonitorID) => Trees.unused_workspace(this.forest, monitor, this.moving);
         const workspace = moved
-            ? workspace_on(monitor, this.claimed, monitor => Trees.unused_workspace(this.forest, monitor, this.moving))
-            : tree.workspace;
+            ? workspace_on(monitor, this.claimed, unused)
+            : tree.workspace === -1
+              ? unused(monitor)
+              : tree.workspace;
 
         this.moving.delete(tree);
         Trees.move_tree(this.forest, layout, tree, monitor, workspace, work_area);

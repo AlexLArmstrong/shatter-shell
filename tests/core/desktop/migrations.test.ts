@@ -85,4 +85,26 @@ describe('Migrations', () => {
         assert.equal(second!.workspace, 2);
         assert.equal(migrations.apply(layout, plan[1]!), 1);
     });
+
+    test('a tree that stays on its monitor, but whose workspace was removed, takes a free one', () => {
+        // Workspace B is removed before the trees settled, and monitor 1 is added, which moves nothing
+        const { forest, branches, layout, workspaces } = forest_of([
+            [0, 0],
+            [0, 1],
+        ]);
+        const [, orphan] = branches;
+        workspaces.splice(1, 1);
+        assert.equal(orphan!.workspace, -1);
+
+        const changes = new Map([[monitorID(0), monitorID(0)]]);
+        const plan = plan_migrations(branches, changes, new Map([[monitorID(0), info(0)]]));
+        const migrations = new Migrations(forest, plan, changes);
+
+        // Workspace 1 is the last one, which is kept empty, so a workspace is added for it
+        assert.deepEqual(
+            plan.map(step => migrations.apply(layout, step)),
+            [0, 2],
+        );
+        assert.equal(orphan!.workspace, 2);
+    });
 });
