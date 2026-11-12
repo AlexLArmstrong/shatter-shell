@@ -114,7 +114,7 @@ export class GnomeForest {
             if (typeof attachment === 'boolean') {
                 // The branch may have left the tree while the window was minimized
                 if (!branch.detached) {
-                    this.forest.attach_branch(branch, win.entity, attachment);
+                    Trees.attach_branch(this.forest, branch, win.entity, attachment);
                     this.tile(branch, branch.area);
                     return;
                 }

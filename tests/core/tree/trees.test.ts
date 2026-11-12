@@ -93,6 +93,16 @@ describe('Trees', () => {
             assert.deepEqual(top.area, screen.work_area);
         });
 
+        test('with smart gaps, a window put back beside the lone window of a tree gives it its outer gaps', () => {
+            const { forest, screen } = forest_of([]);
+            screen.smart_gaps = true;
+
+            const top = Trees.add_tree(forest, 1, [monitorID(0), workspaceID(0)]);
+            Trees.attach_branch(forest, top, 2, false);
+            assert.equal(top.smart_gapped, false);
+            assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
+        });
+
         test('without smart gaps, a new tree is in the outer area', () => {
             const { forest, screen } = forest_of([]);
             const top = Trees.add_tree(forest, 1, [monitorID(0), workspaceID(0)]);

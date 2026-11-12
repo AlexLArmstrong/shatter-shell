@@ -241,6 +241,15 @@ export function attach_window(
 }
 
 /**
+ * Attaches a window to a side of a branch, as Forest.attach_branch does, and takes the smart gaps
+ * from its tree, which now holds more than one window
+ */
+export function attach_branch(forest: Forest, branch: Branch, window: WindowId, is_left: boolean) {
+    forest.attach_branch(branch, window, is_left);
+    unsmart(forest, branch);
+}
+
+/**
  * Detaches a window, as Forest.detach does, and with smart gaps gives a tree that's left with one
  * window all of its work area
  */
