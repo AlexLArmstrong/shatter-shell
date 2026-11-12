@@ -19,7 +19,6 @@ import type { FocusHistory } from '../../core/windows/focus_history.js';
 import type { TilingRules } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MainLoop } from '../common/main_loop.js';
-import type { MutterDesktop } from '../desktop/mutter_desktop.js';
 import type { ExtensionSettings } from '../settings/settings.js';
 import type { GnomeOverlay } from '../tiler/gnome_overlay.js';
 import type { GnomeWindows } from '../windows/gnome_windows.js';
@@ -45,7 +44,6 @@ export class GnomeForest {
         private readonly settings: ExtensionSettings,
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
-        private readonly desktop: MutterDesktop,
         private readonly windows: Windows<MutterWindow>,
         private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
         private readonly overlay: GnomeOverlay,

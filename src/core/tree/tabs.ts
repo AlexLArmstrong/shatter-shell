@@ -13,7 +13,7 @@ import { Orientation } from './orientation.js';
 import { Direction } from './placement.js';
 
 /** Gives a leaf tabs, along with the tab bar that draws them, so that it can hold more windows */
-export function add_tabs(forest: Forest, leaf: node.Leaf, make_bar: (leaf: node.Leaf) => TabBar) {
+export function add_tabs(leaf: node.Leaf, make_bar: (leaf: node.Leaf) => TabBar) {
     if (leaf.tabbed) return;
 
     leaf.tabbed = true;
@@ -21,7 +21,7 @@ export function add_tabs(forest: Forest, leaf: node.Leaf, make_bar: (leaf: node.
 }
 
 /** Takes the tabs from a leaf of one window, which releases the window */
-export function remove_tabs(forest: Forest, leaf: node.Leaf) {
+export function remove_tabs(leaf: node.Leaf) {
     leaf.bar?.destroy();
 
     leaf.tabbed = false;
@@ -42,19 +42,19 @@ export function unstack(
     make_bar: (leaf: node.Leaf) => TabBar,
 ): Branch | null {
     if (toggled && branch.left.is_window(window)) {
-        add_tabs(forest, branch.left.inner, make_bar);
+        add_tabs(branch.left.inner, make_bar);
     } else if (branch.left.is_in_stack(window)) {
         // Only a stack of one window loses its tabs
         if (branch.left.inner.entities.length !== 1) return null;
 
-        remove_tabs(forest, branch.left.inner);
+        remove_tabs(branch.left.inner);
         if (!branch.right) forest.reassign_to_parent(branch, branch.left);
     } else if (toggled && branch.right && branch.right.is_window(window)) {
-        add_tabs(forest, branch.right.inner, make_bar);
+        add_tabs(branch.right.inner, make_bar);
     } else if (branch.right && branch.right.is_in_stack(window)) {
         if (branch.right.inner.entities.length !== 1) return null;
 
-        remove_tabs(forest, branch.right.inner);
+        remove_tabs(branch.right.inner);
     } else {
         return null;
     }
@@ -71,7 +71,7 @@ export function create_stack(forest: Forest, window: WindowId, make_bar: (leaf: 
     const leaf = branch.left.is_window(window) ? branch.left : branch.right?.is_window(window) ? branch.right : null;
     if (!leaf) return null;
 
-    add_tabs(forest, leaf.inner, make_bar);
+    add_tabs(leaf.inner, make_bar);
     return branch;
 }
 

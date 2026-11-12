@@ -136,7 +136,6 @@ export function build_parts(conf: Config): Parts {
                 settings,
                 rules,
                 main_loop,
-                desktop,
                 windows,
                 focus_history,
                 overlay,
