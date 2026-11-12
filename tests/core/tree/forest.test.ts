@@ -227,10 +227,16 @@ describe('Forest', () => {
                             if (branch && w !== undefined) forest.detach(branch, w);
                             break;
                         case 3:
-                            if (w !== undefined) Tabs.create_stack(forest, layout, w, make);
+                            if (w !== undefined) {
+                                const changed = Tabs.create_stack(forest, w, make);
+                                changed?.measure(layout, changed.area);
+                            }
                             break;
                         case 4:
-                            if (branch && w !== undefined) Tabs.unstack(forest, layout, branch, w, next() < 0.5, make);
+                            if (branch && w !== undefined) {
+                                const changed = Tabs.unstack(forest, branch, w, next() < 0.5, make);
+                                changed?.measure(layout, changed.area);
+                            }
                             break;
                         case 5:
                             if (branch && next() < 0.5) {
@@ -327,7 +333,7 @@ describe('Forest', () => {
             forest.attach_window(1, 2, AUTO, false);
             assert.equal(forest.stack_of(2), null);
 
-            Tabs.create_stack(forest, layout(forest), 2, make);
+            Tabs.create_stack(forest, 2, make);
             const [branch, leaf, left] = forest.stack_of(2)!;
             assert.equal(branch, top);
             assert.equal(leaf, top.right);
@@ -341,7 +347,7 @@ describe('Forest', () => {
             assert.equal(forest.bar_of(1), null);
 
             const bar = new FakeTabBar();
-            Tabs.create_stack(forest, layout(forest), 1, () => bar);
+            Tabs.create_stack(forest, 1, () => bar);
             assert.notEqual(forest.stack_of(1), null);
             assert.equal(forest.bar_of(1), bar);
             assert.equal(forest.bar_of(2), null);
@@ -355,7 +361,7 @@ describe('Forest', () => {
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
             forest.attach_window(2, 3, AUTO, false);
-            Tabs.create_stack(forest, layout(forest), 3, make);
+            Tabs.create_stack(forest, 3, make);
             forest.attach_window(3, 4, AUTO, false);
 
             const swapped = Rearrange.swap_windows(forest, 1, 4);
@@ -381,7 +387,7 @@ describe('Forest', () => {
         test('releasing everything untiles every window and gives the tab bars back', () => {
             const { forest, detached } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
-            Tabs.create_stack(forest, layout(forest), 2, make);
+            Tabs.create_stack(forest, 2, make);
 
             const bars = Trees.release_all(forest);
 

@@ -31,52 +31,48 @@ export function remove_tabs(forest: Forest, leaf: node.Leaf) {
 /**
  * Toggles the tabs of the leaf of `branch` that holds `window`. A leaf of one window without tabs
  * gets them when `toggled`. A stack of only this window loses them, and a top branch that is left
- * with its one leaf gives it to its parent.
+ * with its one leaf gives it to its parent. Returns the branch to lay out again, or null if nothing
+ * changed.
  */
 export function unstack(
     forest: Forest,
-    layout: node.Layout,
     branch: Branch,
     window: WindowId,
     toggled: boolean,
     make_bar: (leaf: node.Leaf) => TabBar,
-) {
+): Branch | null {
     if (toggled && branch.left.is_window(window)) {
         add_tabs(forest, branch.left.inner, make_bar);
-        branch.measure(layout, branch.area);
     } else if (branch.left.is_in_stack(window)) {
         // Only a stack of one window loses its tabs
-        if (branch.left.inner.entities.length === 1) {
-            remove_tabs(forest, branch.left.inner);
-            branch.measure(layout, branch.area);
-            if (!branch.right) forest.reassign_to_parent(branch, branch.left);
-        }
+        if (branch.left.inner.entities.length !== 1) return null;
+
+        remove_tabs(forest, branch.left.inner);
+        if (!branch.right) forest.reassign_to_parent(branch, branch.left);
     } else if (toggled && branch.right && branch.right.is_window(window)) {
         add_tabs(forest, branch.right.inner, make_bar);
-        branch.measure(layout, branch.area);
     } else if (branch.right && branch.right.is_in_stack(window)) {
-        if (branch.right.inner.entities.length === 1) {
-            remove_tabs(forest, branch.right.inner);
-            branch.measure(layout, branch.area);
-        }
+        if (branch.right.inner.entities.length !== 1) return null;
+
+        remove_tabs(forest, branch.right.inner);
+    } else {
+        return null;
     }
+
+    // The branch may have given its leaf to its parent
+    return forest.branch_of(window);
 }
 
-/** Gives the leaf of a window tabs, if it has none yet */
-export function create_stack(
-    forest: Forest,
-    layout: node.Layout,
-    window: WindowId,
-    make_bar: (leaf: node.Leaf) => TabBar,
-) {
+/** Gives the leaf of a window tabs, if it has none yet, and returns the branch to lay out again */
+export function create_stack(forest: Forest, window: WindowId, make_bar: (leaf: node.Leaf) => TabBar): Branch | null {
     const branch = forest.branch_of(window);
-    if (!branch) return;
+    if (!branch) return null;
 
     const leaf = branch.left.is_window(window) ? branch.left : branch.right?.is_window(window) ? branch.right : null;
-    if (!leaf) return;
+    if (!leaf) return null;
 
     add_tabs(forest, leaf.inner, make_bar);
-    branch.measure(layout, branch.area);
+    return branch;
 }
 
 /**

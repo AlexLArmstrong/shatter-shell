@@ -426,12 +426,13 @@ export class GnomeForest {
     }
 
     unstack(branch: Branch, win: Window<MutterWindow>, toggled: boolean = false) {
-        Tabs.unstack(this.forest, this.gnome_layout.layout(this.forest), branch, win.entity, toggled, this.make_bar);
-        this.tile(branch, branch.area);
+        const changed = Tabs.unstack(this.forest, branch, win.entity, toggled, this.make_bar);
+        if (changed) this.tile(changed, changed.area);
     }
 
     create_stack(window: Window<MutterWindow>) {
-        Tabs.create_stack(this.forest, this.gnome_layout.layout(this.forest), window.entity, this.make_bar);
+        const changed = Tabs.create_stack(this.forest, window.entity, this.make_bar);
+        if (changed) this.tile(changed, changed.area);
     }
 
     /** Moves the focused window from where it's tiled to beside the stack of `target`, on the side of `direction` */
