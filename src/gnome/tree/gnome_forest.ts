@@ -478,9 +478,9 @@ export class GnomeForest {
             return;
         }
 
-        Trees.unsmart(this.forest, branch);
-
+        // Only a window that leaves the stack makes the tree hold more than one leaf
         if (Tabs.move_in_stack(this.forest, branch, is_left, focused.entity, direction, force_detach)) {
+            Trees.unsmart(this.forest, branch);
             this.tile(branch, branch.area);
             this.follow(focused);
         }
