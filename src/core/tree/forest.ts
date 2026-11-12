@@ -151,26 +151,37 @@ export class Forest {
     /** Likewise for detachments */
     on_detach: (child: WindowId) => void = () => {};
 
+    /**
+     * Puts a window back on a side of a branch, as when it's shown again after being minimized. A
+     * branch with two sides moves them into a new branch on the other side, lined up and split as
+     * they were, and turns to fit its area, which undoes what {@link detach} did when it left.
+     */
     attach_branch(branch: Branch.Branch, window: WindowId, is_left: boolean) {
         const node = Node.Node.window(window);
 
-        if (is_left) {
-            if (branch.right) {
-                branch.right = Node.Node.branch(
-                    this.create_branch(branch.left, branch.right, branch.area_of_right(this.env.sizes), branch.root),
-                );
-            } else {
-                branch.right = branch.left;
-            }
+        if (branch.right) {
+            const orientation = branch.orientation;
+            const ratio = branch.length_left / branch.length();
 
+            branch.rebalance_orientation();
+            branch.orientation_changed = false;
+            branch.set_ratio(branch.length() / 2);
+
+            const area = is_left ? branch.area_of_right(this.env.sizes) : branch.area_of_left(this.env.sizes);
+            const sides = this.create_branch(branch.left, branch.right, area, branch.root, orientation);
+            sides.set_ratio(Math.round(ratio * sides.length()));
+
+            if (is_left) {
+                branch.right = Node.Node.branch(sides);
+                branch.left = node;
+            } else {
+                branch.left = Node.Node.branch(sides);
+                branch.right = node;
+            }
+        } else if (is_left) {
+            branch.right = branch.left;
             branch.left = node;
         } else {
-            if (branch.right) {
-                branch.left = Node.Node.branch(
-                    this.create_branch(branch.left, branch.right, branch.area_of_left(this.env.sizes), branch.root),
-                );
-            }
-
             branch.right = node;
         }
 
@@ -254,8 +265,14 @@ export class Forest {
         return this;
     }
 
-    create_branch(left: Node.Node, right: Node.Node | null, area: Rect, root: Root): Branch.Branch {
-        const orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL;
+    /** Creates a branch, lined up as `orientation` says, or else to fit `area` */
+    create_branch(
+        left: Node.Node,
+        right: Node.Node | null,
+        area: Rect,
+        root: Root,
+        orientation: Orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL,
+    ): Branch.Branch {
         const branch = new Branch.Branch(left, right, area, root, this.leaves, orientation);
         this.branches.add(branch);
         return branch;
@@ -337,7 +354,9 @@ export class Forest {
 
         this.on_detach(window);
 
-        if (reflow_branch && !stack_detach) {
+        // A branch left with one side turns to fit its area, for the window that joins it next. One
+        // that still has two keeps them lined up as they were.
+        if (reflow_branch && !stack_detach && reflow_branch.right === null) {
             reflow_branch.rebalance_orientation();
         }
 
@@ -438,15 +457,23 @@ export class Forest {
         }
     }
 
-    /** Moves the sides of a child branch up to its parent, which takes the child's place */
+    /**
+     * Moves the sides of a child branch up to its parent, which takes the child's place, along with
+     * how the child had them lined up and split
+     */
     private reassign_children_to_parent(p_branch: Branch.Branch, c_branch: Branch.Branch) {
         if (c_branch.detached) {
             this.env.warn(`Branch(${c_branch.id}) does not exist`);
             return;
         }
 
+        const ratio = c_branch.length_left / c_branch.length();
+
         p_branch.left = c_branch.left;
         p_branch.right = c_branch.right;
+        p_branch.orientation = c_branch.orientation;
+        p_branch.orientation_changed = false;
+        p_branch.set_ratio(Math.round(ratio * p_branch.length()));
 
         this.delete_branch(c_branch);
     }

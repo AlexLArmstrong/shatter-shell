@@ -92,6 +92,91 @@ describe('Forest', () => {
         assert.equal(forest.branches.has(inner), false);
     });
 
+    describe('the windows that stay keep their arrangement', () => {
+        const VERTICAL_PLACE = { orientation: Orientation.VERTICAL, swap: false };
+
+        /** On a wide screen, window 1 on the left, and 2 above 3 on the right, 2 taking 30% of the height */
+        function one_beside_two() {
+            const { env } = env_of([1, 2, 3, 4]);
+            const forest = new Forest(env);
+            const top = forest.create_toplevel(1, at(0, 0, 1600, 1200), [monitorID(0), workspaceID(0)]);
+            forest.attach_window(1, 2, AUTO, false);
+            forest.attach_window(2, 3, VERTICAL_PLACE, false);
+            const right = forest.branch_of(3)!;
+            right.set_ratio(right.length() * 0.3);
+            assert.equal(right.length_left, 360);
+            return { forest, top, right };
+        }
+
+        test('the lone window of one side leaving gives the tree the other side, lined up and split as it was', () => {
+            const { forest, top, right } = one_beside_two();
+            assert.equal(right.orientation, Orientation.VERTICAL);
+
+            assert.equal(forest.detach(top, 1), top);
+
+            assert.equal(top.orientation, Orientation.VERTICAL);
+            assert.equal(top.left.lone_window(), 2);
+            assert.equal(top.right?.lone_window(), 3);
+            assert.equal(top.length_left, 360);
+            assert.equal(right.detached, true);
+        });
+
+        test('likewise when the lone window is on the right', () => {
+            const { forest, top } = one_beside_two();
+            top.swap_sides();
+
+            forest.detach(top, 1);
+
+            assert.equal(top.orientation, Orientation.VERTICAL);
+            assert.equal(top.left.lone_window(), 2);
+            assert.equal(top.right?.lone_window(), 3);
+        });
+
+        test('a window leaving a nested branch leaves its parent lined up as it was', () => {
+            // The tree is turned to stack 1 above 2 and 3, though the screen is wide
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            forest.attach_window(2, 3, AUTO, false);
+            top.set_orientation(Orientation.VERTICAL);
+
+            assert.equal(forest.detach(forest.branch_of(2)!, 2), top);
+
+            assert.equal(top.orientation, Orientation.VERTICAL);
+            assert.equal(top.right?.lone_window(), 3);
+        });
+
+        test('a window put back where it left, as after minimizing it, gives back the layout from before', () => {
+            for (const on_left of [true, false]) {
+                const { forest, top } = one_beside_two();
+                if (!on_left) top.swap_sides();
+
+                forest.detach(top, 1);
+                forest.attach_branch(top, 1, on_left);
+
+                assert.equal(top.orientation, Orientation.HORIZONTAL);
+                assert.equal(top.length_left, top.length() / 2);
+                const side = on_left ? top.left : top.right;
+                assert.equal(side?.lone_window(), 1, `on the left: ${on_left}`);
+                const sides = forest.branch_of(2)!;
+                assert.notEqual(sides, top);
+                assert.equal(forest.parent_of(sides), top);
+                assert.equal(sides.orientation, Orientation.VERTICAL);
+                assert.equal(sides.left.lone_window(), 2);
+                assert.equal(sides.right?.lone_window(), 3);
+                assert.equal(sides.length_left, Math.round(0.3 * sides.length()));
+            }
+        });
+
+        test('a tree left with one window still turns to fit its screen, for the window that joins it next', () => {
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            top.set_orientation(Orientation.VERTICAL);
+
+            forest.detach(top, 2);
+            assert.equal(top.orientation, Orientation.HORIZONTAL);
+        });
+    });
+
     test('the last window leaving a tree removes it', () => {
         const { forest, top } = forest_with_one();
         assert.equal(forest.detach(top, 1), null);

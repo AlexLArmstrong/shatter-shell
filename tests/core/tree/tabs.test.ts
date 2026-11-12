@@ -109,6 +109,30 @@ describe('Tabs', () => {
             assert.equal(forest.branch_of(3), split);
         });
 
+        test('the lone window of one side of a tree, dropped beside the stack on the other, leaves that side as it was', () => {
+            // Window 1 on the left, and on the right a stack of 2 and 3 above window 4
+            const { forest, top } = forest_with_one();
+            forest.attach_window(1, 2, AUTO, false);
+            forest.attach_window(2, 4, { orientation: Orientation.VERTICAL, swap: false }, false);
+            Tabs.create_stack(forest, 2, () => new FakeTabBar());
+            forest.attach_window(2, 3, AUTO, true);
+
+            Tabs.move_beside_stack(forest, 1, 2, Direction.Right);
+            top.measure(
+                forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false }),
+                top.area,
+            );
+
+            // The stack and window 1 share the top, and window 4 has the bottom to itself
+            assert.equal(top.orientation, Orientation.VERTICAL);
+            assert.equal(top.right?.lone_window(), 4);
+            const split = forest.branch_of(1)!;
+            assert.equal(split.orientation, Orientation.HORIZONTAL);
+            assert.deepEqual(split.left.is_leaf() && split.left.inner.entities, [2, 3]);
+            assert.equal(split.right?.lone_window(), 1);
+            assert.deepEqual(forest.requested.get(4)?.rect, at(0, 250, 1000, 250));
+        });
+
         test('a window of another stack leaves that one, and is in one leaf', () => {
             const { forest } = beside_a_stack();
             Tabs.create_stack(forest, 2, () => new FakeTabBar());
