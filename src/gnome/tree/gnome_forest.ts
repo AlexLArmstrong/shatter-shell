@@ -164,12 +164,6 @@ export class GnomeForest {
     on_destroyed(window: Window<MutterWindow>) {
         const win = window.entity;
         const stack = this.forest.stack_of(win)?.[1].inner ?? null;
-
-        const branch = this.forest.branch_of(win);
-        if (branch?.right && branch.right.is_window(win)) {
-            this.windows.get(branch.right.inner.entities[0]!)?.handle.request_activate();
-        }
-
         const stack_node = this.forest.stack_of(win)?.[1].inner;
 
         this.detach_window(win);
