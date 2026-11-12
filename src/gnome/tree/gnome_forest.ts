@@ -368,11 +368,13 @@ export class GnomeForest {
 
     /** Lays out the tree of a window again, once the main loop is idle */
     reflow(win: WindowId) {
-        const branch_entity = this.forest.branch_of(win);
-        if (!branch_entity) return;
+        if (!this.forest.is_tiled(win)) return;
 
+        // The window may have left its branch, or auto-tiling been switched off, by then
         this.main_loop.later(() => {
-            const branch = branch_entity;
+            if (this.destroyed) return;
+
+            const branch = this.forest.branch_of(win);
             if (branch) this.tile(branch, branch.area);
         });
     }
