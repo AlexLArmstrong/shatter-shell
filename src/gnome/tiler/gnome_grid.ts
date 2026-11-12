@@ -1,10 +1,12 @@
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { Events } from '../../core/common/events.js';
 import type { Rect } from '../../core/geometry/geom.js';
 import type { LayoutSizes } from '../../core/geometry/layout_sizes.js';
 import type { TilingRules, Window } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MutterDesktop } from '../desktop/mutter_desktop.js';
+import type { WindowEvents } from '../windows/gnome_windows.js';
 import type * as mutter from '../windows/mutter_window.js';
 
 import { grid_cell, grid_change } from '../../core/geometry/grid.js';
@@ -26,6 +28,13 @@ export class GnomeGrid {
         private readonly windows: Windows<mutter.MutterWindow>,
         private readonly sizes: LayoutSizes,
     ) {}
+
+    /** Forgets the windows that close */
+    listen(events: Events<WindowEvents>) {
+        events.on('destroyed', window => {
+            this.snapped.delete(window.entity);
+        });
+    }
 
     /** Snaps every window that may be tiled to the grid */
     snap_all() {

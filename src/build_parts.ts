@@ -235,6 +235,7 @@ export function build_parts(conf: Config): Parts {
 
     // The parts above GnomeWindows listen to what happens to the windows, in this order
     gnome_grab.listen();
+    gnome_grid.listen(gnome_windows.events);
     gnome_exceptions.listen();
     gnome_tiling_mode.listen();
     gnome_workspaces.listen();
