@@ -429,21 +429,21 @@ export class GnomeForest {
 
     /** Moves the focused window from where it's tiled to beside the stack of `target`, on the side of `direction` */
     move_alongside_stack(target: WindowId, focused: Window<MutterWindow>, direction: Direction) {
-        // Leaving its place first may change the branch that holds the target's stack
+        const old_stack = this.forest.stack_of(focused.entity)?.[1].inner ?? null;
+        // Moving it within the trees doesn't untile it
         focused.ignore_detach = true;
-        this.detach_window(focused.entity);
+        const { left, beside } = Tabs.move_beside_stack(this.forest, focused.entity, target, direction);
+        focused.ignore_detach = false;
 
-        const stack = this.forest.stack_of(target);
-        if (!stack) {
+        if (left) this.tile(left, left.area);
+        if (old_stack) this.dissolve_single_stack(old_stack);
+
+        if (!beside) {
             this.auto_tile(focused, false);
             return;
         }
 
-        const [branch, , is_left] = stack;
-        Trees.unsmart(this.forest, branch);
-        Tabs.put_beside_stack(this.forest, branch, is_left, focused.entity, direction);
-
-        this.tile(branch, branch.area);
+        this.tile(beside, beside.area);
         this.follow(focused);
     }
 

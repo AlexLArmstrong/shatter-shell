@@ -65,3 +65,14 @@ export function forest_with_one(windows: Array<number> = [1, 2, 3, 4], focused: 
     const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
     return { forest, top, attached, detached, warnings };
 }
+
+/** How many leaves of the forest's trees hold `window`, which is at most one in a sound forest */
+export function leaves_holding(forest: Forest, window: number): number {
+    let count = 0;
+    for (const top of forest.toplevels()) {
+        for (const side of forest.iter(top)) {
+            if (side.is_leaf() && side.inner.entities.includes(window)) count += 1;
+        }
+    }
+    return count;
+}

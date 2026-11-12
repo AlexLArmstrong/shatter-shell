@@ -7,7 +7,7 @@ import { NodeKind } from '../../../src/core/tree/node.js';
 import { Orientation } from '../../../src/core/tree/orientation.js';
 import { Direction } from '../../../src/core/tree/placement.js';
 import * as Tabs from '../../../src/core/tree/tabs.js';
-import { AUTO, at, env_of, FakeTabBar, forest_with_one } from '../../fakes/fake_tree.js';
+import { AUTO, at, env_of, FakeTabBar, forest_with_one, leaves_holding } from '../../fakes/fake_tree.js';
 
 describe('Tabs', () => {
     describe('tabs', () => {
@@ -77,6 +77,56 @@ describe('Tabs', () => {
 
             assert.equal(made, 1);
             assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, true);
+        });
+    });
+
+    describe('dropping a window beside a stack', () => {
+        /** A tree of windows 1 and 2 on the left, and a stack of window 3 on the right */
+        function beside_a_stack() {
+            const fixture = forest_with_one();
+            const { forest } = fixture;
+            forest.attach_window(1, 3, AUTO, false);
+            Tabs.create_stack(forest, 3, () => new FakeTabBar());
+            forest.attach_window(1, 2, AUTO, false);
+            return fixture;
+        }
+
+        test('a window from elsewhere in the tree leaves its place, and is in one leaf, beside the stack', () => {
+            const { forest, top } = beside_a_stack();
+
+            const { left, beside } = Tabs.move_beside_stack(forest, 1, 3, Direction.Left);
+
+            for (const window of [1, 2, 3]) assert.equal(leaves_holding(forest, window), 1, `window ${window}`);
+            assert.equal(beside, top);
+            assert.equal(left, top);
+            // Window 2 is left alone on the left, and window 1 shares a new branch with the stack
+            assert.equal(top.left.lone_window(), 2);
+            const split = forest.branch_of(1);
+            assert.ok(split && split !== top);
+            assert.equal(split.left.lone_window(), 1);
+            assert.deepEqual(split.right?.is_leaf() && split.right.inner.entities, [3]);
+            assert.equal(split.orientation, Orientation.HORIZONTAL);
+            assert.equal(forest.branch_of(3), split);
+        });
+
+        test('a window of another stack leaves that one, and is in one leaf', () => {
+            const { forest } = beside_a_stack();
+            Tabs.create_stack(forest, 2, () => new FakeTabBar());
+            forest.attach_window(2, 4, AUTO, true);
+
+            Tabs.move_beside_stack(forest, 4, 3, Direction.Down);
+
+            for (const window of [1, 2, 3, 4]) assert.equal(leaves_holding(forest, window), 1, `window ${window}`);
+            assert.equal(forest.stack_of(2)?.[1].inner.entities.includes(4), false);
+        });
+
+        test('a window that is tiled already is refused, so that it is never in two leaves', () => {
+            const { forest, top, warnings } = beside_a_stack();
+
+            assert.equal(Tabs.put_beside_stack(forest, top, false, 1, Direction.Left), false);
+
+            assert.equal(leaves_holding(forest, 1), 1);
+            assert.equal(warnings.length, 1);
         });
     });
 

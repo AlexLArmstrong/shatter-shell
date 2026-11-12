@@ -11,6 +11,7 @@ import { stack_move_left, stack_move_right, stack_remove } from './leaf.js';
 import * as node from './node.js';
 import { Orientation } from './orientation.js';
 import { Direction } from './placement.js';
+import * as Trees from './trees.js';
 
 /** Gives a leaf tabs, along with the tab bar that draws them, so that it can hold more windows */
 export function add_tabs(leaf: node.Leaf, make_bar: (leaf: node.Leaf) => TabBar) {
@@ -76,8 +77,9 @@ export function create_stack(forest: Forest, window: WindowId, make_bar: (leaf: 
 }
 
 /**
- * Puts a window that left a stack beside it, on the side of `direction`, and turns them to line up
- * that way: into a new branch with the stack, or into the branch's empty side
+ * Puts a window that isn't tiled beside a stack, on the side of `direction`, and turns them to line
+ * up that way: into a new branch with the stack, or into the branch's empty side. A window that is
+ * tiled already is refused, since it would then be in two leaves. Says whether it was put there.
  *
  * @param is_left Whether the stack is the branch's left side
  */
@@ -87,7 +89,12 @@ export function put_beside_stack(
     is_left: boolean,
     window: WindowId,
     direction: Direction,
-) {
+): boolean {
+    if (forest.is_tiled(window)) {
+        forest.env.warn(`window ${window} is tiled already, so it can't be put beside a stack`);
+        return false;
+    }
+
     const orientation =
         direction === Direction.Left || direction === Direction.Right ? Orientation.HORIZONTAL : Orientation.VERTICAL;
     const after = direction === Direction.Right || direction === Direction.Down;
@@ -112,6 +119,40 @@ export function put_beside_stack(
         }
         branch.set_orientation(orientation);
     }
+
+    return true;
+}
+
+/** What {@link move_beside_stack} changed */
+export interface MovedBesideStack {
+    /** The branch that the window left, if it's still in the tree */
+    left: Branch | null;
+    /** The branch of the stack that the window is beside now, or null if the stack had gone, which leaves the window untiled */
+    beside: Branch | null;
+}
+
+/**
+ * Moves a tiled window from its place to beside the stack of `target`, on the side of `direction`,
+ * as dropping it on the stack's edge does. It leaves its place first, which may change the branch
+ * that holds the stack, so the stack is found after that.
+ */
+export function move_beside_stack(
+    forest: Forest,
+    window: WindowId,
+    target: WindowId,
+    direction: Direction,
+): MovedBesideStack {
+    const from = forest.branch_of(window);
+    const reflow = from ? Trees.detach(forest, from, window) : null;
+    const left = reflow && !reflow.detached ? reflow : null;
+
+    const found = window === target ? null : forest.stack_of(target);
+    if (!found) return { left, beside: null };
+
+    const [branch, , is_left] = found;
+    Trees.unsmart(forest, branch);
+    put_beside_stack(forest, branch, is_left, window, direction);
+    return { left, beside: branch };
 }
 
 /**

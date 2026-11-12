@@ -12,7 +12,7 @@ import { Direction } from '../../../src/core/tree/placement.js';
 import * as Rearrange from '../../../src/core/tree/rearrange.js';
 import * as Tabs from '../../../src/core/tree/tabs.js';
 import * as Trees from '../../../src/core/tree/trees.js';
-import { AUTO, at, env_of, FakeTabBar, forest_with_one } from '../../fakes/fake_tree.js';
+import { AUTO, at, env_of, FakeTabBar, forest_with_one, leaves_holding } from '../../fakes/fake_tree.js';
 
 describe('Forest', () => {
     test('a new tree has one window, on its monitor and workspace', () => {
@@ -207,7 +207,7 @@ describe('Forest', () => {
                     const w = pick(tiled);
                     const branch = w === undefined ? null : scan_branch_of(forest, w);
 
-                    switch (Math.floor(next() * 9)) {
+                    switch (Math.floor(next() * 10)) {
                         case 0:
                         case 1: {
                             const add = pick(untiled);
@@ -276,6 +276,21 @@ describe('Forest', () => {
                             Tabs.move_in_stack(forest, stack_branch, is_left, w, direction, next() < 0.3);
                             break;
                         }
+                        case 9: {
+                            // Drops a window beside a stack, as the mouse does
+                            const target = pick(tiled.filter(other => forest.stack_of(other) !== null));
+                            if (w === undefined || target === undefined) break;
+                            const direction = pick([Direction.Left, Direction.Right, Direction.Up, Direction.Down])!;
+                            Tabs.move_beside_stack(forest, w, target, direction);
+                            break;
+                        }
+                    }
+
+                    for (const window of all) {
+                        assert.ok(
+                            leaves_holding(forest, window) <= 1,
+                            `seed ${seed}, step ${step}: window ${window} is in more than one leaf`,
+                        );
                     }
 
                     for (const window of all) {
