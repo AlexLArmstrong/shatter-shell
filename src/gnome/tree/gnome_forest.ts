@@ -26,7 +26,7 @@ import type { GnomeWindows } from '../windows/gnome_windows.js';
 import type { GnomeLayout } from './gnome_layout.js';
 
 import { place_of, placement } from '../../core/desktop/desktop.js';
-import { stack_insert, stack_remove } from '../../core/tree/leaf.js';
+import { stack_insert } from '../../core/tree/leaf.js';
 import * as Rearrange from '../../core/tree/rearrange.js';
 import * as Tabs from '../../core/tree/tabs.js';
 import * as Trees from '../../core/tree/trees.js';
@@ -438,14 +438,20 @@ export class GnomeForest {
         Tabs.create_stack(this.forest, this.gnome_layout.layout(this.forest), window.entity, this.make_bar);
     }
 
-    /** Moves the focused window out of a stack, beside it on the side of `direction` */
-    move_alongside_stack(
-        [branch, side, is_left]: [Branch, node.Node<node.Leaf>, boolean],
-        focused: Window<MutterWindow>,
-        direction: Direction,
-    ) {
+    /** Moves the focused window from where it's tiled to beside the stack of `target`, on the side of `direction` */
+    move_alongside_stack(target: WindowId, focused: Window<MutterWindow>, direction: Direction) {
+        // Leaving its place first may change the branch that holds the target's stack
+        focused.ignore_detach = true;
+        this.detach_window(focused.entity);
+
+        const stack = this.forest.stack_of(target);
+        if (!stack) {
+            this.auto_tile(focused, false);
+            return;
+        }
+
+        const [branch, , is_left] = stack;
         Trees.unsmart(this.forest, branch);
-        stack_remove(side.inner, focused.entity);
         Tabs.put_beside_stack(this.forest, branch, is_left, focused.entity, direction);
 
         this.tile(branch, branch.area);

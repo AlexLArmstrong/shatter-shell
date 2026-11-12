@@ -110,7 +110,7 @@ export class GnomeDrop {
                 if (stack) gnome_forest.move_from_stack(stack, win, action.direction, true);
                 return true;
             case 'move_alongside_stack':
-                if (stack) gnome_forest.move_alongside_stack(stack, win, action.direction);
+                gnome_forest.move_alongside_stack(attach_to.entity, win, action.direction);
                 return true;
             case 'swap':
                 turn(action.placement, action.direction);
