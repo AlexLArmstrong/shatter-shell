@@ -65,18 +65,24 @@ describe('Migrations', () => {
         assert.equal(second!.workspace, 3);
     });
 
-    test('a moving tree gives up its workspace before any tree is moved', () => {
-        // Monitor 1's tree is the only one that moves, to monitor 0, where its old workspace 1 is free
+    test('a moving tree keeps its workspace until its turn, but leaves it free for the others', () => {
+        // Monitor 1's trees on workspaces 1 and 2 move to monitor 0, which keeps none of its trees
         const { forest, branches, layout } = forest_of([
             [1, 1],
-            [0, 0],
+            [1, 2],
         ]);
+        const [first, second] = branches;
         const changes = new Map([[monitorID(1), monitorID(0)]]);
         const plan = plan_migrations(branches, changes, new Map([[monitorID(0), info(0)]]));
         const migrations = new Migrations(forest, plan, changes);
 
-        assert.equal(branches[0]!.workspace, 0);
+        assert.equal(first!.workspace, 1);
+        assert.equal(second!.workspace, 2);
+
         // The first tree to arrive on a monitor whose trees didn't stay gets its first workspace
         assert.equal(migrations.apply(layout, plan[0]!), 0);
+        // The waiting tree is still where its windows are
+        assert.equal(second!.workspace, 2);
+        assert.equal(migrations.apply(layout, plan[1]!), 1);
     });
 });
