@@ -239,8 +239,6 @@ export class MutterWindow implements WindowHandle {
             }
             this.visibility.settle();
 
-            this.gnome_windows.movements.set(this.entity, rect);
-
             const window = this.managed();
             if (window) this.gnome_windows.move_later(window, rect);
             if (on_complete) this.main_loop.later(on_complete);
