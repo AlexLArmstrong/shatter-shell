@@ -14,10 +14,14 @@ export class MainLoop {
     /** GLib sources that are removed when the extension is disabled */
     readonly timeouts = new Set<number>();
 
-    /** Removes the GLib sources in {@link timeouts} */
+    /** Removes the GLib sources in {@link timeouts}, and drops the callbacks that haven't run yet */
     stop() {
         for (const tag of this.timeouts) GLib.source_remove(tag);
         this.timeouts.clear();
+
+        if (this.source) GLib.source_remove(this.source);
+        this.source = 0;
+        this.queue.length = 0;
     }
 
     /**
