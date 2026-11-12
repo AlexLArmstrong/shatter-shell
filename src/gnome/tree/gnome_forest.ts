@@ -164,12 +164,12 @@ export class GnomeForest {
     on_destroyed(window: Window<MutterWindow>) {
         const win = window.entity;
         const stack = this.forest.stack_of(win)?.[1].inner ?? null;
-        const stack_node = this.forest.stack_of(win)?.[1].inner;
 
         this.detach_window(win);
 
         if (stack !== null) {
-            const remaining = stack_node?.kind === node.NodeKind.LEAF ? (stack_node.entities[0] ?? null) : null;
+            // The stack no longer holds the closed window
+            const remaining = stack.entities[0] ?? null;
             const next = this.windows.focus_after_stack_close(
                 win,
                 stack,
@@ -415,14 +415,8 @@ export class GnomeForest {
             this.auto_tile(focused, false);
         }
 
-        const branch_entity = this.forest.branch_of(focused.entity);
-
-        if (branch_entity) {
-            const branch = branch_entity;
-            if (branch) {
-                this.unstack(branch, focused, true);
-            }
-        }
+        const branch = this.forest.branch_of(focused.entity);
+        if (branch) this.unstack(branch, focused, true);
     }
 
     unstack(branch: Branch, win: Window<MutterWindow>, toggled: boolean = false) {
