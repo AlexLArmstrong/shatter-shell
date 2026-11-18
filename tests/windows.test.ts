@@ -341,4 +341,18 @@ describe('Windows', () => {
             );
         });
     });
+
+    describe('to_auto_tile', () => {
+        test('the tilable windows that are not minimized', () => {
+            const windows = windows_of(
+                window(1),
+                window(2, h => (h.minimized = true)),
+                window(3, h => (h.normal = false)),
+            );
+            assert.deepEqual(
+                [...windows.to_auto_tile(rules)].map(w => w.entity),
+                [1],
+            );
+        });
+    });
 });

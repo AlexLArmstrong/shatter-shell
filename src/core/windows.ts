@@ -267,6 +267,13 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         }
     }
 
+    /** The windows that are tiled when auto-tiling is switched on: the tilable ones that aren't minimized */
+    *to_auto_tile(rules: TilingRules): Generator<Window<H>> {
+        for (const window of this.all.values()) {
+            if (window.is_tilable(rules) && !window.handle.is_minimized()) yield window;
+        }
+    }
+
     /** The window to put the focus back on: the most recently focused one that's still here */
     refocus_target(history: FocusHistory<number>): Window<H> | null {
         for (const id of history.recent()) {

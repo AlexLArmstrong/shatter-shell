@@ -57,7 +57,10 @@ export class GnomeAutoTiling {
         }
     }
 
-    /** Switches auto-tiling on, tiles the windows that may be tiled, and goes back to the workspace the user was on */
+    /**
+     * Switches auto-tiling on, and tiles the windows that {@link Windows.to_auto_tile} gives, that
+     * are shown, and then goes back to the workspace the user was on
+     */
     on() {
         const { ext, settings } = this;
         settings.set_edge_tiling(false);
@@ -69,14 +72,9 @@ export class GnomeAutoTiling {
 
         settings.set_tile_by_default(true);
 
-        for (const window of ext.windows.values()) {
-            if (window.is_tilable(ext.rules)) {
-                const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
-                if (actor) {
-                    if (!window.handle.meta.minimized) {
-                        tiler.auto_tile(ext, window, true);
-                    }
-                }
+        for (const window of ext.windows.to_auto_tile(ext.rules)) {
+            if (window.handle.meta.get_compositor_private<Meta.WindowActor | null>()) {
+                tiler.auto_tile(ext, window, true);
             }
         }
 
