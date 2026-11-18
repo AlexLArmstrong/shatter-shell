@@ -250,6 +250,23 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         return { tree, unminimize: window.handle.is_minimized() };
     }
 
+    /**
+     * The windows to tile and to untile after the rules changed, such as the floating exceptions:
+     * those that may be tiled now but aren't, and those that are tiled but may no longer be.
+     *
+     * @param tiled Whether a window is in a tree
+     */
+    *rule_changes(rules: TilingRules, tiled: (window: number) => boolean): Generator<[Window<H>, 'tile' | 'untile']> {
+        for (const window of this.all.values()) {
+            const is_tiled = tiled(window.entity);
+            if (window.is_tilable(rules)) {
+                if (!is_tiled) yield [window, 'tile'];
+            } else if (is_tiled) {
+                yield [window, 'untile'];
+            }
+        }
+    }
+
     /** The window to put the focus back on: the most recently focused one that's still here */
     refocus_target(history: FocusHistory<number>): Window<H> | null {
         for (const id of history.recent()) {

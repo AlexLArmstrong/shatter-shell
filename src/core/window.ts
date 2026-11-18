@@ -31,6 +31,18 @@ export class Window<H extends WindowHandle = WindowHandle> {
     }
 
     /**
+     * The class that a floating exception names the window's app by: its class, or its name if the
+     * class is empty, or null if it has neither
+     */
+    app_class(): string | null {
+        const wm_class = this.handle.wm_class();
+        if (wm_class === null) return null;
+
+        const app = wm_class.length ? wm_class : this.handle.name();
+        return app.length ? app : null;
+    }
+
+    /**
      * Whether the window may be tiled, as far as what it is goes. Being minimized, maximized or
      * fullscreen for now doesn't count.
      *

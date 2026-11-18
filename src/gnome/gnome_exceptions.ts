@@ -88,21 +88,14 @@ export class GnomeExceptions {
             () => this.open(),
             // this_app
             () => {
-                let wmclass = win.handle.meta.get_wm_class();
-                if (wmclass != null) {
-                    if (!wmclass.length) {
-                        wmclass = win.handle.name();
-                    }
-                    if (wmclass.length) {
-                        this.conf.add_app_exception(wmclass);
-                    }
-                }
+                const app = win.app_class();
+                if (app !== null) this.conf.add_app_exception(app);
                 this.open();
             },
             // current-window
             () => {
-                const wmclass = win.handle.meta.get_wm_class();
-                if (wmclass !== null) this.conf.add_window_exception(wmclass, win.handle.title());
+                const wm_class = win.handle.wm_class();
+                if (wm_class !== null) this.conf.add_window_exception(wm_class, win.handle.title());
                 this.open();
             },
             // Reload the tiling config on dialog close
@@ -119,14 +112,11 @@ export class GnomeExceptions {
         const at = ext.auto_tiler;
         if (!at) return;
 
-        for (const [entity, window] of ext.windows.entries()) {
-            const attachment = at.forest.fork_of(entity);
-            if (window.is_tilable(ext.rules)) {
-                if (!attachment) {
-                    at.auto_tile(ext, window, ext.init);
-                }
-            } else if (attachment) {
-                at.detach_window(ext, entity);
+        for (const [window, change] of ext.windows.rule_changes(ext.rules, id => at.forest.is_tiled(id))) {
+            if (change === 'tile') {
+                at.auto_tile(ext, window, ext.init);
+            } else {
+                at.detach_window(ext, window.entity);
             }
         }
     }

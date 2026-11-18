@@ -76,3 +76,18 @@ describe('Window.is_tilable', () => {
         assert.equal(window(h => (h.window_class = 'Floats')).is_tilable(rules()), false);
     });
 });
+
+describe('Window.app_class', () => {
+    test("is the window's class, or its name if the class is empty, or none", () => {
+        assert.equal(window().app_class(), 'App');
+        assert.equal(window(h => (h.window_class = '')).app_class(), 'App');
+        assert.equal(
+            window(h => {
+                h.window_class = '';
+                h.app_name = '';
+            }).app_class(),
+            null,
+        );
+        assert.equal(window(h => (h.window_class = null)).app_class(), null);
+    });
+});

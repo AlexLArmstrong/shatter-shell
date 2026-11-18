@@ -322,4 +322,23 @@ describe('Windows', () => {
             assert.deepEqual(windows_of(w).workspace_moved(w, rules, true), { tree: 'none', unminimize: false });
         });
     });
+
+    describe('rule_changes', () => {
+        test('tiles the tilable windows that are not tiled, and untiles the tiled ones that may no longer be', () => {
+            const stays = window(1);
+            const to_tile = window(2);
+            const to_untile = window(3, h => (h.normal = false));
+            const floats = window(4, h => (h.normal = false));
+            const windows = windows_of(stays, to_tile, to_untile, floats);
+            const tiled = new Set([1, 3]);
+
+            assert.deepEqual(
+                [...windows.rule_changes(rules, id => tiled.has(id))].map(([w, change]) => [w.entity, change]),
+                [
+                    [2, 'tile'],
+                    [3, 'untile'],
+                ],
+            );
+        });
+    });
 });
