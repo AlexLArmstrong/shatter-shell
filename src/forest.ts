@@ -352,6 +352,30 @@ export class Forest extends Ecs.World {
         return [entity, fork];
     }
 
+    /**
+     * Moves every tree `change` pixels further in from its monitor's edges, as the outer gap grew. A
+     * smart-gapped tree has no outer gap, so it stays.
+     */
+    move_in(change: number) {
+        for (const [entity] of this.toplevel.values()) {
+            const fork = this.forks.get(entity);
+            if (!fork || fork.smart_gapped) continue;
+
+            fork.area.x += change;
+            fork.area.y += change;
+            fork.area.width -= change * 2;
+            fork.area.height -= change * 2;
+        }
+    }
+
+    /** The trees of one window, which are the ones that smart gaps change, with their monitors */
+    *lone_trees(): Generator<[Fork.Fork, MonitorID], void> {
+        for (const [entity, [monitor]] of this.toplevel.values()) {
+            const fork = this.forks.get(entity);
+            if (fork?.right === null) yield [fork, monitor];
+        }
+    }
+
     /** Create a new top level fork */
     create_toplevel(window: Entity, area: Mtk.Rectangle, id: MonitorWorkspaceID): [Entity, Fork.Fork] {
         const [entity, fork] = this.create_fork(Node.Node.window(window), null, area, id[1], id[0]);
