@@ -4,7 +4,7 @@ import Mtk from 'gi://Mtk';
 
 import type { Entity } from './ecs.js';
 import type { Ext } from './extension.js';
-import type { ShellWindow } from './window.js';
+import type { MutterWindow } from './gnome/mutter_window.js';
 
 import * as arena from './arena.js';
 import * as geom from './core/geom.js';
@@ -564,7 +564,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Finds the largest tilable window on a monitor + workspace. */
-    largest_window_on(ext: Ext, entity: Entity): ShellWindow | null {
+    largest_window_on(ext: Ext, entity: Entity): MutterWindow | null {
         let largest_window = null;
         let largest_size = 0;
 
@@ -913,7 +913,7 @@ export class Forest extends Ecs.World {
     }
 }
 
-function move_window(ext: Ext, window: ShellWindow, rect: Mtk.Rectangle, on_complete: () => void) {
+function move_window(ext: Ext, window: MutterWindow, rect: Mtk.Rectangle, on_complete: () => void) {
     if (!(window.meta instanceof Meta.Window)) {
         Log.error(`attempting to a window entity in a tree which lacks a Meta.Window`);
         return;

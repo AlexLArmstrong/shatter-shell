@@ -6,7 +6,7 @@ import type { Entity } from './ecs.js';
 import type { Ext } from './extension.js';
 import type { Forest, MoveBy, MoveByCursor } from './forest.js';
 import type { Fork } from './fork.js';
-import type { ShellWindow } from './window.js';
+import type { MutterWindow } from './gnome/mutter_window.js';
 
 import * as geom from './core/geom.js';
 import * as ecs from './ecs.js';
@@ -119,7 +119,7 @@ export class AutoTiler {
     }
 
     /** Attaches `win` to an optionally-given monitor */
-    attach_to_monitor(ext: Ext, win: ShellWindow, workspace_id: MonitorWorkspaceID, smart_gaps: boolean) {
+    attach_to_monitor(ext: Ext, win: MutterWindow, workspace_id: MonitorWorkspaceID, smart_gaps: boolean) {
         const rect = ext.monitor_work_area(workspace_id[0]);
 
         if (!smart_gaps) {
@@ -140,8 +140,8 @@ export class AutoTiler {
     /** Tiles a window into another */
     attach_to_window(
         ext: Ext,
-        attachee: ShellWindow,
-        attacher: ShellWindow,
+        attachee: MutterWindow,
+        attacher: MutterWindow,
         move_by: MoveBy,
         stack_from_left: boolean = true,
     ): boolean {
@@ -174,7 +174,7 @@ export class AutoTiler {
     }
 
     /** Tile a window onto a workspace */
-    attach_to_workspace(ext: Ext, win: ShellWindow, id: MonitorWorkspaceID) {
+    attach_to_workspace(ext: Ext, win: MutterWindow, id: MonitorWorkspaceID) {
         if (ext.should_ignore_workspace(id[0])) {
             id = [id[0], 0];
         }
@@ -200,7 +200,7 @@ export class AutoTiler {
      * - First tries to tile onto the focused window
      * - Then tries to tile onto a monitor
      */
-    auto_tile(ext: Ext, win: ShellWindow, ignore_focus: boolean = false) {
+    auto_tile(ext: Ext, win: MutterWindow, ignore_focus: boolean = false) {
         const result = this.fetch_mode(ext, win, ignore_focus);
         this.detach_window(ext, win.entity);
         if (!result.ok) {
@@ -343,7 +343,7 @@ export class AutoTiler {
         return fork;
     }
 
-    largest_on_workspace(ext: Ext, monitor: MonitorID, workspace: WorkspaceID): ShellWindow | null {
+    largest_on_workspace(ext: Ext, monitor: MonitorID, workspace: WorkspaceID): MutterWindow | null {
         const workspace_id: MonitorWorkspaceID = [monitor, workspace];
         const toplevel = this.forest.find_toplevel(workspace_id);
         if (toplevel) {
@@ -360,7 +360,7 @@ export class AutoTiler {
      * - If the window is dropped onto a window, tile onto it
      * - If no window is present, tile onto the monitor
      */
-    on_drop(ext: Ext, win: ShellWindow, via_overview: boolean = false) {
+    on_drop(ext: Ext, win: MutterWindow, via_overview: boolean = false) {
         const [cursor, monitor] = ext.cursor_status();
         const workspace = ext.active_workspace();
 
@@ -417,7 +417,7 @@ export class AutoTiler {
         }
     }
 
-    place_or_stack(ext: Ext, win: ShellWindow, attach_to: ShellWindow, cursor: Mtk.Rectangle): boolean {
+    place_or_stack(ext: Ext, win: MutterWindow, attach_to: MutterWindow, cursor: Mtk.Rectangle): boolean {
         const fork = this.get_parent_fork(attach_to.entity);
         if (!fork) return true;
 
@@ -531,14 +531,14 @@ export class AutoTiler {
         ext.register_fn(() => focused.request_activate(true));
     }
 
-    toggle_orientation(ext: Ext, window: ShellWindow) {
+    toggle_orientation(ext: Ext, window: MutterWindow) {
         const result = this.toggle_orientation_(ext, window);
         if (!result.ok) {
             Log.warn(`toggle_orientation: ${result.why}`);
         }
     }
 
-    toggle_stacking(ext: Ext, window?: ShellWindow) {
+    toggle_stacking(ext: Ext, window?: MutterWindow) {
         const focused = window ?? ext.get_focused_window();
         if (!focused) return;
 
@@ -558,7 +558,7 @@ export class AutoTiler {
         }
     }
 
-    unstack(ext: Ext, fork: Fork, win: ShellWindow, toggled: boolean = false) {
+    unstack(ext: Ext, fork: Fork, win: MutterWindow, toggled: boolean = false) {
         const stack_toggle = (fork: Fork, branch: node.Node<node.NodeStack>) => {
             // If the stack contains 1 item, unstack it
             const stack = branch.inner;
@@ -599,20 +599,20 @@ export class AutoTiler {
         this.tile(ext, fork, fork.area);
     }
 
-    stack_left(ext: Ext, fork: Fork, window: ShellWindow) {
+    stack_left(ext: Ext, fork: Fork, window: MutterWindow) {
         window.stack = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace, fork.monitor));
         fork.left = node.Node.stacked(window.entity, window.stack);
         fork.measure(this.forest, ext, fork.area, this.forest.on_record());
     }
 
-    stack_right(ext: Ext, fork: Fork, window: ShellWindow) {
+    stack_right(ext: Ext, fork: Fork, window: MutterWindow) {
         window.stack = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace, fork.monitor));
         fork.right = node.Node.stacked(window.entity, window.stack);
         fork.measure(this.forest, ext, fork.area, this.forest.on_record());
     }
 
     /** Convers a window into a stack if it was not already stacked */
-    create_stack(ext: Ext, window: ShellWindow) {
+    create_stack(ext: Ext, window: MutterWindow) {
         const entity = this.attached.get(window.entity);
         if (!entity) return;
 
@@ -660,7 +660,7 @@ export class AutoTiler {
         return null;
     }
 
-    private fetch_mode(ext: Ext, win: ShellWindow, ignore_focus: boolean = false): Result<ShellWindow, string> {
+    private fetch_mode(ext: Ext, win: MutterWindow, ignore_focus: boolean = false): Result<MutterWindow, string> {
         if (ignore_focus) {
             return Err('ignoring focus');
         }
@@ -698,7 +698,7 @@ export class AutoTiler {
             : Err('window is not on the same monitor or workspace');
     }
 
-    private toggle_orientation_(ext: Ext, focused: ShellWindow): Result<void, string> {
+    private toggle_orientation_(ext: Ext, focused: MutterWindow): Result<void, string> {
         if (focused.is_maximized()) {
             return Err('cannot toggle maximized window');
         }

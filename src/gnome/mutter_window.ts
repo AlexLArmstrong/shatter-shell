@@ -1,10 +1,11 @@
-import type { Entity } from './ecs.js';
-import type { Ext } from './extension.js';
+import type { WindowHandle } from '../core/window_handle.js';
+import type { Entity } from '../ecs.js';
+import type { Ext } from '../extension.js';
 
-import * as focus from './focus.js';
-import * as lib from './lib.js';
-import { Tags } from './tags.js';
-import * as utils from './utils.js';
+import * as focus from '../focus.js';
+import * as lib from '../lib.js';
+import { Tags } from '../tags.js';
+import * as utils from '../utils.js';
 const { monitorID, workspaceID } = lib;
 
 import Cogl from 'gi://Cogl';
@@ -15,8 +16,8 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { Log } from './log.js';
-import { DEFAULT_HINT_COLOR } from './settings.js';
+import { Log } from '../log.js';
+import { DEFAULT_HINT_COLOR } from '../settings.js';
 
 const wom = global.workspace_manager;
 
@@ -40,7 +41,7 @@ enum RESTACK_SPEED {
     NORMAL = 200,
 }
 
-export class ShellWindow {
+export class MutterWindow implements WindowHandle<Entity> {
     entity: Entity;
     meta: Meta.Window;
     ext: Ext;
@@ -325,7 +326,7 @@ export class ShellWindow {
         return this.meta.get_frame_rect();
     }
 
-    swap(other: ShellWindow): void {
+    swap(other: MutterWindow): void {
         const ar = this.rect().copy();
         const br = other.rect().copy();
 
