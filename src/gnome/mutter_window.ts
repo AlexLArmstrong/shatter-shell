@@ -9,6 +9,7 @@ import { Tags } from '../tags.js';
 import * as utils from '../utils.js';
 const { monitorID, workspaceID } = lib;
 
+import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -21,6 +22,8 @@ import { Log } from '../log.js';
 import { DEFAULT_HINT_COLOR } from '../settings.js';
 
 const wom = global.workspace_manager;
+
+const FADE_DURATION = 150;
 
 export const window_tracker = Shell.WindowTracker.get_default();
 
@@ -119,6 +122,68 @@ export class MutterWindow implements WindowHandle<Entity> {
 
     actor_exists(): boolean {
         return !this.destroying && this.meta.get_compositor_private<Meta.WindowActor | null>() !== null;
+    }
+
+    private actor(): Meta.WindowActor | null {
+        return this.meta.get_compositor_private<Meta.WindowActor | null>();
+    }
+
+    fade_in() {
+        const actor = this.actor();
+        if (!actor) return;
+        if (actor.visible && actor.opacity >= 255) return;
+
+        actor.remove_all_transitions();
+        if (actor.opacity > 250) actor.opacity = 0;
+        actor.show();
+        actor.ease({
+            opacity: 255,
+            duration: FADE_DURATION * (1 - actor.opacity / 255),
+            mode: Clutter.AnimationMode.EASE_OUT_QUART,
+        });
+    }
+
+    fade_out() {
+        const actor = this.actor();
+        if (!actor?.visible) return;
+
+        actor.remove_all_transitions();
+        actor.ease({
+            opacity: 0,
+            duration: FADE_DURATION * (actor.opacity / 255),
+            mode: Clutter.AnimationMode.EASE_IN_QUART,
+            onComplete: () => {
+                actor.hide();
+                actor.opacity = 255;
+            },
+        });
+    }
+
+    show_now() {
+        const actor = this.actor();
+        if (!actor) return;
+
+        actor.remove_all_transitions();
+        actor.opacity = 255;
+        actor.show();
+    }
+
+    hide_now() {
+        const actor = this.actor();
+        if (!actor) return;
+
+        actor.remove_all_transitions();
+        actor.hide();
+        actor.opacity = 255;
+    }
+
+    restore_opacity() {
+        const actor = this.actor();
+        if (actor) actor.opacity = 255;
+    }
+
+    stop_transitions() {
+        this.actor()?.remove_all_transitions();
     }
 
     bind_window_events() {
@@ -309,7 +374,7 @@ export class MutterWindow implements WindowHandle<Entity> {
             if (this.is_maximized()) {
                 meta.unmaximize();
             }
-            if (!this.shouldnt_animate_next_movement) actor.remove_all_transitions();
+            if (!this.shouldnt_animate_next_movement) this.stop_transitions();
 
             this.ext.register(Events.window_move(this.ext, this, rect));
 
