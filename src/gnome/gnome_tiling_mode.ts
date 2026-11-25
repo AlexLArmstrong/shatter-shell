@@ -179,12 +179,12 @@ export class GnomeTilingMode {
         const new_fork = forest.create_fork(left, right, fork.area, fork.tree);
 
         if (is_left) {
-            fork.left = Node.Node.fork(new_fork[1]);
+            fork.left = Node.Node.fork(new_fork);
         } else {
-            fork.right = Node.Node.fork(new_fork[1]);
+            fork.right = Node.Node.fork(new_fork);
         }
 
-        return new_fork[1];
+        return new_fork;
     }
 
     move(
@@ -434,14 +434,7 @@ export class GnomeTilingMode {
                 ) => {
                     if (func(toparea, crect, mov) || crect.equal(last)) return;
 
-                    this.ext.gnome_forest!.forest.resize(
-                        this.ext,
-                        fork.entity,
-                        fork,
-                        this.window!,
-                        calculate(last, crect),
-                        crect,
-                    );
+                    this.ext.gnome_forest!.forest.resize(this.ext, fork, this.window!, calculate(last, crect), crect);
                     last = crect.copy();
                 };
 

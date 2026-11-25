@@ -688,7 +688,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 + `  stack: ${win.stack},\n`;
 
             if (this.gnome_forest) {
-                msg += `  fork: (${win.leaf?.parent?.entity}),\n`;
+                msg += `  fork: (${win.leaf?.parent?.id ?? null}),\n`;
             }
 
             Log.debug(msg + '}');
@@ -814,17 +814,17 @@ export class Ext extends Ecs.System<ExtEvent> {
                     attachment = fork.left.is_window(win.entity);
                 }
 
-                win.was_attached_to = [fork.entity, attachment];
+                win.was_attached_to = [fork, attachment];
                 this.gnome_forest.detach_window(win);
             } else if (!win.floating) {
                 if (win.was_attached_to) {
-                    const [entity, attachment] = win.was_attached_to;
+                    const [fork, attachment] = win.was_attached_to;
                     delete win.was_attached_to;
 
                     const gnome_forest = this.gnome_forest;
 
-                    const fork = gnome_forest.forest.forks.get(entity);
-                    if (fork) {
+                    // The fork may have left the tree while the window was minimized
+                    if (!fork.detached) {
                         if (typeof attachment === 'boolean') {
                             gnome_forest.forest.attach_fork(this, fork, win, attachment);
                             this.remember_place(win.entity);

@@ -6,8 +6,8 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
+import type { Fork } from '../fork.js';
 import type { NodeLeaf } from '../node.js';
 
 import { FocusPosition } from '../core/focus_position.js';
@@ -68,7 +68,7 @@ export class GShatterWindow implements ShatterWindow {
     blocked: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
-    was_attached_to?: [Entity, boolean | number];
+    was_attached_to?: [Fork, boolean | number];
     destroying: boolean = false;
 
     // True if this window is currently smart-gapped
