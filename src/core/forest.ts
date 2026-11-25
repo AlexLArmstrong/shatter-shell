@@ -1,16 +1,15 @@
 import Mtk from 'gi://Mtk';
 
-import type { LayoutSizes } from './core/layout_sizes.js';
-import type { ShatterWindow } from './core/shatter_window.js';
+import type { LayoutSizes } from './layout_sizes.js';
+import type { ShatterWindow } from './shatter_window.js';
 
 import * as arena from './arena.js';
-import * as Fork from './core/fork.js';
-import * as geom from './core/geom.js';
-import * as movement from './core/movement.js';
-import * as Node from './core/node.js';
-import { Orientation } from './core/orientation.js';
-import { Tree, type WorkspaceList } from './core/tree.js';
-import { Stack } from './stack.js';
+import * as Fork from './fork.js';
+import * as geom from './geom.js';
+import * as movement from './movement.js';
+import * as Node from './node.js';
+import { Orientation } from './orientation.js';
+import { Tree, type WorkspaceList } from './tree.js';
 
 const { Arena } = arena;
 const { Movement } = movement;
@@ -49,13 +48,18 @@ interface Request {
  * forks will be dynamically removed and created to accomodate the new
  * arrangement.
  */
+export interface TabBar {
+    activate(window: WindowId): void;
+    destroy(): void;
+}
+
 export interface WindowStates {
     has_focus(window: WindowId): boolean;
 }
 
 export type LayoutSource = Omit<Node.Layout, 'place' | 'restack'>;
 
-export class Forest {
+export class Forest<B extends TabBar = TabBar> {
     constructor(
         private readonly workspaces: WorkspaceList,
         private readonly sizes: LayoutSizes,
@@ -73,9 +77,9 @@ export class Forest {
 
     forks: Set<Fork.Fork> = new Set();
 
-    stacks: arena.Arena<Stack> = new Arena();
+    stacks: arena.Arena<B> = new Arena();
 
-    view_of(leaf: Node.NodeLeaf): Stack | null {
+    view_of(leaf: Node.NodeLeaf): B | null {
         return leaf.idx === null ? null : this.stacks.get(leaf.idx);
     }
 
