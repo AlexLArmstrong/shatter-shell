@@ -105,7 +105,8 @@ export class GnomeForest {
             rect.height -= this.ext.sizes.gap_outer * 2;
         }
 
-        const fork = this.forest.add_tree(win, rect.copy(), workspace_id).root;
+        const on_primary = global.display.get_primary_monitor() === workspace_id[0];
+        const fork = this.forest.add_tree(win, rect.copy(), workspace_id, on_primary).root;
         this.ext.remember_place(win.id);
         fork.smart_gapped = smart_gaps;
         win.smart_gapped = smart_gaps;
@@ -120,7 +121,7 @@ export class GnomeForest {
         move_by: MoveBy,
         stack_from_left: boolean = true,
     ): boolean {
-        const attached = this.forest.attach_window(this.ext, attachee, attacher, move_by, stack_from_left);
+        const attached = this.forest.attach_window(this, attachee, attacher, move_by, stack_from_left);
 
         if (attached) {
             this.ext.remember_place(attacher.id);
@@ -153,7 +154,7 @@ export class GnomeForest {
         const tree = this.forest.find_tree(id);
 
         if (tree) {
-            const onto = this.forest.largest_window_on(this.ext, tree.root);
+            const onto = this.largest_window_on(tree.root);
             if (onto) {
                 if (this.attach_to_window(onto, win, { auto: 0 })) {
                     return;
@@ -286,11 +287,36 @@ export class GnomeForest {
         return window.leaf?.parent ?? null;
     }
 
+    /** Finds the largest tilable window on a monitor + workspace. */
+    private largest_window_on(fork: Fork): GShatterWindow | null {
+        let largest_window = null;
+        let largest_size = 0;
+
+        const window_compare = (window: GShatterWindow) => {
+            if (window.is_tilable()) {
+                const rect = window.frame();
+                const size = rect.width * rect.height;
+                if (size > largest_size) {
+                    largest_size = size;
+                    largest_window = window;
+                }
+            }
+        };
+
+        for (const node of this.forest.iter(fork)) {
+            if (!node.is_leaf()) continue;
+            const window = this.ext.windows.get(node.inner.windows[0]!.id);
+            if (window) window_compare(window);
+        }
+
+        return largest_window;
+    }
+
     largest_on_workspace(monitor: MonitorID, workspace: WorkspaceID): GShatterWindow | null {
         const workspace_id: MonitorWorkspaceID = [monitor, workspace];
         const tree = this.forest.find_tree(workspace_id);
         if (tree) {
-            return this.forest.largest_window_on(this.ext, tree.root);
+            return this.largest_window_on(tree.root);
         }
 
         return null;
@@ -559,7 +585,7 @@ export class GnomeForest {
     }
 
     tile(fork: Fork, area: Mtk.Rectangle) {
-        this.forest.tile(this.ext, fork, area);
+        this.ext.gnome_layout.tile(this.forest, fork, area);
     }
 
     toggle_floating() {
@@ -606,20 +632,20 @@ export class GnomeForest {
     unstack(fork: Fork, win: GShatterWindow, toggled: boolean = false) {
         if (toggled && fork.left.is_window(win.id)) {
             this.add_tabs(fork.left);
-            fork.measure(this.forest.layout(this.ext), fork.area);
+            this.ext.gnome_layout.measure(this.forest, fork, fork.area);
         } else if (fork.left.is_in_stack(win.id)) {
             if (fork.left.inner.windows.length === 1) {
                 this.remove_tabs(fork.left);
-                fork.measure(this.forest.layout(this.ext), fork.area);
+                this.ext.gnome_layout.measure(this.forest, fork, fork.area);
                 if (!fork.right) this.forest.reassign_to_parent(fork, fork.left);
             }
         } else if (toggled && fork.right && fork.right.is_window(win.id)) {
             this.add_tabs(fork.right);
-            fork.measure(this.forest.layout(this.ext), fork.area);
+            this.ext.gnome_layout.measure(this.forest, fork, fork.area);
         } else if (fork.right && fork.right.is_in_stack(win.id)) {
             if (fork.right.inner.windows.length === 1) {
                 this.remove_tabs(fork.right);
-                fork.measure(this.forest.layout(this.ext), fork.area);
+                this.ext.gnome_layout.measure(this.forest, fork, fork.area);
             }
         }
 
@@ -648,7 +674,7 @@ export class GnomeForest {
         if (!leaf) return;
 
         this.add_tabs(leaf);
-        fork.measure(this.forest.layout(this.ext), fork.area);
+        this.ext.gnome_layout.measure(this.forest, fork, fork.area);
     }
 
     update_stack(stack: node.NodeLeaf) {
@@ -721,7 +747,7 @@ export class GnomeForest {
         if (!fork.right) return Ok(void 0);
 
         fork.toggle_orientation();
-        this.forest.measure(this.ext, fork, fork.area);
+        this.ext.gnome_layout.measure(this.forest, fork, fork.area);
 
         for (const child of this.forest.iter(fork)) {
             if (child.inner.kind != NodeKind.FORK) continue;
@@ -729,13 +755,13 @@ export class GnomeForest {
             const child_fork = child.inner.fork;
             if (!child_fork.detached) {
                 child_fork.rebalance_orientation();
-                this.forest.measure(this.ext, child_fork, child_fork.area);
+                this.ext.gnome_layout.measure(this.forest, child_fork, child_fork.area);
             } else {
                 Log.error(`toggle_orientation: Fork(${child_fork.id}) does not exist to have its orientation toggled`);
             }
         }
 
-        this.forest.arrange(this.ext);
+        this.ext.gnome_layout.arrange(this.forest);
 
         return Ok(void 0);
     }

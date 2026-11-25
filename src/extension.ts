@@ -11,6 +11,7 @@ import * as exec from './executor.js';
 import * as Focus from './focus.js';
 import * as Window from './gnome/g_shatter_window.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
+import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import * as Keybindings from './keybindings.js';
@@ -103,6 +104,8 @@ export class Ext {
     readonly gnome_grab = new GnomeGrab(this, this.grab);
 
     readonly gnome_sizes = new GnomeSizes(this);
+
+    readonly gnome_layout = new GnomeLayout(this);
 
     /** A display config update is triggered on a workspace addition */
     private ignore_display_update: boolean = false;
@@ -835,7 +838,7 @@ export class Ext {
                     // The fork may have left the tree while the window was minimized
                     if (!fork.detached) {
                         if (typeof attachment === 'boolean') {
-                            gnome_forest.forest.attach_fork(this, fork, win, attachment);
+                            gnome_forest.forest.attach_fork(fork, win, attachment);
                             this.remember_place(win.id);
                             gnome_forest.tile(fork, fork.area);
                             return;
@@ -1356,7 +1359,7 @@ export class Ext {
                         wom.append_new_workspace(false, global.get_current_time());
                     }
 
-                    forest.migrate(this, fork, work_area, monitor, workspace);
+                    this.gnome_layout.migrate(forest, fork, work_area, monitor, workspace);
 
                     return GLib.SOURCE_CONTINUE;
                 },

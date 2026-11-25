@@ -4,6 +4,7 @@ import type { Ext } from '../extension.js';
 import type { ExtensionSettings } from '../settings.js';
 
 import { Forest } from '../forest.js';
+import { Log } from '../log.js';
 import { GnomeForest } from './gnome_forest.js';
 import { MutterWorkspaces } from './mutter_workspaces.js';
 
@@ -17,7 +18,15 @@ export class GnomeAutoTiling {
     /** An auto-tiler over a new, empty forest */
     private create(): GnomeForest {
         const { ext } = this;
-        return new GnomeForest(ext, new Forest(new MutterWorkspaces()));
+        return new GnomeForest(
+            ext,
+            new Forest(
+                new MutterWorkspaces(),
+                ext.sizes,
+                { has_focus: window => ext.windows.get(window)?.meta.has_focus() ?? false },
+                message => Log.warn(message),
+            ),
+        );
     }
 
     /** Turns auto-tiling back on at startup if the setting says so, after `rebuild` puts back saved trees */
