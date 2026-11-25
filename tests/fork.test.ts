@@ -6,7 +6,7 @@ import type { Layout } from '../src/core/layout.js';
 import type { NodeLeaf } from '../src/core/node.js';
 import type { ShatterWindow } from '../src/core/shatter_window.js';
 import type { TabBar } from '../src/core/tab_bar.js';
-import type { WorkspaceList } from '../src/core/workspace_list.js';
+import type { Workspace, WorkspaceList } from '../src/core/workspace_list.js';
 
 import { Fork } from '../src/core/fork.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
@@ -15,9 +15,16 @@ import { Node } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
 import { Tree } from '../src/core/tree.js';
 
+/** A workspace whose index only the WorkspaceList may know */
+const workspace = (): Workspace => ({
+    index: () => {
+        throw new Error('core asked a workspace for its index');
+    },
+});
+
 class FakeWorkspaces implements WorkspaceList {
-    all: Array<object> = [{ name: 'A' }, { name: 'B' }];
-    index_of(workspace: object) {
+    all: Array<Workspace> = [workspace(), workspace()];
+    index_of(workspace: Workspace) {
         return workspaceID(this.all.indexOf(workspace));
     }
     at(index: number) {
@@ -102,7 +109,7 @@ describe('Tree', () => {
         assert.equal(tree.index(), 0);
         assert.equal(tree.is_on(workspaceID(0)), true);
 
-        workspaces.all.unshift({ name: 'new' });
+        workspaces.all.unshift(workspace());
         assert.equal(tree.index(), 1);
         assert.equal(tree.is_on(workspaceID(1)), true);
     });

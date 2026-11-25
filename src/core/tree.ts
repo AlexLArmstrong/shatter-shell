@@ -3,7 +3,7 @@ import type Mtk from 'gi://Mtk';
 import type { Fork } from './fork.js';
 import type { Layout } from './layout.js';
 import type { ShatterWindow } from './shatter_window.js';
-import type { WorkspaceList } from './workspace_list.js';
+import type { Workspace, WorkspaceList } from './workspace_list.js';
 
 import { NodeKind } from './node.js';
 
@@ -12,13 +12,13 @@ export class Tree {
 
     monitor: MonitorID;
 
-    workspace: object;
+    workspace: Workspace;
 
     on_primary_display: boolean;
 
     constructor(
         monitor: MonitorID,
-        workspace: object,
+        workspace: Workspace,
         on_primary_display: boolean,
         private readonly workspaces: WorkspaceList,
         make_root: (tree: Tree) => Fork,

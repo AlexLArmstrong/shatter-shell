@@ -1,10 +1,10 @@
 import type Mtk from 'gi://Mtk';
 
+import type { Forest } from '../core/forest.js';
 import type { Fork } from '../core/fork.js';
 import type { Layout } from '../core/layout.js';
 import type { Movement } from '../core/movement.js';
 import type { Ext } from '../extension.js';
-import type { Forest } from '../forest.js';
 
 import { TAB_HEIGHT_UNSCALED } from '../stack.js';
 
