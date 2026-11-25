@@ -1,8 +1,7 @@
 import Mtk from 'gi://Mtk';
 
 import type { Fork } from './fork.js';
-
-import { GShatterWindow } from './gnome/g_shatter_window.js';
+import type { ShatterWindow } from './shatter_window.js';
 
 export enum NodeKind {
     FORK = 1,
@@ -39,24 +38,24 @@ export class NodeLeaf {
     rect: Mtk.Rectangle | null = null;
     parent: Fork | null = null;
 
-    private readonly _windows: Array<GShatterWindow>;
-    private _active: GShatterWindow;
-    private _prev_active: GShatterWindow | null = null;
+    private readonly _windows: Array<ShatterWindow>;
+    private _active: ShatterWindow;
+    private _prev_active: ShatterWindow | null = null;
 
-    constructor(window: GShatterWindow) {
+    constructor(window: ShatterWindow) {
         this._windows = [window];
         this._active = window;
     }
 
-    get windows(): ReadonlyArray<GShatterWindow> {
+    get windows(): ReadonlyArray<ShatterWindow> {
         return this._windows;
     }
 
-    get active(): GShatterWindow {
+    get active(): ShatterWindow {
         return this._active;
     }
 
-    get prev_active(): GShatterWindow | null {
+    get prev_active(): ShatterWindow | null {
         return this._prev_active;
     }
 
@@ -78,7 +77,7 @@ export class NodeLeaf {
         tabs?.update_stack(this);
     }
 
-    insert(tabs: TabBars | null, window: GShatterWindow, at_end: boolean) {
+    insert(tabs: TabBars | null, window: ShatterWindow, at_end: boolean) {
         if (at_end) {
             this._windows.push(window);
         } else {
@@ -109,7 +108,7 @@ export class NodeLeaf {
         return idx;
     }
 
-    replace(tabs: TabBars | null, old: WindowId, window: GShatterWindow) {
+    replace(tabs: TabBars | null, old: WindowId, window: ShatterWindow) {
         const idx = this.find(old);
         const previous = idx === null ? undefined : this._windows[idx];
         if (idx === null || !previous) return;
@@ -176,7 +175,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node({ kind: NodeKind.FORK, fork });
     }
 
-    static window(window: GShatterWindow): Node<NodeLeaf> {
+    static window(window: ShatterWindow): Node<NodeLeaf> {
         return new Node(new NodeLeaf(window));
     }
 
@@ -201,7 +200,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.has(window_id) && !this.inner.tabbed;
     }
 
-    lone_window(): GShatterWindow | null {
+    lone_window(): ShatterWindow | null {
         return this.is_leaf() && !this.inner.tabbed ? (this.inner.windows[0] ?? null) : null;
     }
 
@@ -219,8 +218,8 @@ export class Node<T extends NodeADT = NodeADT> {
                 this.inner.rect = area.copy();
                 if (this.inner.tabbed) {
                     const tab_height = layout.tab_height();
-                    this.inner.rect.y += tab_height;
-                    this.inner.rect.height -= tab_height;
+                    this.inner.rect.y = Math.trunc(this.inner.rect.y + tab_height);
+                    this.inner.rect.height = Math.trunc(this.inner.rect.height - tab_height);
                 }
 
                 for (const window of this.inner.windows) {

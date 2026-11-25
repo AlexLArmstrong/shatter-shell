@@ -5,14 +5,14 @@ import type { Ext } from './extension.js';
 import type { GShatterWindow } from './gnome/g_shatter_window.js';
 
 import * as arena from './arena.js';
+import * as Fork from './core/fork.js';
 import * as geom from './core/geom.js';
 import * as movement from './core/movement.js';
+import * as Node from './core/node.js';
 import { Orientation } from './core/orientation.js';
-import * as Fork from './fork.js';
+import { Tree, type WorkspaceList } from './core/tree.js';
 import { Log } from './log.js';
-import * as Node from './node.js';
 import { Stack, TAB_HEIGHT_UNSCALED } from './stack.js';
-import { Tree, type WorkspaceList } from './tree.js';
 
 const { Arena } = arena;
 const { Movement } = movement;
@@ -475,7 +475,9 @@ export class Forest {
         };
 
         for (const node of this.iter(fork)) {
-            if (node.is_leaf()) window_compare(node.inner.windows[0]!);
+            if (!node.is_leaf()) continue;
+            const window = ext.windows.get(node.inner.windows[0]!.id);
+            if (window) window_compare(window);
         }
 
         return largest_window;
@@ -518,7 +520,9 @@ export class Forest {
                         // Its monitor and workspace are the tree's, which have already changed
                         break;
                     case Node.NodeKind.LEAF:
-                        for (const window of child.inner.windows) {
+                        for (const { id } of child.inner.windows) {
+                            const window = ext.windows.get(id);
+                            if (!window) continue;
                             ext.size_signals_block(window);
                             window.meta.change_workspace_by_index(workspace, true);
                             blocked.push(window);

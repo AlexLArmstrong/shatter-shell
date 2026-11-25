@@ -1,10 +1,11 @@
 import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import type { Fork } from './core/fork.js';
 import type { ExtEvent } from './events.js';
-import type { Fork } from './fork.js';
 import type { GnomeForest } from './gnome/gnome_forest.js';
 
 import * as Config from './config.js';
+import * as node from './core/node.js';
 import * as Events from './events.js';
 import * as exec from './executor.js';
 import * as Focus from './focus.js';
@@ -14,7 +15,6 @@ import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
-import * as node from './node.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
 import * as stack from './stack.js';
@@ -628,7 +628,7 @@ export class Ext {
                 const remaining = stack_node.windows[0];
                 if (remaining !== undefined && remaining.id !== win && remaining.id !== prev) {
                     this.focus_history.restart_from(remaining.id);
-                    remaining.request_activate();
+                    this.windows.get(remaining.id)?.request_activate();
                 }
             }
         }

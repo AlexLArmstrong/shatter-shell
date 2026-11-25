@@ -1,15 +1,15 @@
 import Mtk from 'gi://Mtk';
 
+import type { Fork } from '../core/fork.js';
 import type { Ext } from '../extension.js';
 import type { Forest, MoveBy, MoveByCursor } from '../forest.js';
-import type { Fork } from '../fork.js';
 import type { GShatterWindow } from './g_shatter_window.js';
 
 import * as geom from '../core/geom.js';
+import * as node from '../core/node.js';
 import { Orientation } from '../core/orientation.js';
 import { type SavedFork, type SavedNode, type SavedPlace, type SavedTree, rebuild_steps } from '../core/saved_state.js';
 import * as lib from '../lib.js';
-import * as node from '../node.js';
 import { Result, Ok, Err } from '../result.js';
 import { Stack } from '../stack.js';
 import * as tiling from './gnome_tiling_mode.js';
@@ -86,7 +86,8 @@ export class GnomeForest {
         }
 
         const lone = fork.left.lone_window();
-        if (lone) lone.smart_gapped = fork.smart_gapped;
+        const lone_window = lone ? this.ext.windows.get(lone.id) : undefined;
+        if (lone_window) lone_window.smart_gapped = fork.smart_gapped;
 
         fork.area = fork.set_area(rect.copy());
         fork.length_left = Math.round(fork.prev_ratio * fork.length());
@@ -232,9 +233,9 @@ export class GnomeForest {
         if (!this.ext.settings.get_dissolve_single_window_stacks()) return;
         if (stack.windows.length !== 1) return;
 
-        const window = stack.windows[0]!;
-        const fork = this.get_parent_fork(window);
-        if (fork) this.unstack(fork, window);
+        const window = this.ext.windows.get(stack.windows[0]!.id);
+        const fork = window ? this.get_parent_fork(window) : null;
+        if (window && fork) this.unstack(fork, window);
     }
 
     /** Swaps the location of two windows if the dropped window was dropped onto its sibling */
@@ -249,7 +250,7 @@ export class GnomeForest {
             if (left && right && fork.right) {
                 const sibling = left.id === win.id ? right : left;
                 if (left.id === win.id || right.id === win.id) {
-                    if (sibling.frame().contains_rect(cursor)) {
+                    if (this.ext.windows.get(sibling.id)?.frame().contains_rect(cursor)) {
                         if (swap) {
                             const temp = fork.left;
                             fork.left = fork.right;
@@ -343,7 +344,7 @@ export class GnomeForest {
             const left = fork.left.lone_window();
             const right = fork.right?.lone_window() ?? null;
             if (left && right) {
-                attach_to = left.id === win.id ? right : left;
+                attach_to = this.ext.windows.get((left.id === win.id ? right : left).id) ?? null;
             } else if (!windowless) {
                 this.tile(fork, fork.area);
             }
