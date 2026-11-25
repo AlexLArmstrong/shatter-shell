@@ -15,107 +15,93 @@ import { ease_named, stop_named, transitions } from './transitions.js';
  */
 const WINDOW_GEOMETRY_ANIMATION_DURATION = 250;
 
-const ANIMATE_AGAIN_DELAY = 500;
-
 interface WindowAnimation {
     actor_clone: Clutter.Actor;
     destroy_signal?: SignalID;
 }
 
-/** A window whose movements aren't animated, as GNOME animates them itself */
-interface Skip {
-    timeout?: number;
-    destroy_signal: SignalID;
-}
-
-/** Animates the movements of windows, except those that GNOME animates itself */
+/** Animates the movements of windows, except while GNOME animates them itself */
 export class GnomeAnimations {
     constructor(
         private readonly signals: Signals<any>,
-        private readonly timeouts: Set<number>,
         private readonly settings: ExtensionSettings,
     ) {}
 
     private readonly animations = new Map<Meta.WindowActor, WindowAnimation>();
 
-    /**
-     * The windows whose next movement isn't animated. Some window animations are already handled by
-     * GNOME, such as fullscreening or opening a new window. Don't animate them ourselves.
-     */
-    private readonly skipped = new Map<Meta.WindowActor, Skip>();
+    private readonly animated_by_gnome = new Set<Meta.WindowActor>();
+
+    /** The windows whose effects completed in this pass of the main loop */
+    private readonly just_completed = new Set<Meta.WindowActor>();
+
+    private readonly watched = new Set<Meta.WindowActor>();
+
+    private just_completed_idle: number | null = null;
+
+    attach() {
+        const wm = global.window_manager;
+        this.signals.connect_with(wm, () => wm.connect('map', (_, actor) => this.effect_started(actor)));
+        this.signals.connect_with(wm, () => wm.connect('minimize', (_, actor) => this.effect_started(actor)));
+        this.signals.connect_with(wm, () => wm.connect('unminimize', (_, actor) => this.effect_started(actor)));
+        this.signals.connect_with(wm, () => wm.connect('size-change', (_, actor) => this.effect_started(actor)));
+
+        // Watch each window from its creation, before its first effect, which GNOME may complete at once
+        const display = global.display;
+        this.signals.connect_with(display, () =>
+            display.connect('window-created', (_, meta) => {
+                const actor = meta.get_compositor_private<Meta.WindowActor | null>();
+                if (actor) this.watch_effects(actor);
+            }),
+        );
+        for (const actor of global.get_window_actors()) this.watch_effects(actor);
+    }
 
     animate_move(window: MutterWindow, actor: Meta.WindowActor, movement: Mtk.Rectangle) {
-        if (this.skipped.has(actor)) {
-            this.stop(actor);
-            this.maybe_animate_next_movement(window, actor);
-        } else if (!this.settings.get_animate_windows()) {
+        if (this.animated_by_gnome.has(actor) || !this.settings.get_animate_windows()) {
             this.stop(actor);
         } else {
             this.start(window, actor, movement);
         }
     }
 
-    dont_animate_next_movement(actor: Meta.WindowActor) {
-        const skip = this.skipped.get(actor);
-        if (skip) {
-            this.cancel_timeout(skip);
-            return;
-        }
+    private watch_effects(actor: Meta.WindowActor) {
+        if (this.watched.has(actor)) return;
 
-        this.skipped.set(actor, {
-            destroy_signal: this.signals.connect_with(actor, () =>
-                actor.connect('destroy', () => {
-                    this.signals.forget_source(actor);
-                    this.animate_again(actor, false);
-                }),
-            ),
-        });
+        this.watched.add(actor);
+        this.signals.connect_with(actor, () => actor.connect('effects-completed', () => this.effects_completed(actor)));
+        this.signals.connect_with(actor, () =>
+            actor.connect('destroy', () => {
+                this.signals.forget_source(actor);
+                this.watched.delete(actor);
+                this.animated_by_gnome.delete(actor);
+                this.just_completed.delete(actor);
+            }),
+        );
     }
 
-    /** Animates the window's movements again after a short delay, unless it's fullscreen or maximized */
-    maybe_animate_next_movement(window: MutterWindow, actor: Meta.WindowActor) {
-        const inhibit = window.meta.fullscreen || window.is_maximized();
-        const skip = this.skipped.get(actor);
-        if (!skip) {
-            // No delay in disabling animations
-            if (inhibit) this.dont_animate_next_movement(actor);
+    private effect_started(actor: Meta.WindowActor) {
+        this.stop(actor);
+
+        if (!this.watched.has(actor)) {
+            // Missed when it was created, so it may have completed already. Rather animate its
+            // movements during this effect than never again.
+            this.watch_effects(actor);
             return;
         }
-        if (inhibit) return;
 
-        // Uninhibit after a delay...
+        // GNOME's handler runs before this one, and completes an effect that it doesn't animate at once
+        if (!this.just_completed.has(actor)) this.animated_by_gnome.add(actor);
+    }
 
-        // Clear an existing timeout before starting a new one
-        this.cancel_timeout(skip);
+    private effects_completed(actor: Meta.WindowActor) {
+        this.animated_by_gnome.delete(actor);
+        this.just_completed.add(actor);
 
-        const timeout = GLib.timeout_add(GLib.PRIORITY_LOW, ANIMATE_AGAIN_DELAY, () => {
-            this.timeouts.delete(timeout);
-            skip.timeout = undefined;
-
-            // Recheck in case the window changed
-            if (!window.meta.fullscreen && !window.is_maximized()) this.animate_again(actor);
+        this.just_completed_idle ??= GLib.idle_add(GLib.PRIORITY_HIGH, () => {
+            this.just_completed.clear();
+            this.just_completed_idle = null;
             return GLib.SOURCE_REMOVE;
         });
-        skip.timeout = timeout;
-        this.timeouts.add(timeout);
-    }
-
-    private cancel_timeout(skip: Skip) {
-        if (skip.timeout === undefined) return;
-
-        GLib.source_remove(skip.timeout);
-        this.timeouts.delete(skip.timeout);
-        skip.timeout = undefined;
-    }
-
-    /** Pass `disconnect` as false from the actor's own destroy handler */
-    private animate_again(actor: Meta.WindowActor, disconnect = true) {
-        const skip = this.skipped.get(actor);
-        if (!skip) return;
-
-        this.cancel_timeout(skip);
-        if (disconnect) this.signals.disconnect(actor, skip.destroy_signal);
-        this.skipped.delete(actor);
     }
 
     /**
@@ -216,8 +202,12 @@ export class GnomeAnimations {
         for (const actor of this.animations.keys()) {
             this.stop(actor);
         }
-        for (const actor of this.skipped.keys()) {
-            this.animate_again(actor);
+        this.watched.clear();
+        this.animated_by_gnome.clear();
+        this.just_completed.clear();
+        if (this.just_completed_idle !== null) {
+            GLib.source_remove(this.just_completed_idle);
+            this.just_completed_idle = null;
         }
     }
 

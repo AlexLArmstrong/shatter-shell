@@ -141,7 +141,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     private size_requests: Map<GObject.Object, SignalID> = new Map();
 
-    readonly gnome_animations = new GnomeAnimations(this.signals, this.timeouts, this.settings);
+    readonly gnome_animations = new GnomeAnimations(this.signals, this.settings);
 
     // Entity-component associations
 
@@ -293,7 +293,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 const actor = event.window.get_compositor_private<Meta.WindowActor | null>();
                 if (!actor) return;
 
-                this.on_window_create(event.window, actor, event.is_new_window);
+                this.on_window_create(event.window, actor);
                 break;
 
             /** Stateless global events */
@@ -901,16 +901,9 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.gnome_grab.cancel();
     }
 
-    on_window_create(window: Meta.Window, actor: Meta.WindowActor, is_new_window: boolean) {
+    on_window_create(window: Meta.Window, actor: Meta.WindowActor) {
         const win = this.get_window(window);
         if (!win) return;
-
-        if (is_new_window) {
-            this.gnome_animations.dont_animate_next_movement(actor);
-            actor.connect('first-frame', () => {
-                if (!this.movements.contains(win.entity)) this.gnome_animations.maybe_animate_next_movement(win, actor);
-            });
-        }
 
         this.signals.connect_with(actor, () =>
             actor.connect('destroy', () => {
@@ -1080,6 +1073,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     /** Begin listening for signals from windows, and add any pre-existing windows. */
     signals_attach() {
         this.gnome_theme.attach(this.signals);
+        this.gnome_animations.attach();
 
         this.tiler.queue.start(100, movement => {
             movement();
@@ -1120,12 +1114,10 @@ export class Ext extends Ecs.System<ExtEvent> {
                 switch (event) {
                     case Meta.SizeChange.MAXIMIZE:
                     case Meta.SizeChange.UNMAXIMIZE:
-                        this.gnome_animations.dont_animate_next_movement(actor);
                         this.register(Events.window_event(win, WindowEventType.Maximize));
                         break;
                     case Meta.SizeChange.FULLSCREEN:
                     case Meta.SizeChange.UNFULLSCREEN:
-                        this.gnome_animations.dont_animate_next_movement(actor);
                         this.register(Events.window_event(win, WindowEventType.Fullscreen));
                         break;
                     case Meta.SizeChange.MONITOR_MOVE:
@@ -1251,7 +1243,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.signals.connect_with(display, () =>
             display.connect('window-created', (_, window) => {
-                this.register({ tag: 'window_create', window, is_new_window: true });
+                this.register({ tag: 'window_create', window });
             }),
         );
 
@@ -1300,7 +1292,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         // Re-register existing windows
         for (const window of this.windows.values()) {
-            this.register({ tag: 'window_create', window: window.meta, is_new_window: false });
+            this.register({ tag: 'window_create', window: window.meta });
         }
 
         // Unset `this.init` after all other idle tasks

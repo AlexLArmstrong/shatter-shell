@@ -25,8 +25,6 @@ interface WindowMove {
 interface CreateWindow {
     tag: 'window_create';
     window: Meta.Window;
-    /** Window animation disabled for new windows */
-    is_new_window: boolean;
 }
 
 interface WindowEvent {
