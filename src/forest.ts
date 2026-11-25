@@ -57,7 +57,7 @@ export class Forest extends Ecs.World {
     private readonly _trees = new Set<Tree>();
 
     /** Stores window positions that have been requested. */
-    requested: Map<Entity, Request> = new Map();
+    requested: Map<WindowId, Request> = new Map();
 
     /** Stores stacks which must have their containers redrawn */
     stack_updates: Array<[Node.NodeLeaf, Entity]> = [];
@@ -91,8 +91,8 @@ export class Forest extends Ecs.World {
                 if (!window.actor_exists()) return;
             };
 
-            if (ext.gnome_tiling_mode.window) {
-                if (Ecs.entity_eq(ext.gnome_tiling_mode.window, entity)) {
+            if (ext.gnome_tiling_mode.window !== null) {
+                if (ext.gnome_tiling_mode.window === entity) {
                     on_complete = () => {
                         ext.set_overlay(window.frame());
 
@@ -137,7 +137,7 @@ export class Forest extends Ecs.World {
         ext: Ext,
         stack: Node.NodeLeaf,
         fork: Fork.Fork,
-        new_entity: Entity,
+        new_entity: WindowId,
         stack_from_left: boolean,
     ): [Entity, Fork.Fork] | null {
         const container = this.view_of(stack);
@@ -331,7 +331,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Detaches an entity from the a fork, re-arranging the fork's tree as necessary */
-    detach(tabs: Node.TabBars | null, fork_entity: Entity, window: Entity): [Entity, Fork.Fork] | null {
+    detach(tabs: Node.TabBars | null, fork_entity: Entity, window: WindowId): [Entity, Fork.Fork] | null {
         const fork = this.forks.get(fork_entity);
         if (!fork) return null;
 
@@ -503,7 +503,7 @@ export class Forest extends Ecs.World {
         ext: Ext,
         fork_e: Entity,
         fork_c: Fork.Fork,
-        win_e: Entity,
+        win_e: WindowId,
         movement: movement.Movement,
         crect: Mtk.Rectangle,
     ) {
@@ -516,12 +516,12 @@ export class Forest extends Ecs.World {
     }
 
     /** Higher order function which forwards record events to our record method. */
-    on_record(): (entity: Entity, parent: Entity, rect: Mtk.Rectangle) => void {
+    on_record(): (entity: WindowId, parent: Entity, rect: Mtk.Rectangle) => void {
         return (e, p, a) => this.record(e, p, a);
     }
 
     /** Records window movements which have been queued. */
-    private record(entity: Entity, parent: Entity, rect: Mtk.Rectangle) {
+    private record(entity: WindowId, parent: Entity, rect: Mtk.Rectangle) {
         this.requested.set(entity, {
             parent: parent,
             rect: rect,

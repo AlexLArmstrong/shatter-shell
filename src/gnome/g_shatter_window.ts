@@ -48,7 +48,14 @@ enum RESTACK_SPEED {
  * This is a wrapper around {@link Meta.Window}.
  */
 export class GShatterWindow implements ShatterWindow {
-    entity: Entity;
+    entity: WindowId;
+
+    private readonly name_: string;
+
+    signals: Array<SignalID> = [];
+
+    /** Also in {@link signals} */
+    tilable_signals: Array<SignalID> = [];
     meta: Meta.Window;
     ext: Ext;
     leaf: NodeLeaf | null = null;
@@ -81,10 +88,11 @@ export class GShatterWindow implements ShatterWindow {
         return this.leaf?.kind === NodeKind.LEAF ? this.leaf.idx : null;
     }
 
-    constructor(entity: Entity, window: Meta.Window, window_app: Shell.App, ext: Ext) {
+    constructor(entity: WindowId, window: Meta.Window, window_app: Shell.App, ext: Ext) {
         this.entity = entity;
         this.meta = window;
         this.window_app = window_app;
+        this.name_ = window_app.get_name().replace(/&/g, '&amp;');
         this.ext = ext;
         this.visibility = new GVisibility(window);
 
@@ -144,18 +152,16 @@ export class GShatterWindow implements ShatterWindow {
     }
 
     bind_window_events() {
-        this.ext.window_signals
-            .get_or(this.entity, () => [])
-            .push(
-                this.meta.connect('size-changed', () => this.window_resized()),
-                this.meta.connect('workspace-changed', () => this.workspace_changed()),
-                this.meta.connect('raised', () => this.window_raised()),
+        this.signals.push(
+            this.meta.connect('size-changed', () => this.window_resized()),
+            this.meta.connect('workspace-changed', () => this.workspace_changed()),
+            this.meta.connect('raised', () => this.window_raised()),
 
-                this.meta.connect('notify::resizeable', () => this.reconsider_tiling()),
-                this.meta.connect('notify::skip-taskbar', () => this.reconsider_tiling()),
-                this.meta.connect('notify::window-type', () => this.reconsider_tiling()),
-                this.meta.connect('notify::wm-class', () => this.reconsider_tiling()),
-            );
+            this.meta.connect('notify::resizeable', () => this.reconsider_tiling()),
+            this.meta.connect('notify::skip-taskbar', () => this.reconsider_tiling()),
+            this.meta.connect('notify::window-type', () => this.reconsider_tiling()),
+            this.meta.connect('notify::wm-class', () => this.reconsider_tiling()),
+        );
     }
 
     private bind_hint_events() {
@@ -339,7 +345,7 @@ export class GShatterWindow implements ShatterWindow {
     }
 
     name(): string {
-        return this.ext.names.get_or(this.entity, () => 'unknown');
+        return this.name_;
     }
 
     private on_style_changed() {

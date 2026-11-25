@@ -1,6 +1,3 @@
-/** A window, by mutter's stable sequence */
-export type WindowId = number;
-
 /** A rectangle as x, y, width and height */
 export type SavedRect = [x: number, y: number, width: number, height: number];
 

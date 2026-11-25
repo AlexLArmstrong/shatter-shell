@@ -1,22 +1,13 @@
 import Clutter from 'gi://Clutter';
 import Mtk from 'gi://Mtk';
 
-import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
 import type { Forest, MoveBy, MoveByCursor } from '../forest.js';
 import type { Fork } from '../fork.js';
 import type { GShatterWindow } from './g_shatter_window.js';
 
 import * as geom from '../core/geom.js';
-import {
-    type SavedFork,
-    type SavedNode,
-    type SavedPlace,
-    type SavedTree,
-    type WindowId,
-    rebuild_steps,
-} from '../core/saved_state.js';
-import * as ecs from '../ecs.js';
+import { type SavedFork, type SavedNode, type SavedPlace, type SavedTree, rebuild_steps } from '../core/saved_state.js';
 import * as lib from '../lib.js';
 import * as node from '../node.js';
 import { Result, Ok, Err } from '../result.js';
@@ -257,8 +248,8 @@ export class GnomeForest {
             const right = fork.right?.lone_window() ?? null;
 
             if (left && right && fork.right) {
-                const sibling = ecs.entity_eq(left.entity, win.entity) ? right : left;
-                if (ecs.entity_eq(left.entity, win.entity) || ecs.entity_eq(right.entity, win.entity)) {
+                const sibling = left.entity === win.entity ? right : left;
+                if (left.entity === win.entity || right.entity === win.entity) {
                     if (sibling.frame().contains_rect(cursor)) {
                         if (swap) {
                             const temp = fork.left;
@@ -353,7 +344,7 @@ export class GnomeForest {
             const left = fork.left.lone_window();
             const right = fork.right?.lone_window() ?? null;
             if (left && right) {
-                attach_to = ecs.entity_eq(left.entity, win.entity) ? right : left;
+                attach_to = left.entity === win.entity ? right : left;
             } else if (!windowless) {
                 this.tile(fork, fork.area);
             }
@@ -504,15 +495,15 @@ export class GnomeForest {
     }
 
     /** The trees as the user arranged them, and where minimized windows return to */
-    save(id_of: (window: Entity) => WindowId): [SavedTree[], SavedPlace[]] {
+    save(): [SavedTree[], SavedPlace[]] {
         const ids = new Map<Fork, number>();
 
         const save_node = (branch: node.Node): SavedNode => {
             const inner = branch.inner;
             switch (inner.kind) {
                 case NodeKind.LEAF:
-                    if (!inner.tabbed) return { window: id_of(inner.windows[0]!.entity) };
-                    return { stack: inner.windows.map(w => id_of(w.entity)), active: id_of(inner.active.entity) };
+                    if (!inner.tabbed) return { window: inner.windows[0]!.entity };
+                    return { stack: inner.windows.map(w => w.entity), active: inner.active.entity };
                 case NodeKind.FORK:
                     return { fork: save_fork(inner.fork) };
             }
@@ -543,7 +534,7 @@ export class GnomeForest {
             const fork = this.forest.forks.get(entity);
             const id = fork ? ids.get(fork) : undefined;
             if (!fork || id === undefined) continue;
-            const window = id_of(win.entity);
+            const window = win.entity;
             if (typeof attachment === 'boolean') {
                 places.push({ window, fork: id, left: attachment, stacked: false });
             } else {
@@ -692,7 +683,7 @@ export class GnomeForest {
 
         const prev = this.ext.focus_history.previous_to(win.entity);
 
-        if (!prev) {
+        if (prev === null) {
             return Err('no window has been previously focused');
         }
 
@@ -702,7 +693,7 @@ export class GnomeForest {
             return Err('no focus window');
         }
 
-        if (ecs.entity_eq(onto.entity, win.entity)) {
+        if (onto.entity === win.entity) {
             return Err('tiled window and attach window are the same window');
         }
 

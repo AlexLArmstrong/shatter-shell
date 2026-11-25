@@ -1,29 +1,20 @@
 import Mtk from 'gi://Mtk';
 
-import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
 import type { GShatterWindow } from './g_shatter_window.js';
 
-import {
-    type SavedDisplays,
-    type SavedRect,
-    type SavedState,
-    type WindowId,
-    prune,
-    saved_state,
-} from '../core/saved_state.js';
+import { type SavedDisplays, type SavedRect, type SavedState, prune, saved_state } from '../core/saved_state.js';
 
 const to_saved = (rect: Mtk.Rectangle): SavedRect => [rect.x, rect.y, rect.width, rect.height];
 const from_saved = ([x, y, width, height]: SavedRect) => new Mtk.Rectangle({ x, y, width, height });
 
 /** What the user arranged, to keep while the screen is locked */
 export function save_state(ext: Ext): SavedState {
-    const id_of = (entity: Entity): WindowId => ext.ids.get(entity)!;
-    const [trees, places] = ext.gnome_forest?.save(id_of) ?? [[], []];
+    const [trees, places] = ext.gnome_forest?.save() ?? [[], []];
 
     const with_flag = (flag: (win: GShatterWindow) => boolean) =>
-        [...ext.windows.values()].filter(flag).map(win => id_of(win.entity));
-    const snapped = [...ext.snapped.iter()].filter(([, snapped]) => snapped).map(([e]) => id_of(e));
+        [...ext.windows.values()].filter(flag).map(win => win.entity);
+    const snapped = [...ext.snapped];
 
     const [primary, monitors] = ext.displays;
     const displays: SavedDisplays = [primary, []];
@@ -41,16 +32,11 @@ export function save_state(ext: Ext): SavedState {
 
 /** Puts back what the user arranged before the screen locked, once the open windows are known */
 export function restore_state(ext: Ext, state: SavedState) {
-    const windows = new Map<WindowId, GShatterWindow>();
-    for (const [entity, win] of ext.windows.iter()) {
-        const id = ext.ids.get(entity);
-        if (id !== null) windows.set(id, win);
-    }
-    const window_of = (id: WindowId) => windows.get(id) ?? null;
+    const window_of = (id: WindowId) => ext.windows.get(id) ?? null;
 
     for (const win of state.floating.map(window_of)) if (win) win.floating = true;
     for (const win of state.force_tiled.map(window_of)) if (win) win.force_tile = true;
-    for (const win of state.snapped.map(window_of)) if (win) ext.snapped.insert(win.entity, true);
+    for (const win of state.snapped.map(window_of)) if (win) ext.snapped.add(win.entity);
 
     const [primary, monitors] = state.displays;
     ext.displays = [
