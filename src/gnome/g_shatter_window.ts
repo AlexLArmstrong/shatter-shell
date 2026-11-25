@@ -18,7 +18,6 @@ import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import { NodeKind } from '../node.js';
 import { DEFAULT_HINT_COLOR } from '../settings.js';
-import { Tags } from '../tags.js';
 import * as utils from '../utils.js';
 import { GVisibility } from './g_visibility.js';
 
@@ -54,6 +53,12 @@ export class GShatterWindow implements ShatterWindow {
     ext: Ext;
     leaf: NodeLeaf | null = null;
     grab: boolean = false;
+
+    floating: boolean = false;
+
+    force_tile: boolean = false;
+
+    blocked: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
     was_attached_to?: [Entity, boolean | number];
@@ -254,8 +259,8 @@ export class GShatterWindow implements ShatterWindow {
      * not included here.
      */
     is_tilable(): boolean {
-        if (this.ext.contains_tag(this.entity, Tags.ForceTile)) return true;
-        if (this.ext.contains_tag(this.entity, Tags.Floating)) return false;
+        if (this.force_tile) return true;
+        if (this.floating) return false;
 
         // Quake-style terminals such as Tilix's quake mode.
         if (this.meta.get_role() === 'quake') return false;
