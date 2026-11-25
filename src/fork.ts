@@ -1,4 +1,3 @@
-import Clutter from 'gi://Clutter';
 import Mtk from 'gi://Mtk';
 
 import type { Ext } from './extension.js';
@@ -7,6 +6,7 @@ import type { Node, NodeLeaf, TabBars } from './node.js';
 import type { Tree } from './tree.js';
 
 import { workspaceID } from './core/ids.js';
+import { Orientation } from './core/orientation.js';
 import { GShatterWindow } from './gnome/g_shatter_window.js';
 import * as node from './node.js';
 import { TAB_HEIGHT_UNSCALED } from './stack.js';
@@ -50,20 +50,14 @@ export class Fork {
     /** Tracks toggle count so that we may swap branches when toggled twice */
     private n_toggled: number = 0;
 
-    constructor(
-        left: Node,
-        right: Node | null,
-        area: Mtk.Rectangle,
-        tree: Tree,
-        orientation = Clutter.Orientation.HORIZONTAL,
-    ) {
+    constructor(left: Node, right: Node | null, area: Mtk.Rectangle, tree: Tree, orientation = Orientation.HORIZONTAL) {
         this.area = area;
         this._left = left;
         this._right = right;
         this.hold(left);
         if (right) this.hold(right);
         this.tree = tree;
-        this.length_left = orientation === Clutter.Orientation.HORIZONTAL ? this.area.width / 2 : this.area.height / 2;
+        this.length_left = orientation === Orientation.HORIZONTAL ? this.area.width / 2 : this.area.height / 2;
         this.prev_length_left = this.length_left;
         this.orientation = orientation;
     }
@@ -198,7 +192,7 @@ export class Fork {
 
     /** If this fork has a horizontal orientation */
     is_horizontal(): boolean {
-        return this.orientation == Clutter.Orientation.HORIZONTAL;
+        return this.orientation == Orientation.HORIZONTAL;
     }
 
     length(): number {
@@ -348,20 +342,18 @@ export class Fork {
     }
 
     rebalance_orientation() {
-        this.set_orientation(
-            this.area.height > this.area.width ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL,
-        );
+        this.set_orientation(this.area.height > this.area.width ? Orientation.VERTICAL : Orientation.HORIZONTAL);
     }
 
     /** Takes the orientation, and the left branch's share of the length, that a saved fork had */
-    restore(orientation: Clutter.Orientation, ratio: number) {
+    restore(orientation: Orientation, ratio: number) {
         this.orientation = orientation;
         this.orientation_changed = false;
         this.prev_ratio = ratio;
         this.length_left = this.prev_length_left = Math.round(ratio * this.length());
     }
 
-    set_orientation(o: Clutter.Orientation) {
+    set_orientation(o: Orientation) {
         if (o !== this.orientation) {
             this.orientation = o;
             this.orientation_changed = true;
@@ -379,10 +371,7 @@ export class Fork {
 
     /** Toggles the orientation of this fork */
     toggle_orientation() {
-        this.orientation =
-            this.orientation === Clutter.Orientation.HORIZONTAL
-                ? Clutter.Orientation.VERTICAL
-                : Clutter.Orientation.HORIZONTAL;
+        this.orientation = this.orientation === Orientation.HORIZONTAL ? Orientation.VERTICAL : Orientation.HORIZONTAL;
 
         this.orientation_changed = true;
         if (this.n_toggled === 1) {
