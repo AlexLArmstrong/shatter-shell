@@ -1,16 +1,19 @@
 import Mtk from 'gi://Mtk';
 
-import type { LayoutSizes } from './core/layout_sizes.js';
-import type { ShatterWindow } from './core/shatter_window.js';
-import type { Stack } from './stack.js';
+import type { Layout, LayoutSource } from './layout.js';
+import type { LayoutSizes } from './layout_sizes.js';
+import type { ShatterWindow } from './shatter_window.js';
+import type { TabBar } from './tab_bar.js';
+import type { WindowStates } from './window_states.js';
+import type { WorkspaceList } from './workspace_list.js';
 
 import * as arena from './arena.js';
-import * as Fork from './core/fork.js';
-import * as geom from './core/geom.js';
-import * as movement from './core/movement.js';
-import * as Node from './core/node.js';
-import { Orientation } from './core/orientation.js';
-import { Tree, type WorkspaceList } from './core/tree.js';
+import * as Fork from './fork.js';
+import * as geom from './geom.js';
+import * as movement from './movement.js';
+import * as Node from './node.js';
+import { Orientation } from './orientation.js';
+import { Tree } from './tree.js';
 
 const { Arena } = arena;
 const { Movement } = movement;
@@ -54,13 +57,7 @@ export type ForestJson = {
  * forks will be dynamically removed and created to accomodate the new
  * arrangement.
  */
-export interface WindowStates {
-    has_focus(window: WindowID): boolean;
-}
-
-export type LayoutSource = Omit<Node.Layout, 'place' | 'restack'>;
-
-export class Forest {
+export class Forest<B extends TabBar = TabBar> {
     constructor(
         private readonly workspaces: WorkspaceList,
         private readonly sizes: LayoutSizes,
@@ -76,7 +73,7 @@ export class Forest {
     /** Stores stacks which must have their containers redrawn */
     stack_updates: Array<[Node.NodeLeaf, Fork.Fork]> = [];
 
-    stacks: arena.Arena<Stack> = new Arena();
+    stacks: arena.Arena<B> = new Arena();
 
     toJson(): ForestJson {
         return {
@@ -160,7 +157,7 @@ export class Forest {
         return stacks;
     }
 
-    view_of(leaf: Node.NodeLeaf): Stack | null {
+    view_of(leaf: Node.NodeLeaf): B | null {
         return leaf.idx === null ? null : this.stacks.get(leaf.idx);
     }
 
@@ -442,7 +439,7 @@ export class Forest {
 
     /** Grows a sibling a fork. */
     private grow_sibling(
-        layout: Node.Layout,
+        layout: Layout,
         fork_c: Fork.Fork,
         is_left: boolean,
         movement: movement.Movement,
@@ -501,13 +498,7 @@ export class Forest {
     }
 
     /** Resize a window from a given fork based on a supplied movement. */
-    resize(
-        layout: Node.Layout,
-        fork_c: Fork.Fork,
-        window_id: WindowID,
-        movement: movement.Movement,
-        crect: Mtk.Rectangle,
-    ) {
+    resize(layout: Layout, fork_c: Fork.Fork, window_id: WindowID, movement: movement.Movement, crect: Mtk.Rectangle) {
         const is_left = fork_c.left.has(window_id);
         if ((movement & Movement.SHRINK) != 0) {
             this.shrink_sibling(layout, fork_c, is_left, movement, crect);
@@ -516,7 +507,7 @@ export class Forest {
         }
     }
 
-    layout(source: LayoutSource): Node.Layout {
+    layout(source: LayoutSource): Layout {
         return {
             gap_inner: source.gap_inner,
             gap_inner_half: source.gap_inner_half,
@@ -578,7 +569,7 @@ export class Forest {
     }
 
     /** Readjusts the division of space between the left and right siblings of a fork */
-    private readjust_fork_ratio_by_left(layout: Node.Layout, left_length: number, fork: Fork.Fork) {
+    private readjust_fork_ratio_by_left(layout: Layout, left_length: number, fork: Fork.Fork) {
         fork.set_ratio(left_length).measure(layout, fork.area);
     }
 
@@ -586,18 +577,13 @@ export class Forest {
      *
      * Determines the size of the left sibling based on the new length of the right sibling
      */
-    private readjust_fork_ratio_by_right(
-        layout: Node.Layout,
-        right_length: number,
-        fork: Fork.Fork,
-        fork_length: number,
-    ) {
+    private readjust_fork_ratio_by_right(layout: Layout, right_length: number, fork: Fork.Fork, fork_length: number) {
         this.readjust_fork_ratio_by_left(layout, fork_length - right_length, fork);
     }
 
     /** Resizes a fork in the direction that a movement requests */
     private resize_fork_(
-        layout: Node.Layout,
+        layout: Layout,
         child_fork: Fork.Fork,
         crect: Mtk.Rectangle,
         mov: movement.Movement,
@@ -674,7 +660,7 @@ export class Forest {
 
     /** Shrinks the sibling of a fork, possibly shrinking the fork itself */
     private shrink_sibling(
-        layout: Node.Layout,
+        layout: Layout,
         fork_c: Fork.Fork,
         is_left: boolean,
         movement: movement.Movement,

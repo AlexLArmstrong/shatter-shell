@@ -1,7 +1,9 @@
 import Mtk from 'gi://Mtk';
 
 import type { Fork, ForkJson } from './fork.js';
+import type { Layout } from './layout.js';
 import type { ShatterWindow } from './shatter_window.js';
+import type { TabBar } from './tab_bar.js';
 
 import { type MtkRectangleJson, rectFromJson, rectToJson } from './geom.js';
 
@@ -13,28 +15,6 @@ export enum NodeKind {
 export interface NodeFork {
     kind: NodeKind.FORK;
     fork: Fork;
-}
-
-/** The tab bar of a leaf with tabs */
-export interface TabBar {
-    /** Draws the bar again, after its leaf changed */
-    update(): void;
-
-    destroy(): void;
-}
-
-export interface Layout {
-    readonly gap_inner: number;
-
-    readonly gap_inner_half: number;
-
-    tab_height(): number;
-
-    manually_moved(): boolean;
-
-    place(window: WindowID, parent: Fork, rect: Mtk.Rectangle): void;
-
-    restack(leaf: NodeLeaf, parent: Fork): void;
 }
 
 /** A window, or windows shown one at a time under a tab bar */

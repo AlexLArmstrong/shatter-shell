@@ -1,13 +1,5 @@
 import type { Fork } from './fork.js';
-
-export interface WorkspaceList {
-    /** -1 if the workspace has been removed */
-    index_of(workspace: object): WorkspaceID;
-
-    at(index: number): object | null;
-
-    active(): object;
-}
+import type { WorkspaceList } from './workspace_list.js';
 
 export class Tree {
     readonly root: Fork;

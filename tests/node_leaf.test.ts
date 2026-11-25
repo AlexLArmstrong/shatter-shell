@@ -2,8 +2,8 @@ import Mtk from 'gi://Mtk';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import type { TabBar } from '../src/core/node.js';
 import type { ShatterWindow } from '../src/core/shatter_window.js';
+import type { TabBar } from '../src/core/tab_bar.js';
 
 import { Node, NodeLeaf } from '../src/core/node.js';
 

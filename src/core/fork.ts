@@ -1,7 +1,8 @@
 import Mtk from 'gi://Mtk';
 
+import type { Layout } from './layout.js';
 import type { LayoutSizes } from './layout_sizes.js';
-import type { Layout, Node, NodeLeaf } from './node.js';
+import type { Node, NodeLeaf } from './node.js';
 import type { ShatterWindow } from './shatter_window.js';
 import type { Tree } from './tree.js';
 
