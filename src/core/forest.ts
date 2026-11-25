@@ -446,6 +446,59 @@ export class Forest<B extends TabBar = TabBar> {
         };
     }
 
+    add_tabs(leaf: Node.NodeLeaf, make_bar: (leaf: Node.NodeLeaf) => B) {
+        if (leaf.tabbed) return;
+
+        leaf.tabbed = true;
+        leaf.idx = this.stacks.insert(make_bar(leaf));
+    }
+
+    remove_tabs(leaf: Node.NodeLeaf) {
+        if (leaf.idx !== null) this.stacks.remove(leaf.idx)?.destroy();
+
+        leaf.tabbed = false;
+        leaf.idx = null;
+    }
+
+    /** Toggles the tabs of the leaf of `fork` that holds `window` */
+    unstack(
+        layout: Node.Layout,
+        fork: Fork.Fork,
+        window: WindowId,
+        toggled: boolean,
+        make_bar: (leaf: Node.NodeLeaf) => B,
+    ) {
+        if (toggled && fork.left.is_window(window)) {
+            this.add_tabs(fork.left.inner, make_bar);
+            fork.measure(layout, fork.area);
+        } else if (fork.left.is_in_stack(window)) {
+            if (fork.left.inner.windows.length === 1) {
+                this.remove_tabs(fork.left.inner);
+                fork.measure(layout, fork.area);
+                if (!fork.right) this.reassign_to_parent(fork, fork.left);
+            }
+        } else if (toggled && fork.right && fork.right.is_window(window)) {
+            this.add_tabs(fork.right.inner, make_bar);
+            fork.measure(layout, fork.area);
+        } else if (fork.right && fork.right.is_in_stack(window)) {
+            if (fork.right.inner.windows.length === 1) {
+                this.remove_tabs(fork.right.inner);
+                fork.measure(layout, fork.area);
+            }
+        }
+    }
+
+    create_stack(layout: Node.Layout, window: ShatterWindow, make_bar: (leaf: Node.NodeLeaf) => B) {
+        const fork = window.leaf?.parent ?? null;
+        if (!fork) return;
+
+        const leaf = fork.left.is_window(window.id) ? fork.left : fork.right?.is_window(window.id) ? fork.right : null;
+        if (!leaf) return;
+
+        this.add_tabs(leaf.inner, make_bar);
+        fork.measure(layout, fork.area);
+    }
+
     /** Records window movements which have been queued. */
     private record(window_id: WindowId, parent: Fork.Fork, rect: Mtk.Rectangle) {
         this.requested.set(window_id, {

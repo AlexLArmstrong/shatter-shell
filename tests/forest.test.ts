@@ -225,6 +225,74 @@ describe('Forest', () => {
         assert.equal(forest.requested.get(1)?.rect.width, 608);
     });
 
+    describe('tabs', () => {
+        const layout = (forest: Forest<FakeTabBar>) => forest.layout(source(20));
+        const ids = (leaf: NodeLeaf) => leaf.windows.map(window => window.id);
+
+        test('toggling a lone window gives its leaf tabs and a tab bar', () => {
+            const { forest, tabs, top, win } = forest_with_one();
+            forest.attach_window(tabs, win(1), win(2), AUTO, false);
+            const bars: Array<FakeTabBar> = [];
+
+            forest.unstack(layout(forest), top, 1, true, () => {
+                const bar = new FakeTabBar();
+                bars.push(bar);
+                return bar;
+            });
+
+            const leaf = top.left.inner;
+            assert.ok(leaf.kind === NodeKind.LEAF);
+            assert.equal(leaf.tabbed, true);
+            assert.equal(forest.view_of(leaf), bars[0]);
+            assert.equal(forest.requested.get(1)?.rect.y, 20);
+        });
+
+        test('toggling a stack of only that window takes its tabs and tab bar', () => {
+            const { forest, tabs, top, win } = forest_with_one();
+            forest.attach_window(tabs, win(1), win(2), AUTO, false);
+            const bar = new FakeTabBar();
+            forest.unstack(layout(forest), top, 1, true, () => bar);
+
+            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+
+            const leaf = top.left.inner;
+            assert.ok(leaf.kind === NodeKind.LEAF);
+            assert.equal(leaf.tabbed, false);
+            assert.equal(bar.destroyed, true);
+        });
+
+        test('a stack of several windows keeps its tabs', () => {
+            const { forest, tabs, top, win } = forest_with_one();
+            forest.attach_window(tabs, win(1), win(2), AUTO, false);
+            forest.create_stack(layout(forest), win(1), () => new FakeTabBar());
+            forest.attach_window(tabs, win(1), win(3), AUTO, true);
+
+            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+
+            const leaf = top.left.inner;
+            assert.ok(leaf.kind === NodeKind.LEAF);
+            assert.equal(leaf.tabbed, true);
+            assert.deepEqual(ids(leaf), [1, 3]);
+        });
+
+        test('create_stack gives a window that is not stacked tabs, and leaves others alone', () => {
+            const { forest, tabs, top, win } = forest_with_one();
+            forest.attach_window(tabs, win(1), win(2), AUTO, false);
+            let made = 0;
+            const make = () => {
+                made += 1;
+                return new FakeTabBar();
+            };
+
+            forest.create_stack(layout(forest), win(2), make);
+            forest.create_stack(layout(forest), win(2), make);
+            forest.create_stack(layout(forest), win(9), make);
+
+            assert.equal(made, 1);
+            assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, true);
+        });
+    });
+
     describe('the links back up the trees', () => {
         const scan_fork_of = (forest: Forest, window: number) =>
             [...forest.forks].find(f => f.left.has(window) || f.right?.has(window)) ?? null;
@@ -272,14 +340,10 @@ describe('Forest', () => {
                         case 2:
                             if (fork && win !== undefined) forest.detach(tabs, fork, win.id);
                             break;
-                        case 3: {
-                            const side = fork && win !== undefined ? fork.find_branch(win.id) : null;
-                            if (!side?.is_leaf() || side.inner.tabbed) break;
-                            side.inner.tabbed = true;
-                            side.inner.idx = forest.stacks.insert(new FakeTabBar());
-                            fork!.measure(layout, fork!.area);
+                        case 3:
+                            if (fork && win !== undefined)
+                                forest.unstack(layout, fork, win.id, true, () => new FakeTabBar());
                             break;
-                        }
                         case 4: {
                             const side = fork && win !== undefined ? fork.find_branch(win.id) : null;
                             if (!side?.is_leaf() || !side.inner.tabbed || side.inner.windows.length < 2) break;
