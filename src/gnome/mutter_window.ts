@@ -20,6 +20,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { Log } from '../log.js';
 import { DEFAULT_HINT_COLOR } from '../settings.js';
+import { ease_named, is_easing, stop_named, transitions } from './transitions.js';
 
 const wom = global.workspace_manager;
 
@@ -133,37 +134,41 @@ export class MutterWindow implements WindowHandle<Entity> {
         if (!actor) return;
         if (actor.visible && actor.opacity >= 255) return;
 
-        actor.remove_all_transitions();
+        stop_named(actor, transitions.fade);
         if (actor.opacity > 250) actor.opacity = 0;
         actor.show();
-        actor.ease({
-            opacity: 255,
-            duration: FADE_DURATION * (1 - actor.opacity / 255),
-            mode: Clutter.AnimationMode.EASE_OUT_QUART,
-        });
+        ease_named(
+            actor,
+            transitions.fade,
+            { opacity: 255 },
+            { duration: FADE_DURATION * (1 - actor.opacity / 255), mode: Clutter.AnimationMode.EASE_OUT_QUART },
+        );
     }
 
     fade_out() {
         const actor = this.actor();
         if (!actor?.visible) return;
 
-        actor.remove_all_transitions();
-        actor.ease({
-            opacity: 0,
-            duration: FADE_DURATION * (actor.opacity / 255),
-            mode: Clutter.AnimationMode.EASE_IN_QUART,
-            onComplete: () => {
-                actor.hide();
-                actor.opacity = 255;
+        ease_named(
+            actor,
+            transitions.fade,
+            { opacity: 0 },
+            {
+                duration: FADE_DURATION * (actor.opacity / 255),
+                mode: Clutter.AnimationMode.EASE_IN_QUART,
+                on_stopped: () => {
+                    actor.hide();
+                    actor.opacity = 255;
+                },
             },
-        });
+        );
     }
 
     show_now() {
         const actor = this.actor();
         if (!actor) return;
 
-        actor.remove_all_transitions();
+        stop_named(actor, transitions.fade);
         actor.opacity = 255;
         actor.show();
     }
@@ -172,7 +177,7 @@ export class MutterWindow implements WindowHandle<Entity> {
         const actor = this.actor();
         if (!actor) return;
 
-        actor.remove_all_transitions();
+        stop_named(actor, transitions.fade);
         actor.hide();
         actor.opacity = 255;
     }
@@ -182,8 +187,14 @@ export class MutterWindow implements WindowHandle<Entity> {
         if (actor) actor.opacity = 255;
     }
 
-    stop_transitions() {
-        this.actor()?.remove_all_transitions();
+    /** Lets a running fade end where it was going, such as before moving the window */
+    finish_fade() {
+        const actor = this.actor();
+        if (!actor || !is_easing(actor, transitions.fade)) return;
+
+        // Stopping a fade-out hides the window
+        stop_named(actor, transitions.fade);
+        if (actor.visible) actor.opacity = 255;
     }
 
     bind_window_events() {
@@ -374,7 +385,7 @@ export class MutterWindow implements WindowHandle<Entity> {
             if (this.is_maximized()) {
                 meta.unmaximize();
             }
-            if (!this.ext.gnome_animations.is_animated_by_gnome(actor)) this.stop_transitions();
+            this.finish_fade();
 
             this.ext.register(Events.window_move(this.ext, this, rect));
 

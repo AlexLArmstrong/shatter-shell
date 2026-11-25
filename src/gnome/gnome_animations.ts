@@ -7,6 +7,8 @@ import type { Signals } from '../core/signals.js';
 import type { ExtensionSettings } from '../settings.js';
 import type { MutterWindow } from './mutter_window.js';
 
+import { ease_named, stop_named, transitions } from './transitions.js';
+
 /**
  * GNOME's size change duration from
  * https://github.com/GNOME/mutter/blob/gnome-50/src/compositor/plugins/default.c#L54
@@ -41,10 +43,6 @@ export class GnomeAnimations {
      * GNOME, such as fullscreening or opening a new window. Don't animate them ourselves.
      */
     private readonly skipped = new Map<Meta.WindowActor, Skip>();
-
-    is_animated_by_gnome(actor: Meta.WindowActor): boolean {
-        return this.skipped.has(actor);
-    }
 
     animate_move(window: MutterWindow, actor: Meta.WindowActor, movement: Mtk.Rectangle) {
         if (this.skipped.has(actor)) {
@@ -190,14 +188,12 @@ export class GnomeAnimations {
             actor.set_translation(x - target.x, y - target.y, 0);
             actor.set_scale(width / target.width, height / target.height);
 
-            actor.ease({
-                scaleX: 1,
-                scaleY: 1,
-                translationX: 0,
-                translationY: 0,
-                duration: WINDOW_GEOMETRY_ANIMATION_DURATION,
-                mode: Clutter.AnimationMode.LINEAR,
-            });
+            ease_named(
+                actor,
+                transitions.move,
+                { scale_x: 1, scale_y: 1, translation_x: 0, translation_y: 0 },
+                { duration: WINDOW_GEOMETRY_ANIMATION_DURATION, mode: Clutter.AnimationMode.LINEAR },
+            );
             actor_clone.ease({
                 ...target,
                 opacity: 0,
@@ -243,7 +239,7 @@ export class GnomeAnimations {
         }
 
         animation.actor_clone.remove_all_transitions();
-        actor.remove_all_transitions();
+        stop_named(actor, transitions.move);
         actor.set_translation(0, 0, 0);
         actor.set_scale(1, 1);
         actor.set_pivot_point(0, 0);

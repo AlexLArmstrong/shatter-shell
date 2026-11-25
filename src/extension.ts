@@ -221,6 +221,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     return;
                 }
 
+                window.finish_fade();
                 this.gnome_animations.animate_move(window, actor, movement);
 
                 window.meta.move_resize_frame(false, movement.x, movement.y, movement.width, movement.height);
