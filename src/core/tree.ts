@@ -1,7 +1,5 @@
 import type { Fork } from './fork.js';
 
-import { workspaceID } from './core/ids.js';
-
 export interface WorkspaceList {
     /** -1 if the workspace has been removed */
     index_of(workspace: object): WorkspaceID;
@@ -38,7 +36,7 @@ export class Tree {
 
     /** -1 once the workspace has been removed */
     index(): WorkspaceID {
-        return workspaceID(this.workspaces.index_of(this.workspace));
+        return this.workspaces.index_of(this.workspace);
     }
 
     is_on(workspace: WorkspaceID): boolean {
