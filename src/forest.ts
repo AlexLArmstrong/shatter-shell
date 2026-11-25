@@ -12,7 +12,7 @@ import * as Fork from './fork.js';
 import { Log } from './log.js';
 import * as Node from './node.js';
 import { Stack, TAB_HEIGHT_UNSCALED } from './stack.js';
-import { Tree } from './tree.js';
+import { Tree, type WorkspaceList } from './tree.js';
 
 const { Arena } = arena;
 const { Movement } = movement;
@@ -52,6 +52,8 @@ interface Request {
  * arrangement.
  */
 export class Forest {
+    constructor(private readonly workspaces: WorkspaceList) {}
+
     private readonly _trees = new Set<Tree>();
 
     /** Stores window positions that have been requested. */
@@ -299,7 +301,10 @@ export class Forest {
     add_tree(window: GShatterWindow, area: Mtk.Rectangle, id: MonitorWorkspaceID): Tree {
         const manager = global.workspace_manager;
         const workspace = manager.get_workspace_by_index(id[1]) ?? manager.get_active_workspace();
-        const tree = new Tree(id[0], workspace, tree => this.create_fork(Node.Node.window(window), null, area, tree));
+        const on_primary = global.display.get_primary_monitor() === id[0];
+        const tree = new Tree(id[0], workspace, on_primary, this.workspaces, tree =>
+            this.create_fork(Node.Node.window(window), null, area, tree),
+        );
         this._trees.add(tree);
 
         return tree;
