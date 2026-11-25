@@ -56,13 +56,13 @@ import {
     workspace_on,
 } from './core/monitor_changes.js';
 import { Signals } from './core/signals.js';
+import { GnomeAnimations } from './gnome/gnome_animations.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
 import { Log } from './log.js';
 import { get_current_path } from './paths.js';
 import { Tags } from './tags.js';
-import { WindowAnimationController } from './window_animation_controller.js';
 const { monitorID, workspaceID } = Lib;
 
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
@@ -137,11 +137,11 @@ export class Ext extends Ecs.System<ExtEvent> {
     private workareas_update: SignalID | null = null;
 
     /** The signals connected to global objects, which are disconnected when the extension is disabled. */
-    readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
+    private readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
 
     private size_requests: Map<GObject.Object, SignalID> = new Map();
 
-    readonly window_animations = new WindowAnimationController(this.signals);
+    readonly gnome_animations = new GnomeAnimations(this.signals, this.timeouts, this.settings);
 
     // Entity-component associations
 
@@ -221,14 +221,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     return;
                 }
 
-                if (window.shouldnt_animate_next_movement) {
-                    this.window_animations.stop(actor);
-                    window.maybe_animate_next_movement();
-                } else if (!this.settings.get_animate_windows()) {
-                    this.window_animations.stop(actor);
-                } else {
-                    this.window_animations.start(window, actor, movement);
-                }
+                this.gnome_animations.animate_move(window, actor, movement);
 
                 window.meta.move_resize_frame(false, movement.x, movement.y, movement.width, movement.height);
 
@@ -912,9 +905,9 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (!win) return;
 
         if (is_new_window) {
-            win.dont_animate_next_movement();
+            this.gnome_animations.dont_animate_next_movement(actor);
             actor.connect('first-frame', () => {
-                if (!this.movements.contains(win.entity)) win.maybe_animate_next_movement();
+                if (!this.movements.contains(win.entity)) this.gnome_animations.maybe_animate_next_movement(win, actor);
             });
         }
 
@@ -1126,12 +1119,12 @@ export class Ext extends Ecs.System<ExtEvent> {
                 switch (event) {
                     case Meta.SizeChange.MAXIMIZE:
                     case Meta.SizeChange.UNMAXIMIZE:
-                        win.dont_animate_next_movement();
+                        this.gnome_animations.dont_animate_next_movement(actor);
                         this.register(Events.window_event(win, WindowEventType.Maximize));
                         break;
                     case Meta.SizeChange.FULLSCREEN:
                     case Meta.SizeChange.UNFULLSCREEN:
-                        win.dont_animate_next_movement();
+                        this.gnome_animations.dont_animate_next_movement(actor);
                         this.register(Events.window_event(win, WindowEventType.Fullscreen));
                         break;
                     case Meta.SizeChange.MONITOR_MOVE:
@@ -1723,7 +1716,7 @@ export default class ShatterShellExtension extends Extension {
                 return;
             }
 
-            ext.window_animations.stop_all();
+            ext.gnome_animations.stop_all();
             ext.injections_remove();
             ext.signals_remove();
             ext.exit_modes();

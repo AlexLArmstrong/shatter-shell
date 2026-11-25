@@ -1,10 +1,11 @@
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
-import type { MutterWindow } from './gnome/mutter_window.js';
-
-import { Signals } from './core/signals.js';
+import type { Signals } from '../core/signals.js';
+import type { ExtensionSettings } from '../settings.js';
+import type { MutterWindow } from './mutter_window.js';
 
 /**
  * GNOME's size change duration from
@@ -12,15 +13,112 @@ import { Signals } from './core/signals.js';
  */
 const WINDOW_GEOMETRY_ANIMATION_DURATION = 250;
 
+const ANIMATE_AGAIN_DELAY = 500;
+
 interface WindowAnimation {
     actor_clone: Clutter.Actor;
     destroy_signal?: SignalID;
 }
 
-export class WindowAnimationController {
-    constructor(readonly signals: Signals<any>) {}
+/** A window whose movements aren't animated, as GNOME animates them itself */
+interface Skip {
+    timeout?: number;
+    destroy_signal: SignalID;
+}
+
+/** Animates the movements of windows, except those that GNOME animates itself */
+export class GnomeAnimations {
+    constructor(
+        private readonly signals: Signals<any>,
+        private readonly timeouts: Set<number>,
+        private readonly settings: ExtensionSettings,
+    ) {}
 
     private readonly animations = new Map<Meta.WindowActor, WindowAnimation>();
+
+    /**
+     * The windows whose next movement isn't animated. Some window animations are already handled by
+     * GNOME, such as fullscreening or opening a new window. Don't animate them ourselves.
+     */
+    private readonly skipped = new Map<Meta.WindowActor, Skip>();
+
+    is_animated_by_gnome(actor: Meta.WindowActor): boolean {
+        return this.skipped.has(actor);
+    }
+
+    animate_move(window: MutterWindow, actor: Meta.WindowActor, movement: Mtk.Rectangle) {
+        if (this.skipped.has(actor)) {
+            this.stop(actor);
+            this.maybe_animate_next_movement(window, actor);
+        } else if (!this.settings.get_animate_windows()) {
+            this.stop(actor);
+        } else {
+            this.start(window, actor, movement);
+        }
+    }
+
+    dont_animate_next_movement(actor: Meta.WindowActor) {
+        const skip = this.skipped.get(actor);
+        if (skip) {
+            this.cancel_timeout(skip);
+            return;
+        }
+
+        this.skipped.set(actor, {
+            destroy_signal: this.signals.connect_with(actor, () =>
+                actor.connect('destroy', () => {
+                    this.signals.forget_source(actor);
+                    this.animate_again(actor, false);
+                }),
+            ),
+        });
+    }
+
+    /** Animates the window's movements again after a short delay, unless it's fullscreen or maximized */
+    maybe_animate_next_movement(window: MutterWindow, actor: Meta.WindowActor) {
+        const inhibit = window.meta.fullscreen || window.is_maximized();
+        const skip = this.skipped.get(actor);
+        if (!skip) {
+            // No delay in disabling animations
+            if (inhibit) this.dont_animate_next_movement(actor);
+            return;
+        }
+        if (inhibit) return;
+
+        // Uninhibit after a delay...
+
+        // Clear an existing timeout before starting a new one
+        this.cancel_timeout(skip);
+
+        const timeout = GLib.timeout_add(GLib.PRIORITY_LOW, ANIMATE_AGAIN_DELAY, () => {
+            this.timeouts.delete(timeout);
+            skip.timeout = undefined;
+
+            // Recheck in case the window changed
+            if (!window.meta.fullscreen && !window.is_maximized()) this.animate_again(actor);
+            return GLib.SOURCE_REMOVE;
+        });
+        skip.timeout = timeout;
+        this.timeouts.add(timeout);
+    }
+
+    private cancel_timeout(skip: Skip) {
+        if (skip.timeout === undefined) return;
+
+        GLib.source_remove(skip.timeout);
+        this.timeouts.delete(skip.timeout);
+        skip.timeout = undefined;
+    }
+
+    /** Pass `disconnect` as false from the actor's own destroy handler */
+    private animate_again(actor: Meta.WindowActor, disconnect = true) {
+        const skip = this.skipped.get(actor);
+        if (!skip) return;
+
+        this.cancel_timeout(skip);
+        if (disconnect) this.signals.disconnect(actor, skip.destroy_signal);
+        this.skipped.delete(actor);
+    }
 
     /**
      * Animates a window movement.
@@ -34,7 +132,7 @@ export class WindowAnimationController {
      * The caller is responsible for checking {@link ExtensionSettings.get_animate_windows()}
      * to decide whether to call this function.
      */
-    start(window: MutterWindow, actor: Meta.WindowActor, movement: Mtk.Rectangle) {
+    private start(window: MutterWindow, actor: Meta.WindowActor, movement: Mtk.Rectangle) {
         const old_animation = this._popAnimation(actor);
         // Reuse the last clone if it exists, or create one later. Must be destroyed if we return early.
         let actor_clone = old_animation?.actor_clone;
@@ -121,6 +219,9 @@ export class WindowAnimationController {
     stop_all() {
         for (const actor of this.animations.keys()) {
             this.stop(actor);
+        }
+        for (const actor of this.skipped.keys()) {
+            this.animate_again(actor);
         }
     }
 
