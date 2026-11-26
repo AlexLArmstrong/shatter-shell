@@ -27,7 +27,7 @@ export const TAB_HEIGHT_UNSCALED = 43 as const;
 const TAB_SEPARATION_UNSCALED = 3 as const;
 
 interface Tab {
-    entity: WindowId;
+    id: WindowID;
     button: number;
     button_signal: SignalID | null;
     signals: Array<SignalID>;
@@ -195,16 +195,16 @@ export class Stack implements TabBar {
         return stack;
     }
 
-    get active(): WindowId {
-        return this.node.active.entity;
+    get active(): WindowID {
+        return this.node.active.id;
     }
 
-    get prev_active(): WindowId | null {
-        return this.node.prev_active?.entity ?? null;
+    get prev_active(): WindowID | null {
+        return this.node.prev_active?.id ?? null;
     }
 
     get active_id(): number {
-        return this.tabs.findIndex(tab => tab.entity === this.active);
+        return this.tabs.findIndex(tab => tab.id === this.active);
     }
 
     update() {
@@ -220,7 +220,7 @@ export class Stack implements TabBar {
             this.tabs.length === windows.length
             && this.tabs.every((tab, idx) => {
                 const window = windows[idx];
-                return window !== undefined && tab.entity === window.entity;
+                return window !== undefined && tab.id === window.id;
             });
 
         if (!same) {
@@ -235,15 +235,15 @@ export class Stack implements TabBar {
     add(window: GShatterWindow) {
         if (!this.widgets) return;
 
-        const entity = window.entity;
-        const active = entity === this.active;
+        const window_id = window.id;
+        const active = window_id === this.active;
 
         const button = new TabButton(window, this.ext.settings);
         button.natural_height = this.tab_height - this.tab_separation;
         button.set_active(active ? TabActive.active : TabActive.inactive);
         const id = this.buttons.insert(button);
 
-        const tab: Tab = { entity, signals: [], button: id, button_signal: null };
+        const tab: Tab = { id: window_id, signals: [], button: id, button_signal: null };
         this.bind_hint_events(tab);
         this.tabs.push(tab);
         this.update_focus();
@@ -261,8 +261,8 @@ export class Stack implements TabBar {
         if (this.prev_active !== null) this.activate(this.prev_active);
     }
 
-    activate(entity: WindowId) {
-        this.node.activate(entity);
+    activate(window_id: WindowID) {
+        this.node.activate(window_id);
     }
 
     private show_active() {
@@ -277,8 +277,8 @@ export class Stack implements TabBar {
         for (const tab of this.tabs) {
             let tab_active: TabActive;
 
-            this.window_exec(tab, tab.entity, window => {
-                if (this.active === tab.entity) {
+            this.window_exec(tab, tab.id, window => {
+                if (this.active === tab.id) {
                     tab_active = TabActive.active;
                     window.visibility.fade_in();
                 } else {
@@ -344,7 +344,7 @@ export class Stack implements TabBar {
         if (button) {
             const change_id = settings.ext.connect('changed', (_, key) => {
                 if (key === 'hint-color-rgba') {
-                    const active = tab.entity === this.active;
+                    const active = tab.id === this.active;
                     button.set_active(active ? TabActive.active : TabActive.inactive);
                 }
                 return false;
@@ -352,7 +352,7 @@ export class Stack implements TabBar {
             button.connect('destroy', () => {
                 settings.ext.disconnect(change_id);
             });
-            const active = tab.entity === this.active;
+            const active = tab.id === this.active;
             button.set_active(active ? TabActive.active : TabActive.inactive);
         }
     }
@@ -367,7 +367,7 @@ export class Stack implements TabBar {
 
     /** Disconnects a tab from the stack */
     tab_disconnect(c: Tab) {
-        const window = this.ext.windows.get(c.entity);
+        const window = this.ext.windows.get(c.id);
         if (window) {
             for (const s of c.signals) window.meta.disconnect(s);
             if (this.on_active_workspace()) window.visibility.fade_in();
@@ -393,7 +393,7 @@ export class Stack implements TabBar {
         // Disconnect stack signals from each window, and unhide them.
         for (const c of this.tabs) {
             this.tab_disconnect(c);
-            if (this.on_active_workspace()) this.ext.windows.get(c.entity)?.visibility.fade_in();
+            if (this.on_active_workspace()) this.ext.windows.get(c.id)?.visibility.fade_in();
         }
 
         for (const b of this.buttons.values()) {
@@ -441,7 +441,7 @@ export class Stack implements TabBar {
 
             for (const c of this.tabs.splice(0)) {
                 this.tab_disconnect(c);
-                const window = this.ext.windows.get(c.entity);
+                const window = this.ext.windows.get(c.id);
                 if (window) this.add(window);
             }
 
@@ -506,7 +506,7 @@ export class Stack implements TabBar {
         let idx = 0;
 
         for (const c of this.tabs) {
-            this.window_exec(c, c.entity, window => {
+            this.window_exec(c, c.id, window => {
                 if (this.active_id === idx) {
                     if (permitted) {
                         window.visibility.fade_in();
@@ -540,7 +540,7 @@ export class Stack implements TabBar {
     /** Draws the tabs at half opacity unless the stack has the focused window, as libadwaita does with unfocused header bars. */
     private update_focus() {
         const focus_window = global.display.focus_window;
-        const focused = this.tabs.some(tab => this.ext.windows.get(tab.entity)?.meta === focus_window);
+        const focused = this.tabs.some(tab => this.ext.windows.get(tab.id)?.meta === focus_window);
 
         for (const tab of this.tabs) {
             const button = this.buttons.get(tab.button);
@@ -584,7 +584,7 @@ export class Stack implements TabBar {
     }
 
     private watch_signals(tab: Tab, window: GShatterWindow) {
-        const entity = window.entity;
+        const window_id = window.id;
         const widget = this.buttons.get(tab.button);
         if (!widget) return;
 
@@ -593,8 +593,8 @@ export class Stack implements TabBar {
 
         // Connect tab-clicked signal
         tab.button_signal = widget.connect('clicked', () => {
-            this.activate(entity);
-            this.window_exec(tab, entity, window => {
+            this.activate(window_id);
+            this.window_exec(tab, window_id, window => {
                 this.ext.register_fn(() => window.request_activate(false));
                 this.reposition();
             });
@@ -606,13 +606,13 @@ export class Stack implements TabBar {
         // Attach new signals
         tab.signals = [
             window.meta.connect('notify::title', () => {
-                this.window_exec(tab, entity, window => {
+                this.window_exec(tab, window_id, window => {
                     this.buttons.get(tab.button)?.set_title(window.title());
                 });
             }),
 
             window.meta.connect('notify::urgent', () => {
-                this.window_exec(tab, entity, window => {
+                this.window_exec(tab, window_id, window => {
                     if (!window.meta.has_focus()) {
                         this.buttons.get(tab.button)?.set_active(TabActive.urgent);
                     }
@@ -625,8 +625,8 @@ export class Stack implements TabBar {
         this.ext.show_border_on_focused();
     }
 
-    private window_exec(tab: Tab, entity: WindowId, func: (window: GShatterWindow) => void) {
-        const window = this.ext.windows.get(entity);
+    private window_exec(tab: Tab, window_id: WindowID, func: (window: GShatterWindow) => void) {
+        const window = this.ext.windows.get(window_id);
         if (window && window.actor_exists()) {
             func(window);
         } else {
