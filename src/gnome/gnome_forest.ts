@@ -489,7 +489,7 @@ export class GnomeForest {
                     }
                     const active = window_of(step.active);
                     const stack = active && this.find_stack(active);
-                    if (active && stack) node.stack_activate(this, stack[1].inner, active.entity);
+                    if (active && stack) stack[1].inner.activate(this, active.entity);
                 }
             }
         }
