@@ -239,11 +239,11 @@ export class GnomeForest {
             win.ignore_detach = false;
         }
 
-        if (stack?.kind === NodeKind.STACK) this.dissolve_single_stack(stack);
+        if (stack?.kind === NodeKind.LEAF) this.dissolve_single_stack(stack);
     }
 
     /** Turns a stack back into a plain window once only one window is left in it. */
-    dissolve_single_stack(stack: node.NodeStack) {
+    dissolve_single_stack(stack: node.NodeLeaf) {
         if (!this.ext.settings.get_dissolve_single_window_stacks()) return;
         if (stack.windows.length !== 1) return;
 
@@ -283,7 +283,7 @@ export class GnomeForest {
         return false;
     }
 
-    find_stack(win: GShatterWindow): [Fork, node.Node<node.NodeStack>, boolean] | null {
+    find_stack(win: GShatterWindow): [Fork, node.Node<node.NodeLeaf>, boolean] | null {
         const fork = win.leaf?.parent ?? null;
         if (fork) {
             if (fork.left.is_in_stack(win.entity)) {
@@ -503,7 +503,7 @@ export class GnomeForest {
             if (!fork || !win) continue;
             const side = place.left ? fork.left : fork.right;
             if (!place.stacked) win.was_attached_to = [fork.entity, place.left];
-            else if (side?.inner.kind === NodeKind.STACK && side.inner.idx !== null) {
+            else if (side?.inner.kind === NodeKind.LEAF && side.inner.idx !== null) {
                 win.was_attached_to = [fork.entity, side.inner.idx];
             }
         }
@@ -516,7 +516,7 @@ export class GnomeForest {
         const save_node = (branch: node.Node): SavedNode => {
             const inner = branch.inner;
             switch (inner.kind) {
-                case NodeKind.STACK:
+                case NodeKind.LEAF:
                     if (!inner.tabbed) return { window: id_of(inner.windows[0]!.entity) };
                     return { stack: inner.windows.map(w => id_of(w.entity)), active: id_of(inner.active.entity) };
                 case NodeKind.FORK:
@@ -555,7 +555,7 @@ export class GnomeForest {
                 places.push({ window, fork: id, left: attachment, stacked: false });
             } else {
                 const in_stack = (side: node.Node | null) =>
-                    side?.inner.kind === NodeKind.STACK && side.inner.idx === attachment;
+                    side?.inner.kind === NodeKind.LEAF && side.inner.idx === attachment;
                 if (in_stack(fork.left)) places.push({ window, fork: id, left: true, stacked: true });
                 else if (in_stack(fork.right)) places.push({ window, fork: id, left: false, stacked: true });
             }
@@ -644,14 +644,14 @@ export class GnomeForest {
         this.tile(fork, fork.area);
     }
 
-    private add_tabs(leaf: node.Node<node.NodeStack>) {
+    private add_tabs(leaf: node.Node<node.NodeLeaf>) {
         if (leaf.inner.tabbed) return;
 
         leaf.inner.tabbed = true;
         leaf.inner.idx = this.forest.stacks.insert(new Stack(this.ext, leaf.inner));
     }
 
-    private remove_tabs(leaf: node.Node<node.NodeStack>) {
+    private remove_tabs(leaf: node.Node<node.NodeLeaf>) {
         if (leaf.inner.idx !== null) this.forest.stacks.remove(leaf.inner.idx)?.destroy();
 
         leaf.inner.tabbed = false;
@@ -673,7 +673,7 @@ export class GnomeForest {
         fork.measure(this.forest, this.ext, fork.area, this.forest.on_record());
     }
 
-    update_stack(stack: node.NodeStack) {
+    update_stack(stack: node.NodeLeaf) {
         const container = this.forest.view_of(stack);
         if (!container) return;
 
