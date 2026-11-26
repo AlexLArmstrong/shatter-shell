@@ -576,7 +576,7 @@ export class GnomeForest {
                     const active = this.forest.stacks.get(inner.idx)?.active ?? inner.entities[0]!;
                     return { stack: inner.entities.map(id_of), active: id_of(active) };
                 case NodeKind.FORK:
-                    return { fork: save_fork(this.forest.forks.get(inner.entity)!) };
+                    return { fork: save_fork(inner.fork) };
             }
         };
 
@@ -846,13 +846,14 @@ export class GnomeForest {
         for (const child of this.forest.iter(fork_entity)) {
             if (child.inner.kind != NodeKind.FORK) continue;
 
-            const entity = child.inner.entity;
-            const child_fork = this.forest.forks.get(entity);
-            if (child_fork) {
+            const child_fork = child.inner.fork;
+            if (!child_fork.detached) {
                 child_fork.rebalance_orientation();
                 this.forest.measure(this.ext, child_fork, child_fork.area);
             } else {
-                Log.error(`toggle_orientation: Fork(${entity}) does not exist to have its orientation toggled`);
+                Log.error(
+                    `toggle_orientation: Fork(${child_fork.entity}) does not exist to have its orientation toggled`,
+                );
             }
         }
 
