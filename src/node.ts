@@ -32,6 +32,8 @@ export interface NodeStack {
     kind: NodeKind.STACK;
     idx: number;
     windows: Array<GShatterWindow>;
+    active: GShatterWindow;
+    prev_active: GShatterWindow | null;
     rect: Mtk.Rectangle | null;
     parent: Fork | null;
 }
@@ -187,6 +189,8 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node({
             kind: NodeKind.STACK,
             windows: [window],
+            active: window,
+            prev_active: null,
             idx,
             rect: null,
             parent: null,
