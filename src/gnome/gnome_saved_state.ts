@@ -13,7 +13,7 @@ export function save_state(ext: Ext): SavedState {
     const [trees, places] = ext.gnome_forest?.save() ?? [[], []];
 
     const with_flag = (flag: (win: GShatterWindow) => boolean) =>
-        [...ext.windows.values()].filter(flag).map(win => win.entity);
+        [...ext.windows.values()].filter(flag).map(win => win.id);
     const snapped = [...ext.snapped];
 
     const [primary, monitors] = ext.displays;
@@ -36,7 +36,7 @@ export function restore_state(ext: Ext, state: SavedState) {
 
     for (const win of state.floating.map(window_of)) if (win) win.floating = true;
     for (const win of state.force_tiled.map(window_of)) if (win) win.force_tile = true;
-    for (const win of state.snapped.map(window_of)) if (win) ext.snapped.add(win.entity);
+    for (const win of state.snapped.map(window_of)) if (win) ext.snapped.add(win.id);
 
     const [primary, monitors] = state.displays;
     ext.displays = [

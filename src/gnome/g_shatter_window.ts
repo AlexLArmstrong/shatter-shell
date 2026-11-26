@@ -48,7 +48,7 @@ enum RESTACK_SPEED {
  * This is a wrapper around {@link Meta.Window}.
  */
 export class GShatterWindow implements ShatterWindow {
-    entity: WindowId;
+    id: WindowId;
 
     private readonly name_: string;
 
@@ -88,8 +88,8 @@ export class GShatterWindow implements ShatterWindow {
         return this.leaf?.kind === NodeKind.LEAF ? this.leaf.idx : null;
     }
 
-    constructor(entity: WindowId, window: Meta.Window, window_app: Shell.App, ext: Ext) {
-        this.entity = entity;
+    constructor(window_id: WindowId, window: Meta.Window, window_app: Shell.App, ext: Ext) {
+        this.id = window_id;
         this.meta = window;
         this.window_app = window_app;
         this.name_ = window_app.get_name().replace(/&/g, '&amp;');
