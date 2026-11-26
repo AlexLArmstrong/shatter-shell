@@ -3,13 +3,13 @@ import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensi
 import type { Entity } from './ecs.js';
 import type { ExtEvent } from './events.js';
 import type { GnomeForest } from './gnome/gnome_forest.js';
+import type { Tree } from './tree.js';
 
 import * as Config from './config.js';
 import * as Ecs from './ecs.js';
 import * as Events from './events.js';
 import * as exec from './executor.js';
 import * as Focus from './focus.js';
-import { Fork } from './fork.js';
 import * as Window from './gnome/g_shatter_window.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
@@ -62,7 +62,7 @@ import { get_current_path } from './paths.js';
 import { Tags } from './tags.js';
 import { WindowAnimationController } from './window_animation_controller.js';
 
-type Migration = _Migration<Fork>;
+type Migration = _Migration<Tree>;
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 
 export class Ext extends Ecs.System<ExtEvent> {
@@ -996,7 +996,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.gnome_forest) {
             // A snapshot, as moving windows may change the forest
             const trees = Array.from(this.gnome_forest.forest.trees);
-            for (const fork of trees) {
+            for (const { root: fork } of trees) {
                 if (condition(fork.workspace)) {
                     // This moves the whole tree, as all of its forks share the tree
                     const value = modify(fork.workspace);
@@ -1437,7 +1437,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         const update_tiling = () => {
             if (!this.gnome_forest) return;
 
-            for (const f of this.gnome_forest.forest.trees) {
+            for (const { root: f } of this.gnome_forest.forest.trees) {
                 const monitor = this.displays[1].has(f.monitor) ? f.monitor : this.displays[0];
                 const area = this.monitor_work_area(monitor);
 
@@ -1460,12 +1460,12 @@ export class Ext extends Ecs.System<ExtEvent> {
             const runner = (this.migration_exec = new exec.OnceExecutor(migrations));
             runner.start(
                 500,
-                ({ tree: fork, monitor, workspace, work_area }) => {
+                ({ tree, monitor, workspace, work_area }) => {
                     while (workspace >= wom.get_n_workspaces()) {
                         wom.append_new_workspace(false, global.get_current_time());
                     }
 
-                    fork.migrate(this, forest, work_area, monitor, workspace);
+                    tree.root.migrate(this, forest, work_area, monitor, workspace);
 
                     return GLib.SOURCE_CONTINUE;
                 },
@@ -1493,7 +1493,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
 
         const changes = match_monitors(old_displays, new_monitors, old_primary, primary_display);
-        const trees = Array.from(this.gnome_forest.forest.forks.values()).filter(fork => fork.is_root);
+        const trees = Array.from(this.gnome_forest.forest.trees);
         const { occupied, movers } = snapshot_monitors(trees, changes, new_monitors, primary_display, monitor =>
             this.should_ignore_workspace(monitor),
         );
