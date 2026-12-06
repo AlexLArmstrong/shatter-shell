@@ -94,7 +94,7 @@ export class GnomeForest {
         const rect = smart_gaps ? work_area : this.ext.sizes.outer_area(work_area);
 
         const on_primary = global.display.get_primary_monitor() === workspace_id[0];
-        const fork = this.forest.add_tree(win, rect.copy(), workspace_id, on_primary).root;
+        const fork = this.forest.trees.add_tree(win, rect.copy(), workspace_id, on_primary).root;
         this.ext.remember_place(win.id);
         fork.smart_gapped = smart_gaps;
         win.smart_gapped = smart_gaps;
@@ -132,7 +132,7 @@ export class GnomeForest {
             id = [id[0], 0];
         }
 
-        const tree = this.forest.find_tree(id);
+        const tree = this.forest.trees.find_tree(id);
 
         if (tree) {
             const onto = this.largest_window_on(tree.root);
@@ -295,7 +295,7 @@ export class GnomeForest {
 
     largest_on_workspace(monitor: MonitorID, workspace: WorkspaceID): GShatterWindow | null {
         const workspace_id: MonitorWorkspaceID = [monitor, workspace];
-        const tree = this.forest.find_tree(workspace_id);
+        const tree = this.forest.trees.find_tree(workspace_id);
         if (tree) {
             return this.largest_window_on(tree.root);
         }

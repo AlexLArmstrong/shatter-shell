@@ -192,7 +192,7 @@ export class GnomeGrab {
             crect.y -= tab_dimension;
         }
 
-        const tree = forest.find_tree(ext.workspace_id());
+        const tree = forest.trees.find_tree(ext.workspace_id());
         if (tree) {
             geom.clamp(crect, tree.root.area);
         }

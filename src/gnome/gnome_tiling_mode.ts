@@ -397,7 +397,7 @@ export class GnomeTilingMode {
             if (window && fork) {
                 const workspace_id = this.ext.workspace_id(window);
 
-                const tree = this.ext.gnome_forest.forest.find_tree(workspace_id);
+                const tree = this.ext.gnome_forest.forest.trees.find_tree(workspace_id);
 
                 if (!tree) return;
 

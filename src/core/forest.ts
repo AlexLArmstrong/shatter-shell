@@ -2,13 +2,14 @@ import Mtk from 'gi://Mtk';
 
 import type { LayoutSizes } from './layout_sizes.js';
 import type { ShatterWindow } from './shatter_window.js';
+import type { Tree, WorkspaceList } from './tree.js';
 
 import * as arena from './arena.js';
 import * as Fork from './fork.js';
 import * as geom from './geom.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
-import { Tree, type WorkspaceList } from './tree.js';
+import { Trees } from './trees.js';
 
 const { Arena } = arena;
 
@@ -56,14 +57,18 @@ export interface WindowStates {
 export type LayoutSource = Omit<Node.Layout, 'place' | 'restack'>;
 
 export class Forest<B extends TabBar = TabBar> {
+    readonly trees: Trees;
+
     constructor(
-        private readonly workspaces: WorkspaceList,
+        workspaces: WorkspaceList,
         private readonly sizes: LayoutSizes,
         private readonly windows: WindowStates,
         private readonly warn: (message: string) => void,
-    ) {}
-
-    private readonly _trees = new Set<Tree>();
+    ) {
+        this.trees = new Trees(workspaces, (window, area, tree) =>
+            this.create_fork(Node.Node.window(window), null, area, tree),
+        );
+    }
 
     /** Stores window positions that have been requested. */
     requested: Map<WindowId, Request> = new Map();
@@ -238,41 +243,12 @@ export class Forest<B extends TabBar = TabBar> {
         return fork;
     }
 
-    /** Moves every tree `change` pixels in from each edge, except smart-gapped ones */
-    move_in(change: number) {
-        for (const { root: fork } of this.trees) {
-            if (fork.smart_gapped) continue;
-
-            fork.area.x += change;
-            fork.area.y += change;
-            fork.area.width -= change * 2;
-            fork.area.height -= change * 2;
-        }
-    }
-
-    /** The trees that hold a single window, with their monitors */
-    *lone_trees(): Generator<[Fork.Fork, MonitorID], void> {
-        for (const { root: fork } of this.trees) {
-            if (fork.right === null) yield [fork, fork.monitor];
-        }
-    }
-
-    add_tree(window: ShatterWindow, area: Mtk.Rectangle, id: MonitorWorkspaceID, on_primary: boolean): Tree {
-        const workspace = this.workspaces.at(id[1]) ?? this.workspaces.active();
-        const tree = new Tree(id[0], workspace, on_primary, this.workspaces, tree =>
-            this.create_fork(Node.Node.window(window), null, area, tree),
-        );
-        this._trees.add(tree);
-
-        return tree;
-    }
-
     delete_fork(fork: Fork.Fork) {
         if (!this.forks.delete(fork)) return;
 
         fork.detached = true;
         fork.leave();
-        if (fork.is_root) this._trees.delete(fork.tree);
+        if (fork.is_root) this.trees.remove(fork.tree);
     }
 
     /** Detaches a window from its fork, re-arranging the fork's tree as necessary */
@@ -335,18 +311,6 @@ export class Forest<B extends TabBar = TabBar> {
         }
 
         return reflow_fork;
-    }
-
-    get trees(): ReadonlySet<Tree> {
-        return this._trees;
-    }
-
-    find_tree([src_mon, src_work]: MonitorWorkspaceID): Tree | null {
-        for (const tree of this.trees) {
-            if (tree.monitor == src_mon && tree.is_on(src_work)) return tree;
-        }
-
-        return null;
     }
 
     *iter(start: Fork.Fork) {

@@ -45,7 +45,7 @@ export class GnomeSizes {
         const { ext } = this;
         if (ext.gnome_forest) {
             const smart_gaps = ext.settings.get_smart_gaps();
-            for (const [fork, monitor] of Array.from(ext.gnome_forest.forest.lone_trees())) {
+            for (const [fork, monitor] of Array.from(ext.gnome_forest.forest.trees.lone_trees())) {
                 ext.gnome_forest.update_tree(fork, monitor, smart_gaps);
             }
         }
@@ -83,7 +83,7 @@ export class GnomeSizes {
             return;
         }
 
-        ext.gnome_forest.forest.move_in(change);
+        ext.gnome_forest.forest.trees.move_in(change);
         this.retile();
     }
 
