@@ -211,7 +211,7 @@ export class GnomeTilingMode {
         let rect = last;
 
         for (const step of steps) {
-            rect = resize_step(rect, step, tree.area);
+            rect = resize_step(rect, step, tree.root.area);
             if (rect.equal(last)) continue;
 
             this.gnome_layout.resize(gnome_forest.forest, fork, this.tiling_mode.window, calculate(last, rect), rect);

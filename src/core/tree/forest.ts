@@ -64,8 +64,7 @@ export class Forest {
     /** Every fork of every tree */
     forks: Set<Fork.Fork> = new Set();
 
-    /** The top fork of every tree, so that finding a tree doesn't walk all of their forks */
-    private readonly tops: Set<Fork.Fork> = new Set();
+    private readonly _trees: Set<Tree> = new Set();
 
     parent_of(child: Fork.Fork): Fork.Fork | null {
         return child.parent;
@@ -118,8 +117,8 @@ export class Forest {
 
     /** The tab bar of every leaf with tabs, of every tree */
     *bars(): Generator<Node.TabBar, void> {
-        for (const tree of this.tops) {
-            for (const side of this.iter(tree)) {
+        for (const tree of this._trees) {
+            for (const side of this.iter(tree.root)) {
                 if (side.is_leaf() && side.inner.bar) yield side.inner.bar;
             }
         }
@@ -272,21 +271,21 @@ export class Forest {
         return fork;
     }
 
-    add_tree(window: ShatterWindow, area: Mtk.Rectangle, id: MonitorWorkspaceID): Fork.Fork {
+    add_tree(window: ShatterWindow, area: Mtk.Rectangle, id: MonitorWorkspaceID): Tree {
         const workspace = this.env.workspaces.at(id[1]) ?? this.env.active_workspace();
         const on_primary = this.env.primary_monitor() === id[0];
-        const root = new Tree(id[0], workspace, on_primary, this.env.workspaces);
-        const fork = this.create_fork(Node.Node.window(window), null, area, root);
-        fork.is_root = true;
-        this.tops.add(fork);
+        const tree = new Tree(id[0], workspace, on_primary, this.env.workspaces, tree =>
+            this.create_fork(Node.Node.window(window), null, area, tree),
+        );
+        this._trees.add(tree);
 
-        return fork;
+        return tree;
     }
 
     /** Removes a fork that has left the tree */
     delete_fork(fork: Fork.Fork) {
         this.forks.delete(fork);
-        this.tops.delete(fork);
+        if (fork.is_root) this._trees.delete(fork.tree);
         fork.leave();
     }
 
@@ -357,15 +356,14 @@ export class Forest {
         return reflow_fork;
     }
 
-    /** The top fork of every tree, which is the one fork that may have a single child */
-    toplevels(): IterableIterator<Fork.Fork> {
-        return this.tops.values();
+    get trees(): ReadonlySet<Tree> {
+        return this._trees;
     }
 
     /** Finds the top fork of the tree on a monitor and workspace */
-    find_tree([src_mon, src_work]: MonitorWorkspaceID): Fork.Fork | null {
-        for (const fork of this.toplevels()) {
-            if (fork.monitor == src_mon && fork.tree.is_on(src_work)) return fork;
+    find_tree([src_mon, src_work]: MonitorWorkspaceID): Tree | null {
+        for (const tree of this._trees) {
+            if (tree.monitor == src_mon && tree.is_on(src_work)) return tree;
         }
 
         return null;

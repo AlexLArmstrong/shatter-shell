@@ -299,7 +299,7 @@ export class GnomeGrab {
         }
 
         const top_level = gnome_forest.forest.find_tree(here(this.desktop));
-        if (top_level) geom.clamp(crect, top_level.area);
+        if (top_level) geom.clamp(crect, top_level.root.area);
 
         const valid = movement_is_valid(movement, win.handle.frame(), side => {
             const neighbour = this.gnome_focus.toward(

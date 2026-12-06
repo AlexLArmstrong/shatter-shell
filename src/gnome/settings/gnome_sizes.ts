@@ -96,7 +96,7 @@ export class GnomeSizes {
             return;
         }
 
-        for (const fork of this.gnome_auto_tiling.gnome_forest.forest.toplevels())
+        for (const { root: fork } of this.gnome_auto_tiling.gnome_forest.forest.trees)
             this.gnome_auto_tiling.gnome_forest.tile(fork, fork.area);
     }
 

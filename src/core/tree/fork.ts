@@ -47,7 +47,6 @@ export class Fork {
     orientation;
 
     orientation_changed: boolean = false;
-    is_root: boolean = false;
 
     smart_gapped: boolean = false;
 
@@ -136,6 +135,10 @@ export class Fork {
         this.detached = true;
         this.release(this.left_);
         if (this.right_) this.release(this.right_);
+    }
+
+    get is_root(): boolean {
+        return this.tree.root === this;
     }
 
     /** The index of the tree's workspace as it is now, or -1 if it has been removed */

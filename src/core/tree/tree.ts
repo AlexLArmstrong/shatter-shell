@@ -1,3 +1,5 @@
+import type { Fork } from './fork.js';
+
 /** The workspaces as the display server has them now */
 export interface WorkspaceList {
     /** The index that `workspace` has now, or -1 if it has been removed */
@@ -18,6 +20,8 @@ export interface WorkspaceList {
  * this one object, so that moving the tree only changes it once, and its forks can't disagree.
  */
 export class Tree {
+    readonly root: Fork;
+
     monitor: MonitorID;
 
     /**
@@ -34,10 +38,12 @@ export class Tree {
         workspace: object,
         on_primary_display: boolean,
         private readonly workspaces: WorkspaceList,
+        make_root: (tree: Tree) => Fork,
     ) {
         this.monitor = monitor;
         this.workspace = workspace;
         this.on_primary_display = on_primary_display;
+        this.root = make_root(this);
     }
 
     /** The index of the tree's workspace now, or -1 if it has been removed */

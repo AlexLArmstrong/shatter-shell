@@ -139,7 +139,7 @@ export class GnomeMonitors {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 
         const forest = this.gnome_auto_tiling.gnome_forest.forest;
-        for (const fork of forest.toplevels()) {
+        for (const { root: fork } of forest.trees) {
             this.gnome_layout.fit(forest, fork);
         }
     }
@@ -194,7 +194,10 @@ export class GnomeMonitors {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 
         const forest = this.gnome_auto_tiling.gnome_forest.forest;
-        const plan = this.monitors.plan(Array.from(forest.toplevels()), changes);
+        const plan = this.monitors.plan(
+            Array.from(forest.trees, tree => tree.root),
+            changes,
+        );
         if (!plan.length) return;
 
         const migrations = new Migrations(forest, plan, changes);

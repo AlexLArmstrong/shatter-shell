@@ -297,7 +297,7 @@ export class GnomeForest {
         }
 
         const trees: Array<TreeState> = [];
-        for (const fork of this.forest.toplevels()) {
+        for (const { root: fork } of this.forest.trees) {
             const windows: Array<WindowState> = [];
             for (const side of this.forest.iter(fork)) {
                 if (!side.is_leaf()) continue;
@@ -359,7 +359,7 @@ export class GnomeForest {
     /** The largest window on a monitor and workspace, if any is tiled there */
     largest_on_workspace(monitor: MonitorID, workspace: WorkspaceID): Window<GShatterWindow> | null {
         const tree = this.forest.find_tree([monitor, workspace]);
-        const largest = tree ? Trees.largest(this.forest, tree, this.size_of()) : null;
+        const largest = tree ? Trees.largest(this.forest, tree.root, this.size_of()) : null;
         return largest === null ? null : (this.windows.get(largest.id) ?? null);
     }
 

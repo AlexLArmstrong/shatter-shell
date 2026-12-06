@@ -37,7 +37,7 @@ export function tile_target(
     }
 
     const tree = forest.find_tree(id);
-    return { id, onto: tree ? largest(forest, tree, size_of) : null };
+    return { id, onto: tree ? largest(forest, tree.root, size_of) : null };
 }
 
 /**
@@ -75,7 +75,7 @@ export function largest(
  */
 export function unused_workspace(forest: Forest, monitor: MonitorID, moving: ReadonlySet<Fork>): WorkspaceID {
     const occupied = [];
-    for (const tree of forest.toplevels()) {
+    for (const { root: tree } of forest.trees) {
         if (tree.monitor === monitor && !moving.has(tree)) occupied.push(tree.workspace);
     }
 
@@ -131,7 +131,7 @@ function tree_area(forest: Forest, monitor: MonitorID, smart_gapped: boolean): M
 /** Starts a tree of one window on a monitor and workspace, without outer gaps if smart gaps are on */
 export function add_tree(forest: Forest, window: ShatterWindow, id: MonitorWorkspaceID): Fork {
     const smart_gapped = forest.env.smart_gaps();
-    const fork = forest.add_tree(window, tree_area(forest, id[0], smart_gapped), id);
+    const fork = forest.add_tree(window, tree_area(forest, id[0], smart_gapped), id).root;
     forest.on_attach(window);
     fork.smart_gapped = smart_gapped;
     return fork;
@@ -150,7 +150,7 @@ export function unsmart(forest: Forest, fork: Fork) {
  * smart-gapped tree has no outer gap, so it stays.
  */
 export function move_in(forest: Forest, change: number) {
-    for (const fork of forest.toplevels()) {
+    for (const { root: fork } of forest.trees) {
         if (fork.smart_gapped) continue;
 
         fork.area.x += change;
@@ -162,7 +162,7 @@ export function move_in(forest: Forest, change: number) {
 
 /** The trees of one window, which are the ones that smart gaps change */
 export function* lone_trees(forest: Forest): Generator<Fork, void> {
-    for (const fork of forest.toplevels()) {
+    for (const { root: fork } of forest.trees) {
         if (fork.right === null) yield fork;
     }
 }
@@ -216,7 +216,7 @@ export function settle(
 /** Untiles every window as auto-tiling stops, and returns the tab bars for the caller to destroy */
 export function release_all(forest: Forest): Array<TabBar> {
     const bars = [];
-    for (const tree of forest.toplevels()) {
+    for (const { root: tree } of forest.trees) {
         for (const side of forest.iter(tree)) {
             if (!side.is_leaf()) continue;
             for (const window of side.inner.windows) forest.on_detach(window);
