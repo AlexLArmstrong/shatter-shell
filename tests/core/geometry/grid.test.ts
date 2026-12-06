@@ -43,7 +43,6 @@ describe('grid_change', () => {
     test('is nothing when it would leave the monitors it overlaps, or overlap none', () => {
         assert.equal(grid_change(at(0, 0, 100, 100), cell, [-1, 0, 0, 0], monitors), null);
         assert.equal(grid_change(at(5000, 0, 100, 100), cell, [0, 0, 0, 0], monitors), null);
-        // Across both monitors, it must stay above the lower bottom of the two
         assert.equal(grid_change(at(900, 700, 200, 100), cell, [0, 1, 0, 0], monitors), null);
     });
 });

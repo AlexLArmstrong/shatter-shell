@@ -16,13 +16,7 @@ import type { MutterDesktop } from './mutter_desktop.js';
 import { place_of } from '../../core/desktop/desktop.js';
 import { GnomeTabBar } from '../tree/gnome_tab_bar.js';
 
-/**
- * The GNOME side of the workspaces: it connects to mutter's signals about them, and carries out what
- * the extension decides when the user switches workspace, a window moves to another one, or one is
- * added or removed.
- */
 export class GnomeWorkspaces {
-    /** The pending update of the trees after workspace changes, if one has been asked for */
     private changes: number | null = null;
 
     constructor(
@@ -48,7 +42,6 @@ export class GnomeWorkspaces {
         );
     }
 
-    /** Handles the windows that mutter moves to another workspace */
     listen() {
         this.gnome_windows.events.on('moved_workspace', window => this.on_window_moved(window));
     }
@@ -60,7 +53,6 @@ export class GnomeWorkspaces {
         }
     }
 
-    /** Activates a window on the workspace the user switched to, as {@link Windows.to_activate} picks it */
     private on_switched() {
         this.main_loop.later(() => {
             this.gnome_tiling_mode.exit_modes();
@@ -82,7 +74,6 @@ export class GnomeWorkspaces {
         });
     }
 
-    /** The managed windows on a workspace, in mutter's order */
     private *windows_on(workspace: WorkspaceID): Generator<Window<GShatterWindow>> {
         for (const meta of global.workspace_manager.get_workspace_by_index(workspace)?.list_windows() ?? []) {
             const window = this.gnome_windows.get_window(meta);
@@ -90,7 +81,6 @@ export class GnomeWorkspaces {
         }
     }
 
-    /** Handles a window that mutter moved to another workspace, as {@link Windows.workspace_moved} says */
     on_window_moved(window: Window<GShatterWindow>) {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 
@@ -113,15 +103,10 @@ export class GnomeWorkspaces {
         }
     }
 
-    /**
-     * Mutter renumbers the workspaces after the one removed, which trees needn't follow, as they keep
-     * the workspace itself rather than its index.
-     */
     private on_removed() {
         this.restack();
         this.schedule_changes();
 
-        // Fix phantom apps in dash
         const to_delete = [];
         for (const [window_id, window] of this.windows.entries()) {
             if (window.handle.actor_exists()) continue;
@@ -136,12 +121,6 @@ export class GnomeWorkspaces {
         for (const window_id of to_delete) this.windows.delete(window_id);
     }
 
-    /**
-     * Brings the trees up to date with what happened to the workspaces, once, when the main loop is
-     * next idle, by which time the signals for one change have all arrived. Asking again before then
-     * changes nothing, and what happened is worked out from how things are by then, so the signals
-     * that ask for it may come in any order.
-     */
     private schedule_changes() {
         if (this.changes !== null) return;
 
@@ -152,11 +131,6 @@ export class GnomeWorkspaces {
         });
     }
 
-    /**
-     * Places every stack's tab bar after a workspace switch, once, when the main loop is next idle.
-     * Each stack also places its own on every restack. Mutter shows every window of the new
-     * workspace, and each window that a stack hides hides itself again.
-     */
     private restack() {
         const source = GLib.idle_add(GLib.PRIORITY_LOW, () => {
             this.main_loop.timeouts.delete(source);

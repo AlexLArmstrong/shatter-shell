@@ -5,7 +5,6 @@ import { monitorID, workspaceID } from '../../../src/core/common/ids.js';
 import { type Desktop, here, place_of, placement } from '../../../src/core/desktop/desktop.js';
 import { FakeWindow } from '../../fakes/fake_window.js';
 
-/** A desktop where the user is on this monitor and workspace */
 function desktop_at(monitor: number, workspace: number): Desktop {
     return {
         active_monitor: () => monitorID(monitor),

@@ -32,12 +32,7 @@ import * as stack from '../tree/gnome_tab_bar.js';
 
 const { overview } = Main;
 
-/**
- * Connects GNOME's grabs of windows to the Grab service: it tells the service what happens, finds
- * what's around the window, and carries out what the service decides, through the auto-tiler.
- */
 export class GnomeGrab {
-    /** The timer that previews where a dragged window would go */
     private preview_timer: SignalID | null = null;
 
     constructor(
@@ -58,7 +53,6 @@ export class GnomeGrab {
         private readonly grab: Grab,
     ) {}
 
-    /** Connects to the signals of grabs, in the display and in the overview */
     attach() {
         const display = global.display;
 
@@ -93,7 +87,6 @@ export class GnomeGrab {
         );
     }
 
-    /** Lets go of the grab when its window is maximized while auto-tiling, or minimized */
     listen() {
         const events = this.gnome_windows.events;
         events.on('maximized', () => {
@@ -102,7 +95,6 @@ export class GnomeGrab {
         events.on('minimized', () => this.cancel());
     }
 
-    /** Ends the grab, if there is one, without dropping its window */
     cancel() {
         if (this.preview_timer !== null) {
             this.overlay.hide();
@@ -140,7 +132,6 @@ export class GnomeGrab {
         this.preview_timer = GLib.timeout_add(GLib.PRIORITY_LOW, 200, () => this.preview(win, workspace));
     }
 
-    /** Shows where the dragged window would go, while it's still being dragged */
     private preview(win: Window<GShatterWindow>, workspace: WorkspaceID): boolean {
         this.overlay.hide();
 
@@ -152,7 +143,6 @@ export class GnomeGrab {
 
         const [cursor, monitor] = this.desktop.pointer();
 
-        // The tiled window under the pointer, or else the window's sibling in its fork
         let attach_to: Window<GShatterWindow> | null = null;
         for (const found of this.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
             if (found !== win && gnome_forest.forest.is_tiled(found.handle)) {
@@ -280,7 +270,6 @@ export class GnomeGrab {
         }
     }
 
-    /** Resizes the window's tree, as the window was resized by `movement` */
     private resize(win: Window<GShatterWindow>, movement: Movement) {
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest) return;

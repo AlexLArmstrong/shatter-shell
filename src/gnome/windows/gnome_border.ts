@@ -11,20 +11,13 @@ import type { GnomeWindows } from './gnome_windows.js';
 import * as utils from '../common/utils.js';
 import { DEFAULT_HINT_COLOR } from '../settings/settings.js';
 
-/** Contains SourceID of an active hint operation. */
 let ACTIVE_HINT_SHOW_ID: number | null = null;
 
-/**
- * The active hint of a window: the border drawn around it while it has the focus, and around its tab
- * bar if it's in a stack. Its color is also the overlay's.
- */
 export class GnomeBorder {
-    /** The border's actor, until the window is destroyed */
     actor: St.Bin | null = new St.Bin({
         style_class: 'shatter-shell-active-hint shatter-shell-border-normal',
     });
 
-    /** The width of the border, from the theme */
     private size = 0;
 
     constructor(
@@ -73,9 +66,7 @@ export class GnomeBorder {
         this.update_hint_colors();
     }
 
-    /** Gives the border the hint color, and the overlay the same color, but faint */
     private update_hint_colors() {
-        // TODO: Probably move overlay color/opacity to prefs.js in future.
         const overlay_alpha_uint8 = 77;
 
         const settings = this.settings;
@@ -83,7 +74,6 @@ export class GnomeBorder {
         let [valid, overlay_color] = Cogl.Color.from_string(hint_color_rgba);
 
         if (!valid || utils.is_dark(overlay_color)) {
-            // too dark, use the blue overlay
             [, overlay_color] = Cogl.Color.from_string(DEFAULT_HINT_COLOR);
         }
 
@@ -121,10 +111,8 @@ export class GnomeBorder {
                 if (this.window.meta.appears_focused) {
                     border.show();
 
-                    // Focus will be re-applied to fix windows moving across workspaces
                     let applications = 0;
 
-                    // Ensure that the border is shown
                     if (ACTIVE_HINT_SHOW_ID !== null) GLib.source_remove(ACTIVE_HINT_SHOW_ID);
                     ACTIVE_HINT_SHOW_ID = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
                         if ((applications > 4 && !this.window.same_workspace()) || !permitted()) {
@@ -141,11 +129,6 @@ export class GnomeBorder {
         }
     }
 
-    /**
-     * Places the border directly above the window, so that whatever mutter stacks above the window,
-     * such as its dialogs or an always-on-top window, covers its border too. Mutter reorders the window
-     * actors whenever it restacks, so GnomeWindows calls this on every restack for the focused window.
-     */
     restack() {
         this.update_layout();
         if (
@@ -179,7 +162,6 @@ export class GnomeBorder {
             let dimensions: [number, number, number, number] | null = null;
 
             if (tabs) {
-                // Around the tab bar too, unless the window fills its monitor or is grabbed
                 const tab_height = borderSize === 0 || this.window.grab ? 0 : tabs.tab_height;
 
                 dimensions = [

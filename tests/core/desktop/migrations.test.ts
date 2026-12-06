@@ -12,7 +12,6 @@ import { Forest, type TreeEnv } from '../../../src/core/tree/forest.js';
 const at = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height });
 const info = (x: number): MonitorInfo => ({ area: at(x, 0, 1000, 500), ws: at(x, 0, 1000, 500) });
 
-/** A forest with workspaces A, B and C, with a tree of one window on each monitor and workspace in `trees` */
 function forest_of(trees: Array<[monitor: number, workspace: number]>) {
     const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }, { name: 'C' }];
     const env: TreeEnv = {
@@ -40,7 +39,6 @@ function forest_of(trees: Array<[monitor: number, workspace: number]>) {
 
 describe('Migrations', () => {
     test('the trees of a removed monitor take the free workspaces of the one they go to', () => {
-        // Monitor 1 is removed. Its trees on workspaces 0 and 1 go to monitor 0, whose tree stays on 0.
         const { forest, forks, layout } = forest_of([
             [0, 0],
             [1, 0],
@@ -64,7 +62,6 @@ describe('Migrations', () => {
     });
 
     test('a moving tree keeps its workspace until its turn, but leaves it free for the others', () => {
-        // Monitor 1's trees on workspaces 1 and 2 move to monitor 0, which keeps none of its trees
         const { forest, forks, layout } = forest_of([
             [1, 1],
             [1, 2],
@@ -77,15 +74,12 @@ describe('Migrations', () => {
         assert.equal(first!.workspace, 1);
         assert.equal(second!.workspace, 2);
 
-        // The first tree to arrive on a monitor whose trees didn't stay gets its first workspace
         assert.equal(migrations.apply(layout, plan[0]!), 0);
-        // The waiting tree is still where its windows are
         assert.equal(second!.workspace, 2);
         assert.equal(migrations.apply(layout, plan[1]!), 1);
     });
 
     test('a tree that stays on its monitor, but whose workspace was removed, takes a free one', () => {
-        // Workspace B is removed before the trees settled, and monitor 1 is added, which moves nothing
         const { forest, forks, layout, workspaces } = forest_of([
             [0, 0],
             [0, 1],
@@ -98,7 +92,6 @@ describe('Migrations', () => {
         const plan = plan_migrations(forks, changes, new Map([[monitorID(0), info(0)]]));
         const migrations = new Migrations(forest, plan, changes);
 
-        // Workspace 1 is the last one, which is kept empty, so a workspace is added for it
         assert.deepEqual(
             plan.map(step => migrations.apply(layout, step)),
             [0, 2],

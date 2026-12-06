@@ -1,8 +1,3 @@
-/**
- * Giving the leaves of a forest tabs, which lets them hold more than one window, and taking them
- * away, and moving windows into and out of the stacks that they make
- */
-
 import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
@@ -13,7 +8,6 @@ import { Orientation } from './orientation.js';
 import { Direction } from './placement.js';
 import * as Trees from './trees.js';
 
-/** Gives a leaf tabs, along with the tab bar that draws them, so that it can hold more windows */
 export function add_tabs(leaf: node.NodeLeaf, make_bar: (leaf: node.NodeLeaf) => TabBar) {
     if (leaf.tabbed) return;
 
@@ -21,7 +15,6 @@ export function add_tabs(leaf: node.NodeLeaf, make_bar: (leaf: node.NodeLeaf) =>
     leaf.bar = make_bar(leaf);
 }
 
-/** Takes the tabs from a leaf of one window, which releases the window */
 export function remove_tabs(leaf: node.NodeLeaf) {
     leaf.bar?.destroy();
 
@@ -29,12 +22,6 @@ export function remove_tabs(leaf: node.NodeLeaf) {
     leaf.bar = null;
 }
 
-/**
- * Toggles the tabs of the leaf of `fork` that holds `window`. A leaf of one window without tabs
- * gets them when `toggled`. A stack of only this window loses them, and a top fork that is left
- * with its one leaf gives it to its parent. Returns the fork to lay out again, or null if nothing
- * changed.
- */
 export function unstack(
     forest: Forest,
     fork: Fork,
@@ -45,7 +32,6 @@ export function unstack(
     if (toggled && fork.left.is_window(window.id)) {
         add_tabs(fork.left.inner, make_bar);
     } else if (fork.left.is_in_stack(window.id)) {
-        // Only a stack of one window loses its tabs
         if (fork.left.inner.windows.length !== 1) return null;
 
         remove_tabs(fork.left.inner);
@@ -60,11 +46,9 @@ export function unstack(
         return null;
     }
 
-    // The fork may have given its leaf to its parent
     return forest.fork_of(window);
 }
 
-/** Gives the leaf of a window tabs, if it has none yet, and returns the fork to lay out again */
 export function create_stack(
     forest: Forest,
     window: ShatterWindow,
@@ -80,13 +64,6 @@ export function create_stack(
     return fork;
 }
 
-/**
- * Puts a window that isn't tiled beside a stack, on the side of `direction`, and turns them to line
- * up that way: into a new fork with the stack, or into the fork's empty side. A window that is
- * tiled already is refused, since it would then be in two leaves. Says whether it was put there.
- *
- * @param is_left Whether the stack is the fork's left side
- */
 export function put_beside_stack(
     forest: Forest,
     fork: Fork,
@@ -127,19 +104,11 @@ export function put_beside_stack(
     return true;
 }
 
-/** What {@link move_beside_stack} changed */
 export interface MovedBesideStack {
-    /** The fork that the window left, if it's still in the tree */
     left: Fork | null;
-    /** The fork of the stack that the window is beside now, or null if the stack had gone, which leaves the window untiled */
     beside: Fork | null;
 }
 
-/**
- * Moves a tiled window from its place to beside the stack of `target`, on the side of `direction`,
- * as dropping it on the stack's edge does. It leaves its place first, which may change the fork
- * that holds the stack, so the stack is found after that.
- */
 export function move_beside_stack(
     forest: Forest,
     window: ShatterWindow,
@@ -159,11 +128,6 @@ export function move_beside_stack(
     return { left, beside: fork };
 }
 
-/**
- * Moves a window of a stack in a direction. Left and right move its tab, and it leaves the stack
- * at its end, or always when `leave`. Up and down always leave. A window that leaves goes beside
- * the stack, as {@link put_beside_stack} puts it. Says whether it left.
- */
 export function move_in_stack(
     forest: Forest,
     fork: Fork,

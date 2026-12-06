@@ -11,10 +11,6 @@ import type { GnomeWindows } from '../windows/gnome_windows.js';
 
 import { Direction } from '../../core/tree/placement.js';
 
-/**
- * The extension's keys, and what they do: the global ones, and those for the focused window, which
- * give way to the tiling mode's own keys while it's on
- */
 export class Keybindings {
     global;
     window_focus;

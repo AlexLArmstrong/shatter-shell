@@ -4,13 +4,11 @@ import { describe, test } from 'node:test';
 import { type TilingRules, Window } from '../../../src/core/windows/window.js';
 import { FakeWindow } from '../../fakes/fake_window.js';
 
-/** Rules with no size limit, under which only the class 'Floats' floats */
 const rules = (oversized: [number, number] = [0, 0]): TilingRules => ({
     oversized: () => oversized,
     shall_float: wm_class => wm_class === 'Floats',
 });
 
-/** A window of the fake's defaults, changed by `change` */
 function window(change: (handle: FakeWindow) => void = () => {}) {
     const handle = new FakeWindow(1);
     change(handle);

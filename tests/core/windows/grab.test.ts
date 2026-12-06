@@ -9,7 +9,6 @@ import { FakeWindow } from '../../fakes/fake_window.js';
 
 const at = (x: number, y: number, width = 100, height = 100): Rect => ({ x, y, width, height });
 
-/** A drop of a tiled window with the auto-tiler on, with the pointer at (50, 50) */
 function drop(changes: Partial<Drop> = {}): Drop {
     return {
         kind: GrabKind.Move,
@@ -25,7 +24,6 @@ function drop(changes: Partial<Drop> = {}): Drop {
     };
 }
 
-/** A window grabbed at (0, 0), and the grab */
 function grabbed(kind = GrabKind.Move) {
     const window = new FakeWindow(1, at(0, 0));
     const grab = new Grab();

@@ -13,11 +13,6 @@ import type { ExtensionSettings } from './settings.js';
 
 import * as Trees from '../../core/tree/trees.js';
 
-/**
- * The GNOME side of the layout's sizes: it reads the gaps from the settings, and the scale factor
- * from the theme, whenever they change. It puts them in {@link LayoutSizes}, and lays out the trees
- * again, or snaps the windows to the grid again when nothing is tiled.
- */
 export class GnomeSizes {
     constructor(
         private readonly settings: ExtensionSettings,
@@ -30,7 +25,6 @@ export class GnomeSizes {
         private readonly gnome_grid: GnomeGrid,
     ) {}
 
-    /** Reads the sizes from the settings, as the extension starts */
     load() {
         this.sizes.set_gap_inner(this.settings.get_gap_inner());
         this.sizes.set_gap_outer(this.settings.get_gap_outer());
@@ -81,7 +75,6 @@ export class GnomeSizes {
     private on_scale() {
         const change = this.sizes.set_scale(St.ThemeContext.get_for_stage(global.stage).scale_factor);
 
-        // Both retile, with the new inner gap too
         if (change !== 0) {
             this.move_in(change);
         } else {
@@ -89,7 +82,6 @@ export class GnomeSizes {
         }
     }
 
-    /** Lays out every tree again where it is */
     private retile() {
         if (!this.gnome_auto_tiling.gnome_forest) {
             this.snap_again();
@@ -100,7 +92,6 @@ export class GnomeSizes {
             this.gnome_auto_tiling.gnome_forest.tile(fork, fork.area);
     }
 
-    /** Moves every tree `change` pixels further in from its monitor's edges, and lays it out again */
     private move_in(change: number) {
         if (!this.gnome_auto_tiling.gnome_forest) {
             this.snap_again();
@@ -111,7 +102,6 @@ export class GnomeSizes {
         this.retile();
     }
 
-    /** Snaps the windows that are snapped to the grid to it again */
     private snap_again() {
         for (const window_id of this.gnome_grid.snapped) {
             const window = this.windows.get(window_id);

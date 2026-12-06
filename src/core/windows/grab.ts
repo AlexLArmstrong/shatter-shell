@@ -22,7 +22,6 @@ export interface Target {
     frame: Mtk.Rectangle;
     sibling: boolean;
     fork_area: Mtk.Rectangle;
-    /** Whether the dragged window is in a stack (not the target) */
     in_stack: boolean;
 }
 
@@ -37,7 +36,6 @@ export class Grab {
         return this.session?.window === window;
     }
 
-    /** @returns Whether to preview where the window would go */
     start(window: ShatterWindow, kind: GrabKind, in_overview: boolean): boolean {
         const { x, y, width, height } = window.frame();
         this.session = { window, rect: Mtk.Rectangle.new(x, y, width, height) };
@@ -59,7 +57,6 @@ export class Grab {
         return contains(start, pointer) && !in_tree ? DropAction.Reflow : DropAction.Place;
     }
 
-    /** NONE after a click on a resize edge, which begins and ends a grab */
     resized(window: ShatterWindow): Movement {
         const start = this.session?.rect;
         return start === undefined ? Movement.NONE : calculate(start, window.frame());

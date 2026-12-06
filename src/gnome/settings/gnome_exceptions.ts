@@ -18,12 +18,7 @@ import { extension_path } from '../common/paths.js';
 import * as utils from '../common/utils.js';
 import * as add_exception from './dialog_add_exception.js';
 
-/**
- * The GNOME side of the floating exceptions: it opens their dialog, lets the user pick a window in
- * the overview to add one for, and applies the exceptions to the windows when they change.
- */
 export class GnomeExceptions {
-    /** Whether the user is picking a window in the overview to add an exception for */
     picking: boolean = false;
 
     constructor(
@@ -36,14 +31,12 @@ export class GnomeExceptions {
         private readonly gnome_auto_tiling: GnomeAutoTiling,
     ) {}
 
-    /** Adds an exception for the window that the user picked, once it's focused */
     listen() {
         this.gnome_windows.events.on('focused', window => {
             if (this.picking) this.add(window);
         });
     }
 
-    /** Opens the dialog that lists the exceptions, in a process of its own */
     open() {
         const path = extension_path() + '/apps/floating_exceptions/main.js';
 
@@ -81,7 +74,6 @@ export class GnomeExceptions {
         ipc.stdout.read_line_async(0, ipc.cancellable, generator);
     }
 
-    /** Shows the overview, for the user to pick the window to add an exception for */
     private pick() {
         const source = GLib.timeout_add(GLib.PRIORITY_LOW, 100, () => {
             this.picking = true;
@@ -93,32 +85,26 @@ export class GnomeExceptions {
         this.main_loop.timeouts.add(source);
     }
 
-    /** Asks whether to add an exception for the picked window's app, or for only that window */
     add(win: Window<GShatterWindow>) {
         this.picking = false;
 
         const dialog = new add_exception.AddExceptionDialog(
-            // Cancel
             () => this.open(),
-            // this_app
             () => {
                 const app = win.app_class();
                 if (app !== null) this.conf.add_app_exception(app);
                 this.open();
             },
-            // current-window
             () => {
                 const wm_class = win.handle.wm_class();
                 if (wm_class !== null) this.conf.add_window_exception(wm_class, win.handle.title());
                 this.open();
             },
-            // Reload the tiling config on dialog close
             () => void this.reload(),
         );
         dialog.open();
     }
 
-    /** Reads the exceptions again, and tiles and untiles the windows as they say now */
     private async reload() {
         await this.conf.reload();
 

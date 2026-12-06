@@ -12,15 +12,9 @@ import { Indicator } from './gnome/controls/panel_settings.js';
 const { layoutManager, overview, panel, screenShield } = Main;
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 
-/**
- * The extension's start and stop: what GNOME's enable and disable do with the extension's parts, which
- * build_parts builds once
- */
 export class Ext {
-    /** Set while the screen is locked, as GNOME disables the extension then, which keeps running */
     private was_locked = false;
 
-    /** The extension's menu in the panel, while the extension is enabled */
     private indicator: Indicator | null = null;
 
     constructor(private readonly parts: Parts) {
@@ -29,7 +23,6 @@ export class Ext {
         });
     }
 
-    /** Starts the extension, or keeps it going after the screen was unlocked */
     enable(extension: Extension) {
         const { parts } = this;
 
@@ -67,10 +60,6 @@ export class Ext {
         }
     }
 
-    /**
-     * Stops the extension, unless the screen is locked, when it keeps running, which it says by
-     * returning false
-     */
     disable(): boolean {
         const { parts } = this;
 
@@ -103,7 +92,6 @@ export class Ext {
         this.parts.gnome_grab.cancel();
     }
 
-    /** Connects to GNOME's signals, and adds the windows that are there already */
     private attach() {
         this.parts.gnome_theme.attach();
 
@@ -141,7 +129,6 @@ export class Ext {
             }),
         );
 
-        // We have to connect this signal in an idle_add; otherwise work areas stop being calculated
         this.parts.main_loop.later(() => {
             if (screenShield?.locked) this.parts.gnome_monitors.update();
 
@@ -175,7 +162,6 @@ export class Ext {
         }
     }
 
-    /** Disconnects from GNOME's signals, and stops what's pending */
     private detach() {
         this.parts.signals.disconnect_all();
 

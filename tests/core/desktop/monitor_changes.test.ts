@@ -95,7 +95,6 @@ describe('plan_migrations', () => {
     });
 
     test('a tree follows only the change of the monitor it was on', () => {
-        // Monitor 0 is removed, so 1 and 2 become 0 and 1. The tree from 2 goes to 1, not on to 0.
         const tree = { monitor: 2 };
         const changes = new Map([
             [2, 1],

@@ -14,31 +14,15 @@ const YPOS = 'y' as const;
 const WIDTH = 'width' as const;
 const HEIGHT = 'height' as const;
 
-/**
- * A tiling fork contains two children nodes, which may either be leaves or sub-forks.
- *
- * Only the top fork of a tree may have just one child, its left: a fork below it that is left with
- * one child is replaced by that child.
- */
 let next_fork_id = 1;
 
 export class Fork {
     private left_!: Node;
     private right_: Node | null = null;
-    /**
-     * The fork that holds this one, or null for the top fork of a tree and a fork that has been
-     * dropped. Only the fork that takes or drops this one sets it.
-     */
     parent: Fork | null = null;
     area: Mtk.Rectangle;
-    /** A number that tells forks apart in logs */
     readonly id: number = next_fork_id++;
-    /**
-     * Whether the fork has left the tree. A node of the tree that still links to it is out of date,
-     * so walks of the tree skip it.
-     */
     detached: boolean = false;
-    /** The tree's monitor and workspace, which all of its forks share */
     readonly tree: Tree;
     length_left: number;
     prev_length_left: number;
@@ -50,7 +34,6 @@ export class Fork {
 
     smart_gapped: boolean = false;
 
-    /** Tracks toggle count so that we may swap sides when toggled twice */
     private n_toggled: number = 0;
 
     constructor(left: Node, right: Node | null, area: Mtk.Rectangle, root: Tree, orientation = Orientation.HORIZONTAL) {
@@ -63,7 +46,6 @@ export class Fork {
         this.orientation = orientation;
     }
 
-    /** The left side, which every fork has. A fork takes the node it's given, and drops the one before. */
     get left(): Node {
         return this.left_;
     }
@@ -75,7 +57,6 @@ export class Fork {
         if (old) this.drop(old);
     }
 
-    /** The right side, which only the top fork of a tree may lack */
     get right(): Node | null {
         return this.right_;
     }
@@ -87,14 +68,12 @@ export class Fork {
         if (old) this.drop(old);
     }
 
-    /** Whether one of the sides is this fork or leaf */
     private holds(inner: Fork | NodeLeaf): boolean {
         return [this.left_, this.right_].some(
             side => side && (side.inner.kind === node.NodeKind.FORK ? side.inner.fork : side.inner) === inner,
         );
     }
 
-    /** Becomes the parent of a side it now holds */
     private take(side: Node) {
         const inner = side.inner;
         if (inner.kind === node.NodeKind.FORK) {
@@ -105,13 +84,11 @@ export class Fork {
         }
     }
 
-    /** Stops being the parent of a side that it no longer holds */
     private drop(side: Node) {
         const inner = side.inner;
         if (!this.holds(inner.kind === node.NodeKind.FORK ? inner.fork : inner)) this.release(side);
     }
 
-    /** Stops being the parent of a side, if it still is */
     private release(side: Node) {
         const inner = side.inner;
         if (inner.kind === node.NodeKind.FORK) {
@@ -130,7 +107,6 @@ export class Fork {
         if (window.leaf === leaf) window.leaf = null;
     }
 
-    /** Leaves the tree, letting go of its sides, which a fork that took them keeps */
     leave() {
         this.detached = true;
         this.release(this.left_);
@@ -141,12 +117,10 @@ export class Fork {
         return this.tree.root === this;
     }
 
-    /** The index of the tree's workspace as it is now, or -1 if it has been removed */
     get workspace(): WorkspaceID {
         return workspaceID(this.tree.index());
     }
 
-    /** Moves the tree to the workspace that has this index now */
     set workspace(workspace: WorkspaceID) {
         this.tree.move_to(workspace);
     }
@@ -210,7 +184,6 @@ export class Fork {
         return this.is_horizontal() ? this.area.width : this.area.height;
     }
 
-    /** Puts window `b` where `a` is in a leaf of this fork, once the returned function is called */
     replace_window(a: WindowId, b: ShatterWindow): (() => void) | null {
         const side = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
         if (!side?.is_leaf()) return null;
@@ -224,7 +197,6 @@ export class Fork {
         return this.area;
     }
 
-    /** Sets the length of the left side, leaving at least 256 pixels on either side */
     set_ratio(left_length: number): Fork {
         const fork_len = this.is_horizontal() ? this.area.width : this.area.height;
         const clamped = Math.round(Math.max(256, Math.min(fork_len - 256, left_length)));
@@ -233,7 +205,6 @@ export class Fork {
         return this;
     }
 
-    /** Works out where the windows of this fork go, in `area` */
     measure(layout: Layout, area: Mtk.Rectangle) {
         let ratio = null;
 
@@ -308,7 +279,6 @@ export class Fork {
         }
     }
 
-    /** Turns the fork the other way, and swaps its sides every second time */
     toggle_orientation() {
         this.orientation = this.orientation === Orientation.HORIZONTAL ? Orientation.VERTICAL : Orientation.HORIZONTAL;
 

@@ -13,7 +13,6 @@ export function bench<T>(name: string, callback: () => T): T {
     return value;
 }
 
-/* A unit square at the cursor's position */
 export function cursor_rect(): Mtk.Rectangle {
     const [x, y] = global.get_pointer();
     return new Mtk.Rectangle({

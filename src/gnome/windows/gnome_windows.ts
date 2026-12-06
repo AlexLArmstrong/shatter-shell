@@ -28,45 +28,22 @@ const wom = global.workspace_manager;
 const wim = global.window_manager;
 const { modalActorFocusStack } = Main;
 
-/**
- * What happens to the managed windows, which the parts above GnomeWindows listen to, so that it
- * doesn't need to know them
- */
 export type WindowEvents = {
-    /**
-     * A window was added. A listener that takes over focuses it with `focus` itself, such as once it
-     * has tiled it, and otherwise it's focused once no window is queued to move any more.
-     */
     created: [window: Window<mutter.GShatterWindow>, actor: Meta.WindowActor, focus: () => void];
-    /** A window is going, while it's still in the tree */
     destroyed: [window: Window<mutter.GShatterWindow>];
     focused: [window: Window<mutter.GShatterWindow>];
-    /** The focus went to no window, or to the desktop. A listener that takes over puts it back. */
     focus_lost: [];
-    /** A window was maximized or unmaximized */
     maximized: [window: Window<mutter.GShatterWindow>];
-    /** A window went fullscreen, or left it */
     fullscreened: [window: Window<mutter.GShatterWindow>];
-    /** A tilable window was resized or moved, and has settled */
     resized: [window: Window<mutter.GShatterWindow>];
-    /** A tilable window was minimized or shown again */
     minimized: [window: Window<mutter.GShatterWindow>];
-    /** Mutter moved a tilable window to another workspace */
     moved_workspace: [window: Window<mutter.GShatterWindow>];
-    /** Whether a window may be tiled changed */
     tilable_changed: [window: Window<mutter.GShatterWindow>, tilable: boolean];
 };
 
-/**
- * The GNOME side of the windows that the extension manages: it connects to mutter's signals about
- * them, creates and forgets them, and carries out what the Windows service decides when they're
- * focused, minimized, maximized or closed. What the parts above it do then, they do as they listen
- * to its {@link WindowEvents}.
- */
 export class GnomeWindows {
     readonly events = new Events<WindowEvents>();
 
-    /** Where windows are queued to move, until they're moved */
     readonly movements = new Map<WindowId, Mtk.Rectangle>();
 
     private readonly size_requests: Map<GObject.Object, SignalID> = new Map();
@@ -83,7 +60,6 @@ export class GnomeWindows {
         private readonly make_handle: (window_id: WindowId, meta: Meta.Window, app: Shell.App) => mutter.GShatterWindow,
     ) {}
 
-    /** Connects to mutter's signals about windows */
     attach() {
         this.signals.connect(this.settings.ext, settings =>
             settings.connect('changed::active-hint', () => this.show_border_on_focused()),
@@ -110,8 +86,6 @@ export class GnomeWindows {
             }),
         );
 
-        // Mutter reorders the window actors whenever it restacks, which can leave the border of the
-        // focused window anywhere among them
         this.signals.connect(display, () =>
             display.connect('restacked', () => {
                 this.get_focused_window()?.handle.border.restack();
@@ -132,19 +106,15 @@ export class GnomeWindows {
         );
     }
 
-    /** Connects to mutter's changes of focus, which only works once the shell is idle after starting */
     attach_focus() {
         this.signals.connect(display, () =>
             display.connect('notify::focus-window', () => {
-                // Disallow refocus if a modal window is active
                 if (Main.modalCount !== 0 && modalActorFocusStack.length) {
                     const { actor } = modalActorFocusStack[0]!;
                     if (!('style_class' in actor)) return;
                     if (actor.style_class !== 'switcher-popup') return;
                 }
 
-                // Delay in case the focused window was not focused yet.
-                // Note: Fixes Intellij IDE windows.
                 this.main_loop.later(() => {
                     const meta_window = global.display.get_focus_window() as Meta.Window | null;
                     const focused =
@@ -174,7 +144,6 @@ export class GnomeWindows {
         );
     }
 
-    /** Puts the focus back on the window that had it last, if it's shown where the user is */
     refocus() {
         const window = this.windows.refocus_target(this.focus_history);
 
@@ -185,7 +154,6 @@ export class GnomeWindows {
         }
     }
 
-    /** Disconnects from every window, and stops the pending size updates */
     detach() {
         for (const win of this.windows.values()) {
             for (const signal of win.handle.signals) win.handle.meta.disconnect(signal);
@@ -205,7 +173,6 @@ export class GnomeWindows {
         return this.tab_list(Meta.TabList.NORMAL_ALL, workspace);
     }
 
-    /** Connects to a window signal, which is disconnected with the window's tilable signals */
     connect_meta(
         win: Window<mutter.GShatterWindow>,
         signal: keyof Meta.Window.SignalSignatures,
@@ -221,11 +188,6 @@ export class GnomeWindows {
         return id;
     }
 
-    /**
-     * Connects an event that only calls `func` if the window isn't {@link GShatterWindow.blocked}.
-     *
-     * See also {@link size_signals_block} and {@link size_signals_unblock}.
-     */
     connect_size_signal(
         win: Window<mutter.GShatterWindow>,
         signal: keyof Meta.Window.SignalSignatures,
@@ -236,7 +198,6 @@ export class GnomeWindows {
         });
     }
 
-    /** Connects the signals of every window again, as the extension is enabled again */
     reconnect_each_windows_signals() {
         for (const window of this.windows.values()) {
             this.disconnect_tilable_window_signals(window);
@@ -246,7 +207,6 @@ export class GnomeWindows {
         }
     }
 
-    /** Calls a function once no window is queued to move any more */
     private when_moved(func: () => void) {
         if (this.movements.size === 0) {
             func();
@@ -263,14 +223,12 @@ export class GnomeWindows {
         this.main_loop.timeouts.add(source);
     }
 
-    /** Runs `react` from the main loop, once it's idle, if the window is still there by then */
     private later(win: Window<mutter.GShatterWindow>, react: () => void) {
         this.main_loop.later(() => {
             if (win.handle.actor_exists()) react();
         });
     }
 
-    /** Adds a window that mutter created, once the main loop is idle, if it has an actor by then */
     add_later(meta: Meta.Window) {
         this.main_loop.later(() => {
             const actor = meta.get_compositor_private<Meta.WindowActor | null>();
@@ -278,15 +236,12 @@ export class GnomeWindows {
         });
     }
 
-    /** Queues a movement of the window to `rect`, which is carried out once the main loop is idle */
     move_later(window: Window<mutter.GShatterWindow>, rect: Mtk.Rectangle) {
         this.movements.set(window.id, rect);
         this.main_loop.later(() => this.move(window));
     }
 
-    /** Carries out the movement queued for the window, if there still is one */
     move(window: Window<mutter.GShatterWindow>) {
-        // A window without its actor any more has gone
         if (!window.handle.actor_exists()) return;
 
         const movement = this.movements.get(window.id);
@@ -450,11 +405,6 @@ export class GnomeWindows {
         this.reconsider(win, false);
     }
 
-    /**
-     * Looks at whether a window may be tiled again, after something about it changed. It connects to the
-     * signals that only a tilable window needs, or disconnects from them, and, when `update`, tells the
-     * listeners, which tile or untile it.
-     */
     reconsider(window: Window<mutter.GShatterWindow>, update: boolean = true) {
         const tilable = window.is_tilable(this.rules);
         if (window.handle.was_tilable === tilable) return;
@@ -490,7 +440,6 @@ export class GnomeWindows {
         return matched;
     }
 
-    /** The id of a mutter window, which is added to the managed windows the first time it's asked for */
     window_id(meta: Meta.Window): WindowId | null {
         const window_id = meta.get_stable_sequence();
         if (this.windows.has(window_id)) return window_id;
@@ -518,7 +467,6 @@ export class GnomeWindows {
         return window_id;
     }
 
-    /** The windows under the pointer */
     *windows_at_pointer(cursor: Mtk.Rectangle, monitor: MonitorID, workspace: WorkspaceID) {
         for (const window of this.windows.values()) {
             if (

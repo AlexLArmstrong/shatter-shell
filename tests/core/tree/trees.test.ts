@@ -12,7 +12,6 @@ describe('Trees', () => {
         const layout = (forest: Forest) =>
             forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });
 
-        /** A forest with workspaces A, B and C, and a tree of one window on each workspace in `trees` */
         function forest_of(trees: Array<[monitor: number, workspace: number]>) {
             const { env, workspaces, screen } = env_of([1, 2, 3, 4]);
             workspaces.push({ name: 'C' });
@@ -29,9 +28,7 @@ describe('Trees', () => {
                 [0, 2],
             ]);
             assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set()), 1);
-            // A tree that is moving leaves its workspace
             assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set([forks[0]!])), 0);
-            // Trees on other monitors don't count
             assert.equal(Trees.unused_workspace(forest, monitorID(1), new Set()), 0);
         });
 
@@ -190,7 +187,6 @@ describe('Trees', () => {
         test('a window that moved on its own is tiled where it is now', () => {
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
-            // Two workspaces on, as one on would fit a workspace inserted before the tree
             const a = { name: 'A' };
             const c = { name: 'C' };
             const retiled: Array<number> = [];

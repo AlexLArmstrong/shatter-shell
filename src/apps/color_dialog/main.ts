@@ -9,9 +9,8 @@ const EXT_PATH_DEFAULTS = [
     GLib.get_home_dir() + '/.local/share/gnome-shell/extensions/',
     '/usr/share/gnome-shell/extensions/',
 ];
-const DEFAULT_HINT_COLOR = 'rgba(53, 132, 228, 1)'; // adwaita blue
+const DEFAULT_HINT_COLOR = 'rgba(53, 132, 228, 1)';
 
-/** Look for the extension in path */
 function getExtensionPath(uuid: string) {
     let ext_path = null;
 
@@ -32,7 +31,6 @@ function getSettings(schema: string) {
     const extensionPath = getExtensionPath('shatter-shell@adilhanney.com');
     if (!extensionPath) throw new Error('getSettings() can only be called when extension is available');
 
-    // The following will load a custom path for a user defined gsettings/schemas folder
     const GioSSS = Gio.SettingsSchemaSource;
     const schemaDir = extensionPath.get_child('schemas');
 
@@ -47,10 +45,6 @@ function getSettings(schema: string) {
     }
     return new Gio.Settings({ settings_schema: schemaObj });
 }
-/**
- * Launch a Gtk.ColorDialog. And then save the color RGBA/alpha values in GSettings of shatter-shell.
- * Using the settings.connect('changed') mechanism, the extension is able to listen to when the color changes in realtime.
- */
 function launch_color_dialog(application: Gtk.Application) {
     const settings = getSettings('org.gnome.shell.extensions.shatter-shell');
 
@@ -74,9 +68,7 @@ function launch_color_dialog(application: Gtk.Application) {
             const rgba = color_dialog.choose_rgba_finish(result);
             settings.set_string('hint-color-rgba', rgba.to_string());
             Gio.Settings.sync();
-        } catch {
-            /* Dialog dismissed by user */
-        }
+        } catch {}
         win.close();
         application.quit();
     });

@@ -28,7 +28,6 @@ const wom = global.workspace_manager;
 
 export const window_tracker = Shell.WindowTracker.get_default();
 
-/** What kind of window mutter says `meta` is */
 export function window_kind(meta: Meta.Window): WindowKind {
     switch (meta.get_window_type()) {
         case Meta.WindowType.NORMAL:
@@ -42,36 +41,23 @@ export function window_kind(meta: Meta.Window): WindowKind {
     }
 }
 
-/** What a window's drawing needs to know about the stack it's in, which only the tree knows */
 export interface StackLookup {
-    /**
-     * The window's stack, if it's in one with a tab bar: the height that the tab bar takes above it,
-     * and whether the stack hides the window, as it isn't the active tab. It's looked up in the tree
-     * whenever it's asked, so that a window that has left its stack, by whatever way, is never kept
-     * hidden.
-     */
     tabs_of(window: ShatterWindow): { tab_height: number; hides: boolean } | null;
 }
 
 export class GShatterWindow implements ShatterWindow {
     id: WindowId;
 
-    /** The name of the window's app */
     private readonly name_: string;
 
     signals: Array<SignalID> = [];
 
-    /** The signals connected on the window while it's tilable, which are also in {@link signals} */
     tilable_signals: Array<SignalID> = [];
 
     meta: Meta.Window;
     leaf: NodeLeaf | null = null;
     grab: boolean = false;
     activate_after_move: boolean = false;
-    /**
-     * Where the window was tiled before it was minimized: its fork and whether it was on the left, or
-     * the stack it was in
-     */
     was_attached_to?: [Fork, boolean | NodeLeaf];
     destroying: boolean = false;
 
@@ -105,7 +91,6 @@ export class GShatterWindow implements ShatterWindow {
         this.visibility = new GnomeVisibility(window, this, stacks);
     }
 
-    /** Activates a window, and moves the mouse pointer. */
     request_activate(move_mouse: boolean = true): void {
         if (!this.actor_exists()) return;
 
@@ -169,7 +154,6 @@ export class GShatterWindow implements ShatterWindow {
         return this.meta.maximized_horizontally || this.meta.maximized_vertically;
     }
 
-    /** Window is maximized, 0 gapped, or smart gapped */
     is_max_screen(): boolean {
         return this.is_maximized() || this.settings.get_gap_inner() === 0 || this.smart_gapped;
     }
@@ -185,7 +169,6 @@ export class GShatterWindow implements ShatterWindow {
         return false;
     }
 
-    /** Whether the window has been "snapped" to the left or right. */
     is_snap_edge(): boolean {
         return this.meta.maximized_vertically && !this.meta.maximized_horizontally;
     }
@@ -251,7 +234,6 @@ export class GShatterWindow implements ShatterWindow {
         }
     }
 
-    /** This window's window_id, which the extension keeps once the window is created */
     private managed(): Window<GShatterWindow> | undefined {
         return this.windows.get(this.id);
     }
@@ -277,7 +259,6 @@ export class GShatterWindow implements ShatterWindow {
         return title ? title : this.name();
     }
 
-    /** The index of the window's workspace, or the active one's if mutter says it has none */
     workspace_id(): WorkspaceID {
         const workspace = this.meta.get_workspace() as Meta.Workspace | null;
         const id = workspace?.index() ?? wom.get_active_workspace_index() ?? 0;
@@ -303,7 +284,6 @@ export class GShatterWindow implements ShatterWindow {
     }
 
     was_tilable: boolean = false;
-    /** Looks again at whether the window may be tiled, as something about it changed */
     private reconsider_tiling() {
         const managed = this.managed();
         if (managed) this.gnome_windows.reconsider(managed);

@@ -1,8 +1,3 @@
-/**
- * Rearranging windows in the trees as the user asks: swapping two windows, and turning a fork the
- * other way
- */
-
 import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
@@ -11,10 +6,6 @@ import type { Layout } from './node.js';
 import { Err, Ok, type Result } from '../common/result.js';
 import * as Node from './node.js';
 
-/**
- * Swaps two tiled windows in the tree. A window in a stack stands for the stack's active window.
- * Returns the windows that swapped, and the forks to lay out again.
- */
 export function swap_windows(
     forest: Forest,
     a: ShatterWindow,
@@ -36,10 +27,6 @@ export function swap_windows(
     return { windows: [a, b], forks: [a_fork, b_fork] };
 }
 
-/**
- * Turns the fork that holds a window the other way, and the forks below it whichever way suits
- * their areas, and works out where their windows go
- */
 export function toggle_orientation(
     forest: Forest,
     layout: Layout,

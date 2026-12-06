@@ -11,15 +11,12 @@ import type { WindowEvents } from '../windows/gnome_windows.js';
 
 import { grid_cell, grid_change } from '../../core/geometry/grid.js';
 
-/** The work area of every monitor, on the active workspace */
 export function work_areas(): Array<Mtk.Rectangle> {
     const workspace = global.workspace_manager.get_active_workspace();
     return Main.layoutManager.monitors.map((_mon, i: number) => workspace.get_work_area_for_monitor(i));
 }
 
-/** Snaps the windows that aren't tiled to the grid of their monitor, and remembers which it snapped */
 export class GnomeGrid {
-    /** The windows that are snapped to the grid */
     readonly snapped = new Set<WindowId>();
 
     constructor(
@@ -29,14 +26,12 @@ export class GnomeGrid {
         private readonly sizes: LayoutSizes,
     ) {}
 
-    /** Forgets the windows that close */
     listen(events: Events<WindowEvents>) {
         events.on('destroyed', window => {
             this.snapped.delete(window.id);
         });
     }
 
-    /** Snaps every window that may be tiled to the grid */
     snap_all() {
         for (const window of this.windows.values()) {
             if (window.is_tilable(this.rules)) this.snap(window);

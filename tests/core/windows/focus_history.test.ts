@@ -5,7 +5,6 @@ import { FocusHistory } from '../../../src/core/windows/focus_history.js';
 
 const same = (a: number, b: number) => a === b;
 
-/** A history where 1 and then 2 were focused on workspace 0 */
 function one_then_two() {
     const history = new FocusHistory<number>(same);
     history.focused(1, 0);

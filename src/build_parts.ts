@@ -38,7 +38,6 @@ import { GnomeFocus } from './gnome/windows/gnome_focus.js';
 import { GnomeGrab } from './gnome/windows/gnome_grab.js';
 import { GnomeWindows } from './gnome/windows/gnome_windows.js';
 
-/** The parts of the extension that its start and stop drive. The others are only known to these. */
 export interface Parts {
     readonly settings: ExtensionSettings;
     readonly main_loop: MainLoop;
@@ -58,12 +57,7 @@ export interface Parts {
     readonly gnome_theme: GnomeTheme;
 }
 
-/**
- * Builds the extension's parts, each from the parts it uses, in the order of what they use, and has
- * the parts above GnomeWindows listen to what happens to the windows, in the order that matters.
- */
 export function build_parts(conf: Config): Parts {
-    // What the parts share, which needs nothing else
     const settings = new ExtensionSettings();
     const main_loop = new MainLoop();
     const signals: ShellSignals = new Signals();
@@ -77,13 +71,11 @@ export function build_parts(conf: Config): Parts {
     const monitors = new Monitors<MonitorID, Mtk.Rectangle>(monitorID(global.display.get_primary_monitor()));
     const startup = new Startup();
 
-    /** The settings that decide which windows may be tiled */
     const rules: TilingRules = {
         oversized: () => [settings.get_oversized_window_width(), settings.get_oversized_window_height()],
         shall_float: (wm_class, title) => conf.window_shall_float(wm_class, title),
     };
 
-    /** What the tree needs from GNOME */
     const tree_env: TreeEnv = {
         workspaces: desktop,
         sizes,
@@ -97,7 +89,6 @@ export function build_parts(conf: Config): Parts {
         warn: message => Log.warn(message),
     };
 
-    // The GNOME parts, each built from what it uses
     const gnome_windows: GnomeWindows = new GnomeWindows(
         settings,
         conf,
@@ -231,7 +222,6 @@ export function build_parts(conf: Config): Parts {
 
     gnome_sizes.load();
 
-    // The parts above GnomeWindows listen to what happens to the windows, in this order
     gnome_grab.listen();
     gnome_grid.listen(gnome_windows.events);
     gnome_exceptions.listen();

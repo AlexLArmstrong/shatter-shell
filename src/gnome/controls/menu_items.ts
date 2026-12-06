@@ -1,5 +1,3 @@
-/** Items of the panel's menu that take a value: a number to type or step, and a switch */
-
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import { PopupMenuItem, PopupSwitchMenuItem } from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -36,11 +34,11 @@ export function number_entry(
         const symbol = event.get_key_symbol();
 
         const number: number | null =
-            symbol == 65293 // enter key
+            symbol == 65293
                 ? parse_number(text.text)
-                : symbol == 65361 // left key
+                : symbol == 65361
                   ? clamp(parse_number(text.text) - 1, min, max)
-                  : symbol == 65363 // right key
+                  : symbol == 65363
                     ? clamp(parse_number(text.text) + 1, min, max)
                     : null;
 

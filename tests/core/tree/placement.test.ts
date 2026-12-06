@@ -21,7 +21,6 @@ const RIGHT = { orientation: Orientation.HORIZONTAL, swap: false };
 const TOP = { orientation: Orientation.VERTICAL, swap: true };
 const BOTTOM = { orientation: Orientation.VERTICAL, swap: false };
 
-/** A drop beside a window that is not stacked, sibling or alone */
 function drop(changes: Partial<Drop> = {}): Drop {
     return {
         placement: RIGHT,

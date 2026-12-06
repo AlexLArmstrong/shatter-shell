@@ -1,9 +1,4 @@
 import Mtk from 'gi://Mtk';
-/**
- * The trees of a forest as a whole, one on each monitor and workspace: starting them, fitting them to
- * their monitors with or without smart gaps, moving them to other monitors and workspaces, where a new
- * window goes among them, and bringing them up to date with what happened to the workspaces
- */
 
 import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Forest, MoveBy } from './forest.js';
@@ -14,7 +9,6 @@ import { workspaceID } from '../common/ids.js';
 import { lowest_unused_workspace } from '../desktop/monitor_changes.js';
 import * as WorkspaceEvents from '../desktop/workspace_events.js';
 
-/** With smart gaps, gives a tree that's left with one window all of its work area */
 export function fill_lone(forest: Forest, fork: Fork) {
     if (!fork.is_root || fork.right !== null || !forest.env.smart_gaps()) return;
 
@@ -22,11 +16,6 @@ export function fill_lone(forest: Forest, fork: Fork) {
     fork.smart_gapped = true;
 }
 
-/**
- * Where a window is tiled on a monitor and workspace: beside the largest window of the tree there,
- * or in a new tree. A monitor that isn't the primary one, when only the primary one has
- * workspaces, has its tree on its first workspace.
- */
 export function tile_target(
     forest: Forest,
     id: MonitorWorkspaceID,
@@ -40,11 +29,6 @@ export function tile_target(
     return { id, onto: tree ? largest(forest, tree.root, size_of) : null };
 }
 
-/**
- * The largest window of a tree, as `size_of` measures it, of the first window of each leaf
- *
- * @param size_of The size of a window, or null if it may not be tiled
- */
 export function largest(
     forest: Forest,
     fork: Fork,
@@ -67,12 +51,6 @@ export function largest(
     return largest;
 }
 
-/**
- * The workspace on `monitor` for a tree that moves there: the lowest one without a tree that
- * stays. When that's the last workspace or none yet, it's a new one after the last.
- *
- * @param moving The trees that are moving, which leave their workspaces
- */
 export function unused_workspace(forest: Forest, monitor: MonitorID, moving: ReadonlySet<Fork>): WorkspaceID {
     const occupied = [];
     for (const { root: tree } of forest.trees) {
@@ -87,10 +65,6 @@ export function unused_workspace(forest: Forest, monitor: MonitorID, moving: Rea
     return workspaceID(count);
 }
 
-/**
- * Moves a tree to a monitor and workspace, and lays it out in the outer area of `work_area`, with
- * its top fork split in half again
- */
 export function move_tree(
     forest: Forest,
     layout: Layout,
@@ -111,10 +85,6 @@ export function move_tree(
     fork.set_ratio(fork.length() / 2);
 }
 
-/**
- * Fits a tree to its monitor's work area, keeping the ratio of its top fork. With smart gaps, a
- * tree of one window fills the work area, without the outer gaps.
- */
 export function fit(forest: Forest, layout: Layout, fork: Fork) {
     fork.smart_gapped = forest.env.smart_gaps() && fork.right === null;
     fork.set_area(tree_area(forest, fork.monitor, fork.smart_gapped));
@@ -122,13 +92,11 @@ export function fit(forest: Forest, layout: Layout, fork: Fork) {
     fork.measure(layout, fork.area);
 }
 
-/** The area of a tree on a monitor: all of its work area with smart gaps, or else its outer area */
 function tree_area(forest: Forest, monitor: MonitorID, smart_gapped: boolean): Mtk.Rectangle {
     const work_area = forest.env.work_area(monitor);
     return smart_gapped ? work_area.copy() : forest.env.sizes.outer_area(work_area);
 }
 
-/** Starts a tree of one window on a monitor and workspace, without outer gaps if smart gaps are on */
 export function add_tree(forest: Forest, window: ShatterWindow, id: MonitorWorkspaceID): Fork {
     const smart_gapped = forest.env.smart_gaps();
     const fork = forest.add_tree(window, tree_area(forest, id[0], smart_gapped), id).root;
@@ -137,7 +105,6 @@ export function add_tree(forest: Forest, window: ShatterWindow, id: MonitorWorks
     return fork;
 }
 
-/** Gives a tree without outer gaps its gaps back, as it's about to have, or has, two windows */
 export function unsmart(forest: Forest, fork: Fork) {
     if (!fork.is_root || !fork.smart_gapped) return;
 
@@ -145,10 +112,6 @@ export function unsmart(forest: Forest, fork: Fork) {
     fork.set_area(tree_area(forest, fork.monitor, false));
 }
 
-/**
- * Moves every tree `change` pixels further in from its monitor's edges, as the outer gap grew. A
- * smart-gapped tree has no outer gap, so it stays.
- */
 export function move_in(forest: Forest, change: number) {
     for (const { root: fork } of forest.trees) {
         if (fork.smart_gapped) continue;
@@ -160,19 +123,12 @@ export function move_in(forest: Forest, change: number) {
     }
 }
 
-/** The trees of one window, which are the ones that smart gaps change */
 export function* lone_trees(forest: Forest): Generator<Fork, void> {
     for (const { root: fork } of forest.trees) {
         if (fork.right === null) yield fork;
     }
 }
 
-/**
- * Brings every tree up to date with what happened to the workspaces, as workspace_events.ts works it
- * out. A tree whose workspace was removed moves whole where its windows went, unless a tree is there.
- *
- * @param retile Tiles a window where it is now, in order with the other changes
- */
 export function settle(
     forest: Forest,
     trees: Array<WorkspaceEvents.TreeState<Fork, ShatterWindow, object>>,
@@ -181,7 +137,6 @@ export function settle(
     for (const event of WorkspaceEvents.analyze(trees)) {
         switch (event.kind) {
             case 'inserted': {
-                // Every target is looked up before any tree moves, as they move along a chain
                 const moves = event.trees.map(([fork, index]) => [fork, forest.env.workspaces.at(index)] as const);
                 for (const [fork, workspace] of moves) {
                     if (workspace) fork.tree.workspace = workspace;
@@ -213,7 +168,6 @@ export function settle(
     }
 }
 
-/** Untiles every window as auto-tiling stops, and returns the tab bars for the caller to destroy */
 export function release_all(forest: Forest): Array<TabBar> {
     const bars = [];
     for (const { root: tree } of forest.trees) {
@@ -229,10 +183,6 @@ export function release_all(forest: Forest): Array<TabBar> {
     return bars;
 }
 
-/**
- * Attaches a window beside another, as Forest.attach_window does, and gives a tree that now has two
- * windows its outer gaps back
- */
 export function attach_window(
     forest: Forest,
     onto: ShatterWindow,
@@ -245,19 +195,11 @@ export function attach_window(
     return fork;
 }
 
-/**
- * Attaches a window to a side of a fork, as Forest.attach_fork does, and takes the smart gaps
- * from its tree, which now holds more than one window
- */
 export function attach_fork(forest: Forest, fork: Fork, window: ShatterWindow, is_left: boolean) {
     forest.attach_fork(fork, window, is_left);
     unsmart(forest, fork);
 }
 
-/**
- * Detaches a window, as Forest.detach does, and with smart gaps gives a tree that's left with one
- * window all of its work area
- */
 export function detach(forest: Forest, fork: Fork, window: ShatterWindow, untiling: boolean): Fork | null {
     const reflow = forest.detach(fork, window, untiling);
     if (reflow) fill_lone(forest, reflow);

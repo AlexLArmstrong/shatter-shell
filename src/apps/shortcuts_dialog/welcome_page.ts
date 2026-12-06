@@ -94,13 +94,9 @@ export const WelcomePage = GObject.registerClass({
 
         try {
             const wmKeys = new Gio.Settings({ schema_id: 'org.gnome.desktop.wm.keybindings' });
-            // Maximize window: disable <Super>Up
             set(wmKeys, 'maximize', []);
-            // Restore window: disable <Super>Down, retain <Alt>F5
             set(wmKeys, 'unmaximize', ['<Alt>F5']);
-            // Toggle maximization state: changed from <Alt>F10
             set(wmKeys, 'toggle-maximized', ['<Super>m', '<Alt>F10']);
-            // Close window: changed from <Alt>F4
             set(wmKeys, 'close', ['<Super>q', '<Alt>F4']);
         } catch (e) {
             errors.push(e);
@@ -109,7 +105,6 @@ export const WelcomePage = GObject.registerClass({
 
         try {
             const mutterKeys = new Gio.Settings({ schema_id: 'org.gnome.mutter.keybindings' });
-            // Edge tiling (split screen): redundant with tiling wm
             set(mutterKeys, 'toggle-tiled-left', []);
             set(mutterKeys, 'toggle-tiled-right', []);
         } catch (e) {
@@ -119,7 +114,6 @@ export const WelcomePage = GObject.registerClass({
 
         try {
             const mutterWaylandKeys = new Gio.Settings({ schema_id: 'org.gnome.mutter.wayland.keybindings' });
-            // Restore the keyboard shortcuts: disable <Super>Escape
             set(mutterWaylandKeys, 'restore-shortcuts', []);
         } catch (e) {
             errors.push(e);
@@ -128,9 +122,7 @@ export const WelcomePage = GObject.registerClass({
 
         try {
             const mediaKeys = new Gio.Settings({ schema_id: 'org.gnome.settings-daemon.plugins.media-keys' });
-            // Lock screen: changed from <Super>l
             set(mediaKeys, 'screensaver', ['<Super>Escape', '<Super>l']);
-            // Toggle automatic screen orientation: disable <Super>o, retain XF86RotationLockToggle
             set(mediaKeys, 'rotate-video-lock-static', ['XF86RotationLockToggle']);
         } catch (e) {
             errors.push(e);
@@ -139,9 +131,7 @@ export const WelcomePage = GObject.registerClass({
 
         try {
             const shellKeys = new Gio.Settings({ schema_id: 'org.gnome.shell.keybindings' });
-            // Toggle message tray: disable <Super>m, retain <Super>v
             set(shellKeys, 'toggle-message-tray', ['<Super>v']);
-            // Toggle quick settings: disable <Super>s
             set(shellKeys, 'toggle-quick-settings', []);
         } catch (e) {
             errors.push(e);

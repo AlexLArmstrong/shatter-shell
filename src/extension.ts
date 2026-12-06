@@ -5,7 +5,6 @@ import { Ext } from './ext.js';
 import { Log } from './gnome/common/log.js';
 import { Config } from './gnome/settings/config.js';
 
-/** The extension, which is built once, and kept while the screen is locked */
 let ext: Ext | null = null;
 
 export default class ShatterShellExtension extends Extension {

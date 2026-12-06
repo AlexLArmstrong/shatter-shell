@@ -24,44 +24,31 @@ interface MoveByAuto {
 
 export type MoveBy = MoveByCursor | MoveByKeyboard | MoveByAuto;
 
-/** A request to move a window into a new location. */
 interface Request {
     parent: Fork.Fork;
     rect: Mtk.Rectangle;
 }
 
-/** What a forest needs from outside of it */
 export interface TreeEnv {
     readonly workspaces: WorkspaceList;
     readonly sizes: LayoutSizes;
-    /** Whether the window is managed */
     has_window(window: WindowId): boolean;
     has_focus(window: WindowId): boolean;
     primary_monitor(): MonitorID;
     work_area(monitor: MonitorID): Mtk.Rectangle;
-    /** Whether a tree of one window fills its monitor's work area, without the outer gaps */
     smart_gaps(): boolean;
     workspaces_only_on_primary(): boolean;
     active_workspace(): object;
-    /** Reports something that shouldn't have happened */
     warn(message: string): void;
 }
 
-/**
- * All the trees: their forks and leaves, and the leaf of every window, which it keeps consistent as
- * forks are attached, detached, created and deleted. What's done with the trees is in trees.ts,
- * tabs.ts, resize.ts and rearrange.ts.
- */
 export class Forest {
     constructor(readonly env: TreeEnv) {}
 
-    /** Where the last layout put each window, until it's moved there */
     requested: Map<WindowId, Request> = new Map();
 
-    /** The tab bars that the last layout moved, until they're placed */
     stack_updates: Array<[Node.NodeLeaf, Fork.Fork]> = [];
 
-    /** Every fork of every tree */
     forks: Set<Fork.Fork> = new Set();
 
     private readonly _trees: Set<Tree> = new Set();
@@ -70,7 +57,6 @@ export class Forest {
         return child.parent;
     }
 
-    /** The fork that holds the leaf of this window, if it's tiled */
     fork_of(window: ShatterWindow): Fork.Fork | null {
         return window.leaf?.parent ?? null;
     }
@@ -79,16 +65,11 @@ export class Forest {
         return this.fork_of(window) !== null;
     }
 
-    /** The fork that holds both windows' leaves, if one does */
     siblings(a: ShatterWindow, b: ShatterWindow): Fork.Fork | null {
         const fork = this.fork_of(a);
         return fork !== null && fork === this.fork_of(b) ? fork : null;
     }
 
-    /**
-     * The window that shares a fork with `window` when both are leaves of one window without tabs, as
-     * a window dropped on the other swaps with it
-     */
     sibling_of(window: ShatterWindow): ShatterWindow | null {
         const fork = this.fork_of(window);
         if (!fork?.right) return null;
@@ -100,7 +81,6 @@ export class Forest {
         return left === window ? right : right === window ? left : null;
     }
 
-    /** The fork, the tabbed leaf that holds a window, and whether it's the fork's left side */
     stack_of(window: ShatterWindow): [Fork.Fork, Node.Node<Node.NodeLeaf>, boolean] | null {
         const fork = this.fork_of(window);
         if (!fork) return null;
@@ -110,12 +90,10 @@ export class Forest {
         return null;
     }
 
-    /** The tab bar of the stack that a window is in, if it's in one */
     bar_of(window: ShatterWindow): Node.TabBar | null {
         return this.stack_of(window)?.[1].inner.bar ?? null;
     }
 
-    /** The tab bar of every leaf with tabs, of every tree */
     *bars(): Generator<Node.TabBar, void> {
         for (const tree of this._trees) {
             for (const side of this.iter(tree.root)) {
@@ -124,7 +102,6 @@ export class Forest {
         }
     }
 
-    /** Every tiled window, with the fork that holds its leaf */
     *tiled(): Generator<[ShatterWindow, Fork.Fork], void> {
         for (const fork of this.forks) {
             for (const side of [fork.left, fork.right]) {
@@ -135,20 +112,10 @@ export class Forest {
         }
     }
 
-    /**
-     * The callback to execute when a window starts being tiled. It isn't called when a tiled window
-     * only moves to another place in the tree.
-     */
     on_attach: (window: ShatterWindow) => void = () => {};
 
-    /** Likewise for detachments */
     on_detach: (child: ShatterWindow) => void = () => {};
 
-    /**
-     * Puts a window back on a side of a fork, as when it's shown again after being minimized. A
-     * fork with two sides moves them into a new fork on the other side, lined up and split as
-     * they were, and turns to fit its area, which undoes what {@link detach} did when it left.
-     */
     attach_fork(fork: Fork.Fork, window: ShatterWindow, is_left: boolean) {
         const node = Node.Node.window(window);
 
@@ -208,11 +175,6 @@ export class Forest {
         return null;
     }
 
-    /**
-     * Attaches a `new` window beside the window `onto`: into its stack, if it's in one, or else beside
-     * it, in a new fork of the two that takes its side, which `place_by` turns and orders. Beside the
-     * lone window of a tree, the new one takes the empty side of the top fork instead.
-     */
     attach_window(
         onto: ShatterWindow,
         window: ShatterWindow,
@@ -258,7 +220,6 @@ export class Forest {
         return this;
     }
 
-    /** Creates a fork, lined up as `orientation` says, or else to fit `area` */
     create_fork(
         left: Node.Node,
         right: Node.Node | null,
@@ -282,20 +243,16 @@ export class Forest {
         return tree;
     }
 
-    /** Removes a fork that has left the tree */
     delete_fork(fork: Fork.Fork) {
         this.forks.delete(fork);
         if (fork.is_root) this._trees.delete(fork.tree);
         fork.leave();
     }
 
-    /** Detaches a window from its fork, and reshapes the tree, returning the fork to lay out again */
     detach(fork: Fork.Fork, window: ShatterWindow, untiling: boolean): Fork.Fork | null {
         if (fork.detached) return null;
 
-        // The fork which has been modified, and requires rebalancing
         let reflow_fork: Fork.Fork | null = null,
-            // A window that only leaves a stack needs no rebalance of the fork
             stack_detach = false;
 
         const parent = this.parent_of(fork);
@@ -303,12 +260,10 @@ export class Forest {
         const side = on_left ? fork.left : fork.right?.has(window.id) ? fork.right : null;
 
         if (side?.is_leaf() && side.inner.windows.length > 1) {
-            // The window only leaves its stack, which keeps its place in the tree
             reflow_fork = fork;
             stack_detach = true;
             side.inner.remove(window.id);
         } else if (side?.is_leaf()) {
-            // The leaf leaves the tree along with its last window, whether or not it has tabs
             side.inner.bar?.destroy();
             side.inner.bar = null;
 
@@ -347,8 +302,6 @@ export class Forest {
 
         if (untiling) this.on_detach(window);
 
-        // A fork left with one side turns to fit its area, for the window that joins it next. One
-        // that still has two keeps them lined up as they were.
         if (reflow_fork && !stack_detach && reflow_fork.right === null) {
             reflow_fork.rebalance_orientation();
         }
@@ -360,7 +313,6 @@ export class Forest {
         return this._trees;
     }
 
-    /** Finds the top fork of the tree on a monitor and workspace */
     find_tree([src_mon, src_work]: MonitorWorkspaceID): Tree | null {
         for (const tree of this._trees) {
             if (tree.monitor == src_mon && tree.is_on(src_work)) return tree;
@@ -369,7 +321,6 @@ export class Forest {
         return null;
     }
 
-    /** Walks the tree starting at a given fork. */
     *iter(start: Fork.Fork) {
         let fork: Fork.Fork | undefined = start.detached ? undefined : start;
         const forks = Array.from<Fork.Fork>({ length: 2 });
@@ -395,10 +346,6 @@ export class Forest {
         }
     }
 
-    /**
-     * The layout that measures the trees with these sizes and settings, and keeps where their windows
-     * go in {@link requested}, and which tab bars need placing again in {@link stack_updates}
-     */
     layout(base: Pick<Node.Layout, 'gap_inner_half' | 'tab_height' | 'manually_moved'>): Node.Layout {
         return {
             gap_inner_half: base.gap_inner_half,
@@ -445,10 +392,6 @@ export class Forest {
         }
     }
 
-    /**
-     * Moves the sides of a child fork up to its parent, which takes the child's place, along with
-     * how the child had them lined up and split
-     */
     private reassign_children_to_parent(p_fork: Fork.Fork, c_fork: Fork.Fork) {
         if (c_fork.detached) {
             this.env.warn(`Fork(${c_fork.id}) does not exist`);

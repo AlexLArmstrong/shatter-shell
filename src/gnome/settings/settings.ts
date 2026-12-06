@@ -21,7 +21,7 @@ function gio_settings_from_schema(schema: string): Gio.Settings {
     return new Gio.Settings({ settings_schema: schemaObj });
 }
 
-export const DEFAULT_HINT_COLOR = 'rgba(53, 132, 228, 1)'; // adwaita blue
+export const DEFAULT_HINT_COLOR = 'rgba(53, 132, 228, 1)';
 
 export const extSettings = gio_settings_from_schema('org.gnome.shell.extensions.shatter-shell');
 
@@ -93,7 +93,6 @@ export class ExtensionSettings {
     get_need_overrides_setup() { return this.ext.get_boolean('need-overrides-setup'); }
     set_need_overrides_setup(value: boolean) { this.ext.set_boolean('need-overrides-setup', value); }
 
-    // External
 
     get_is_dark() {
         // oxlint-disable-next-line typescript/no-unsafe-enum-assignment

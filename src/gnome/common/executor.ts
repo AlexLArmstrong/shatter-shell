@@ -1,9 +1,5 @@
 import GLib from 'gi://GLib';
 
-/**
- * An executor that polls iterable periodically.
- * Quits polling when the iterable is exhausted.
- */
 export class OnceExecutor<X, T extends Iterable<X, void>> {
     #iterable: T;
     #source: SignalID | null = null;
@@ -36,10 +32,6 @@ export class OnceExecutor<X, T extends Iterable<X, void>> {
     }
 }
 
-/**
- * An executor that polls #channel periodically.
- * Continues polling even if #channel is empty.
- */
 export class ChannelExecutor<X> {
     #channel: Array<X> = [];
 

@@ -25,22 +25,13 @@ const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: b
 
 type TreeMigration = Migration<Fork, MonitorID, Mtk.Rectangle>;
 
-/**
- * The GNOME side of the monitors: it reads them from mutter when they or their work areas change, and
- * fits the trees to them, or moves the trees of monitors that were removed or added, at the pace
- * that mutter needs.
- */
 export class GnomeMonitors {
-    /** The next try at an update, while mutter is still setting the monitors up */
     private retry: SignalID | null = null;
 
-    /** The pending move of trees to other monitors, which waits in case a monitor only dropped out briefly */
     private migration: SignalID | null = null;
 
-    /** Whether to skip the next update, which adding a workspace sets off */
     private skipping: boolean = false;
 
-    /** GNOME's own way to unlock the screen, which {@link attach} wraps, to put back on {@link detach} */
     private unlock: ScreenShield['deactivate'] | null = null;
 
     constructor(
@@ -54,10 +45,6 @@ export class GnomeMonitors {
         private readonly monitors: Monitors<MonitorID, Mtk.Rectangle>,
     ) {}
 
-    /**
-     * Connects to mutter's signals about the monitors and their work areas, and updates the trees
-     * when the screen is unlocked, as the monitors may have changed while it was locked
-     */
     attach() {
         const unlock = ScreenShield.prototype['deactivate'];
         this.unlock = unlock;
@@ -83,7 +70,6 @@ export class GnomeMonitors {
         this.skipping = true;
     }
 
-    /** Brings the trees up to date with the monitors as mutter has them now */
     update() {
         if (!this.gnome_auto_tiling.gnome_forest || sessionMode.isLocked) return;
 
@@ -92,7 +78,6 @@ export class GnomeMonitors {
             return;
         }
 
-        // Ignore the update if there are no monitors to assign to
         if (Main.layoutManager.monitors.length === 0) return;
 
         const primary = lib.monitorID(global.display.get_primary_monitor());
@@ -126,7 +111,6 @@ export class GnomeMonitors {
 
         this.cancel();
 
-        // Delay actions in case of temporary connection loss
         this.migration = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
             this.migration = null;
             this.migrate(update.changes);
@@ -134,7 +118,6 @@ export class GnomeMonitors {
         });
     }
 
-    /** Fits every tree to its monitor's work area again */
     retile() {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 
@@ -144,7 +127,6 @@ export class GnomeMonitors {
         }
     }
 
-    /** Puts GNOME's own way to unlock the screen back */
     detach() {
         if (this.unlock) ScreenShield.prototype['deactivate'] = this.unlock;
         this.unlock = null;
@@ -166,7 +148,6 @@ export class GnomeMonitors {
         }
     }
 
-    /** Whether mutter has set up the monitors, including the primary one's work area */
     private ready(primary: MonitorID): boolean {
         const display = global.display;
         const areas = Array.from({ length: display.get_n_monitors() }, (_, i) => display.get_monitor_geometry(i));
@@ -177,7 +158,6 @@ export class GnomeMonitors {
         );
     }
 
-    /** Each tiled window's monitor before, which is its tree's, and now */
     private *placements(): Generator<[MonitorID, MonitorID]> {
         for (const w of this.windows.values()) {
             if (!w.handle.actor_exists() || !this.gnome_auto_tiling.gnome_forest?.forest.is_tiled(w.handle)) continue;
@@ -189,7 +169,6 @@ export class GnomeMonitors {
         }
     }
 
-    /** Moves the trees of the monitors that changed, as `changes` says, one every 500 ms */
     private migrate(changes: Map<MonitorID, MonitorID>) {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 

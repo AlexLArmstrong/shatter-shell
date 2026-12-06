@@ -18,7 +18,6 @@ import { TabActive, TabButton } from './tab_button.js';
 
 export const TAB_HEIGHT_UNSCALED = 43 as const;
 
-/** Space between the tab bar and the window. This is already included in {@link TAB_HEIGHT_UNSCALED}. */
 const TAB_SEPARATION_UNSCALED = 3 as const;
 
 interface Tab {
@@ -45,25 +44,14 @@ function stack_widgets_new(): StackWidgets {
 }
 
 export class GnomeTabBar implements TabBar {
-    /**
-     * The leaf of the tree that this draws, which holds everything there is to know about the stack:
-     * its windows, their order, and which of them is active. A leaf and its GnomeTabBar are created and
-     * destroyed together, and only the functions in leaf.ts change the leaf.
-     */
     readonly node: NodeLeaf;
 
     widgets: StackWidgets | null = null;
 
-    /**
-     * One tab per window of the leaf, in its order, as last drawn. This only holds each tab's widgets
-     * and signals, and sync rebuilds it from the leaf whenever the leaf changes.
-     */
     tabs: Array<Tab> = [];
 
-    /** The active window as last drawn, so that sync can tell whether it changed */
     private drawn_active: WindowId | null = null;
 
-    /** The window whose position and size the tab bar follows, with its signals */
     private followed: [Meta.Window, SignalID, SignalID] | null = null;
 
     tab_height: number;
@@ -103,7 +91,6 @@ export class GnomeTabBar implements TabBar {
         this.follow_active();
     }
 
-    /** Draws the bar again from its leaf, and places it if the leaf has been measured */
     update() {
         this.sync();
         if (this.node.rect) this.update_positions(this.node.rect);
@@ -125,11 +112,6 @@ export class GnomeTabBar implements TabBar {
         return this.tabs.findIndex(tab => tab.id === window_id);
     }
 
-    /**
-     * Draws the leaf: makes the tabs match its windows, in their order, and shows its active window
-     * and hides the others. Only what differs from the last time is changed, so a retile with no
-     * change to the leaf leaves its windows alone. Windows that left are released.
-     */
     sync() {
         if (!this.widgets) return;
 
@@ -178,7 +160,6 @@ export class GnomeTabBar implements TabBar {
         if (changed) this.show_active(added);
     }
 
-    /** Adds a tab for the window, without changing whether the window is shown */
     private add_tab(window: Window<GShatterWindow>) {
         if (!this.widgets) return;
 
@@ -201,19 +182,10 @@ export class GnomeTabBar implements TabBar {
         if (this.prev_active !== null) this.activate(this.prev_active);
     }
 
-    /** Shows this window of the stack, by changing the leaf */
     activate(window_id: WindowId) {
         this.node.activate(window_id);
     }
 
-    /**
-     * Has each window work out again whether it's shown, which the leaf decides, and marks the active
-     * tab. Windows on another workspace are shown by mutter along with it, so the tab bar only shows
-     * where the stack may.
-     *
-     * The windows of tabs that were only just added change straight away rather than fade, so that a
-     * window joining the stack behind the active one is never seen.
-     */
     private show_active(added: Array<WindowId>) {
         if (!this.widgets) return;
         this.widgets.tabs.visible = this.permitted_to_show();
@@ -230,7 +202,6 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
-    /** Makes the tab bar follow the position and size of the active window, instead of the last one */
     private follow_active() {
         this.unfollow();
 
@@ -285,17 +256,11 @@ export class GnomeTabBar implements TabBar {
         button.set_active(active ? TabActive.active : TabActive.inactive);
     }
 
-    /**
-     * Disconnects a tab from the stack, and has its window work out again whether it's shown. As it
-     * has left the stack, or the stack is gone, it's faded in if it can be shown, and otherwise shown
-     * by mutter along with its workspace.
-     */
     tab_disconnect(c: Tab) {
         this.unwatch(c);
         this.windows.get(c.id)?.handle.visibility.update();
     }
 
-    /** Disconnects the signals of a tab, without changing whether its window is shown */
     private unwatch(c: Tab) {
         const window = this.windows.get(c.id);
         if (window) {
@@ -310,7 +275,6 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
-    /** Disconnects the tab bar's signals, and destroys its widgets */
     destroy() {
         global.display.disconnect(this.restacker);
         global.display.disconnect(this.focus_watcher);
@@ -346,7 +310,6 @@ export class GnomeTabBar implements TabBar {
         or();
     }
 
-    /** Builds the widgets again, as GNOME Shell destroys them when it reparents them on a workspace switch */
     recreate_widgets() {
         if (this.widgets !== null) {
             this.widgets.tabs.disconnect(this.tabs_destroy);
@@ -356,7 +319,6 @@ export class GnomeTabBar implements TabBar {
 
             this.tabs_destroy = this.widgets.tabs.connect('destroy', () => this.recreate_widgets());
 
-            // Only the buttons are rebuilt, and the windows stay as they are
             const tabs = this.tabs.splice(0);
             for (const c of tabs) this.unwatch(c);
             for (const c of tabs) {
@@ -381,7 +343,6 @@ export class GnomeTabBar implements TabBar {
         this.update_focus();
     }
 
-    /** Repositions the stack, arranging the stack's actors around the active window */
     reposition() {
         if (!this.widgets) return;
 
@@ -407,7 +368,6 @@ export class GnomeTabBar implements TabBar {
 
         parent.add_child(this.widgets.tabs);
 
-        // Reposition actors on the screen, being careful about not displaying over maximized windows
         if (
             !window.handle.meta.is_fullscreen()
             && !window.handle.is_maximized()
@@ -419,18 +379,12 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
-    /** Whether the tab bar may show on the active workspace */
     permitted_to_show(): boolean {
         const active = global.workspace_manager.get_active_workspace();
         const window = this.active_meta();
         return window?.located_on_workspace(active) ?? false;
     }
 
-    /**
-     * Places the tab bar, and shows it only where the stack may show. This never changes which windows
-     * are shown: they do that themselves when the leaf changes, and hide again when mutter shows them,
-     * such as on entering their workspace.
-     */
     restack() {
         this.on_grab(() => {
             if (!this.widgets) return;
@@ -443,7 +397,6 @@ export class GnomeTabBar implements TabBar {
         });
     }
 
-    /** Draws the tabs at half opacity unless the stack has the focused window, as libadwaita does with unfocused header bars. */
     private update_focus() {
         const focus_window = global.display.focus_window;
         const focused = this.tabs.some(tab => this.windows.get(tab.id)?.handle.meta === focus_window);
@@ -465,7 +418,6 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
-    /** Updates the dimensions and positions of the stack's actors */
     update_positions(rect: Mtk.Rectangle) {
         if (!this.widgets) return;
 

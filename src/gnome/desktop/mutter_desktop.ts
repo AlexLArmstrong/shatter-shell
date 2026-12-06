@@ -6,7 +6,6 @@ import type { WorkspaceList } from '../../core/tree/tree.js';
 import { monitorID, workspaceID } from '../../core/common/ids.js';
 import { cursor_rect } from '../common/lib.js';
 
-/** The desktop as mutter has it now: where the user is, the monitors' work areas, and the workspaces */
 export class MutterDesktop implements Desktop, WorkspaceList {
     active_monitor(): MonitorID {
         return monitorID(global.display.get_current_monitor());
@@ -29,11 +28,6 @@ export class MutterDesktop implements Desktop, WorkspaceList {
         global.workspace_manager.get_workspace_by_index(workspace)?.activate(global.get_current_time());
     }
 
-    /**
-     * The index of each workspace when they were last listed. A lookup checks the index it finds
-     * with mutter, so that it costs one call while the workspaces stay as they are, and lists them
-     * again only once they changed.
-     */
     private readonly indices = new Map<object, number>();
 
     index_of(workspace: object): number {

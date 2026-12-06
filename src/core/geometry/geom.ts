@@ -1,5 +1,4 @@
 import Mtk from 'gi://Mtk';
-/** A rectangle, such as an `Mtk.Rectangle` */
 export enum Side {
     LEFT,
     TOP,
@@ -24,12 +23,10 @@ function ycenter(rect: Mtk.Rectangle): number {
     return rect.y + rect.height / 2;
 }
 
-/** `rect` as text, for logs */
 export function fmt(rect: Mtk.Rectangle): string {
     return `Mtk.Rectangle(${[rect.x, rect.y, rect.width, rect.height]})`;
 }
 
-/** Where `a` and `b` overlap, or null if they don't; rectangles that only touch don't overlap */
 export function intersection(a: Mtk.Rectangle, b: Mtk.Rectangle): Mtk.Rectangle | null {
     const x = Math.max(a.x, b.x);
     const y = Math.max(a.y, b.y);
@@ -39,7 +36,6 @@ export function intersection(a: Mtk.Rectangle, b: Mtk.Rectangle): Mtk.Rectangle 
     return width > 0 && height > 0 ? new Mtk.Rectangle({ x, y, width, height }) : null;
 }
 
-/** Shrinks `rect` in place to the part of it inside `bounds`; leaves it alone if they don't overlap */
 export function clamp(rect: Mtk.Rectangle, bounds: Mtk.Rectangle) {
     const overlap = intersection(rect, bounds);
     if (!overlap) return;
@@ -50,7 +46,6 @@ export function clamp(rect: Mtk.Rectangle, bounds: Mtk.Rectangle) {
     rect.height = overlap.height;
 }
 
-/** Adds each field of `delta` to `rect`, in place */
 export function add(rect: Mtk.Rectangle, delta: Mtk.Rectangle) {
     rect.x += delta.x;
     rect.y += delta.y;
@@ -58,7 +53,6 @@ export function add(rect: Mtk.Rectangle, delta: Mtk.Rectangle) {
     rect.height += delta.height;
 }
 
-/** How much each field changes going from `from` to `to` */
 export function diff(from: Mtk.Rectangle, to: Mtk.Rectangle): Mtk.Rectangle {
     return new Mtk.Rectangle({
         x: to.x - from.x,
@@ -117,11 +111,6 @@ export function leftward_distance(a: Mtk.Rectangle, b: Mtk.Rectangle) {
     return directional_distance(a, b, east, west);
 }
 
-/**
- * The side of `rect` whose middle is nearest to `origin`, and how far away it is.
- *
- * @param stacking_with_mouse Whether the center of `rect` counts as a side too
- */
 export function nearest_side(
     origin: [number, number],
     rect: Mtk.Rectangle,
@@ -153,7 +142,6 @@ export function nearest_side(
     return nearest;
 }
 
-/** The part of `area` that a window dropped at `side` of it would take: half of it, or all of it at the center */
 export function overlay_area(area: Mtk.Rectangle, side: Side): Mtk.Rectangle {
     const { x, y, width, height } = area;
 

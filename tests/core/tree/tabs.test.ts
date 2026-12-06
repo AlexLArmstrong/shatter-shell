@@ -81,7 +81,6 @@ describe('Tabs', () => {
     });
 
     describe('dropping a window beside a stack', () => {
-        /** A tree of windows 1 and 2 on the left, and a stack of window 3 on the right */
         function beside_a_stack() {
             const fixture = forest_with_one();
             const { forest } = fixture;
@@ -99,7 +98,6 @@ describe('Tabs', () => {
             for (const window of [1, 2, 3]) assert.equal(leaves_holding(forest, window), 1, `window ${window}`);
             assert.equal(beside, top);
             assert.equal(left, top);
-            // Window 2 is left alone on the left, and window 1 shares a new fork with the stack
             assert.equal(top.left.lone_window(), 2);
             const split = forest.fork_of(1);
             assert.ok(split && split !== top);
@@ -110,7 +108,6 @@ describe('Tabs', () => {
         });
 
         test('the lone window of one side of a tree, dropped beside the stack on the other, leaves that side as it was', () => {
-            // Window 1 on the left, and on the right a stack of 2 and 3 above window 4
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
             forest.attach_window(2, 4, { orientation: Orientation.VERTICAL, swap: false }, false);
@@ -123,7 +120,6 @@ describe('Tabs', () => {
                 top.area,
             );
 
-            // The stack and window 1 share the top, and window 4 has the bottom to itself
             assert.equal(top.orientation, Orientation.VERTICAL);
             assert.equal(top.right?.lone_window(), 4);
             const split = forest.fork_of(1)!;

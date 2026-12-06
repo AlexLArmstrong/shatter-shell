@@ -3,7 +3,6 @@ import { describe, test } from 'node:test';
 
 import { Signals } from '../../../src/core/common/signals.js';
 
-/** A source that hands out increasing ids and records what's disconnected */
 class Source {
     private next = 1;
     readonly disconnected: Array<number> = [];

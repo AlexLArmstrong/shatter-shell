@@ -39,7 +39,6 @@ describe('calculate', () => {
 
 describe('movement_is_valid', () => {
     const none = () => null;
-    /** A neighbour at `rect` on `side` only */
     const only = (side: Side, rect: Rect) => (asked: Side) => (asked === side ? rect : null);
 
     test('growing and moving are always valid', () => {

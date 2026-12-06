@@ -3,7 +3,6 @@ import { describe, test } from 'node:test';
 
 import { GAP_UNIT, LayoutSizes } from '../../../src/core/geometry/layout_sizes.js';
 
-/** Sizes at `scale`, with gaps of 2 and 3 units and 32×24 cells */
 function sizes_at(scale: number) {
     const sizes = new LayoutSizes(scale);
     sizes.set_gap_inner(2);
@@ -97,7 +96,6 @@ describe('what the gap setters return', () => {
 });
 
 describe('what set_scale returns', () => {
-    /** Sizes at `scale` with an outer gap of `gap` units */
     function outer(gap: number, scale: number) {
         const sizes = new LayoutSizes(scale);
         sizes.set_gap_outer(gap);
@@ -105,7 +103,6 @@ describe('what set_scale returns', () => {
     }
 
     test('how many pixels the outer gap grew or shrank by', () => {
-        // Not the ratio of the scales, taken as a number of gap units
         assert.equal(outer(1, 1).set_scale(2), GAP_UNIT);
         assert.equal(outer(1, 2).set_scale(1), -GAP_UNIT);
     });

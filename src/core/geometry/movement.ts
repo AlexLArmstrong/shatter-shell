@@ -13,7 +13,6 @@ export enum Movement {
     DOWN = 0b1000000,
 }
 
-/** How a window's frame changed from `from` to `change`: which edge moved, and whether it grew or shrank */
 export function calculate(from: Mtk.Rectangle, change: Mtk.Rectangle): Movement {
     const xpos = from.x == change.x;
     const ypos = from.y == change.y;
@@ -49,13 +48,8 @@ export function calculate(from: Mtk.Rectangle, change: Mtk.Rectangle): Movement 
     }
 }
 
-/** A side of a window that can have a neighbour */
 export type EdgeSide = Exclude<Side, Side.CENTER>;
 
-/**
- * The side that gets the space a shrinking window gives up, which is opposite the direction its edge
- * moved. If several directions are set, the first of down, up, left and right counts.
- */
 function movement_to_side(movement: Movement): EdgeSide | null {
     if ((movement & Movement.DOWN) !== 0) return Side.TOP;
     if ((movement & Movement.UP) !== 0) return Side.BOTTOM;
@@ -64,13 +58,6 @@ function movement_to_side(movement: Movement): EdgeSide | null {
     return null;
 }
 
-/**
- * Whether a resize of the window at `rect` may go ahead. Growing always may. Shrinking needs a
- * neighbouring window on the side the window gives space to, and is refused when that neighbour's
- * position fails the check for its side below.
- *
- * @param get_neighbour The nearest window on a side, if there's one. It's only asked about the four edges.
- */
 export function movement_is_valid(
     movement: Movement,
     rect: Mtk.Rectangle,

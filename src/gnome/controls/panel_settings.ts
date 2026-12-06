@@ -19,18 +19,15 @@ import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 
 import { extension_path } from '../common/paths.js';
 import { number_entry, toggle } from './menu_items.js';
-// import * as Settings from '../settings/settings.js';
 
 export class Indicator {
     button;
 
-    /** Keeps the tiling toggle and the icon in step with whether auto-tiling is on */
     private readonly tile_by_default_changed: number;
     private readonly settings: Gio.Settings;
 
     toggle_tiled;
     toggle_active;
-    /** Keeps the active hint toggle in step with the setting */
     private readonly active_hint_changed: number;
     border_radius;
 
@@ -71,7 +68,6 @@ export class Indicator {
         });
         this.settings = settings.ext;
 
-        // The toggle and the icon show whether auto-tiling is on, which only the extension changes
         this.tile_by_default_changed = this.settings.connect('changed::tile-by-default', () => {
             const on = settings.get_tile_by_default();
             this.toggle_tiled.setToggleState(on);
@@ -106,7 +102,6 @@ export class Indicator {
         bm.addMenuItem(this.toggle_active);
         bm.addMenuItem(this.border_radius);
 
-        // CSS Selector
         bm.addMenuItem(color_selector(settings, main_loop, bm));
 
         bm.addMenuItem(this.entry_gaps);
@@ -212,8 +207,7 @@ function color_selector(settings: ExtensionSettings, main_loop: MainLoop, menu: 
     const color_button = new St.Button();
     const hint_color_rgba = settings.get_hint_color_rgba();
 
-    // TODO, find a way to expand the button text, :)
-    color_button.label = '           '; // blank for now
+    color_button.label = '           ';
     color_button.set_style(`background-color: ${hint_color_rgba}; border: 2px solid lightgray; border-radius: 2px`);
 
     settings.ext.connect('changed', (_, key) => {

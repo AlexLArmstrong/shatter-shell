@@ -6,11 +6,6 @@ import type { GnomeWindows } from './gnome_windows.js';
 
 import { Direction } from '../../core/tree/placement.js';
 
-/**
- * Moves the keyboard focus: to the window nearest in a direction, as {@link Windows.nearest_toward}
- * finds it among the windows on the active workspace, or first to the tab beside the active one, when
- * the focused window is in a stack.
- */
 export class GnomeFocus {
     constructor(
         private readonly windows: Windows<GShatterWindow>,
@@ -18,7 +13,6 @@ export class GnomeFocus {
         private readonly gnome_auto_tiling: GnomeAutoTiling,
     ) {}
 
-    /** The window nearest to `window`, or to the focused one, in a direction */
     toward(direction: Direction, window: Window<GShatterWindow> | null = null): Window<GShatterWindow> | null {
         const from = window ?? this.gnome_windows.get_focused_window();
         if (!from) return null;
@@ -26,10 +20,6 @@ export class GnomeFocus {
         return this.windows.nearest_toward(from, direction, this.gnome_windows.active_window_list());
     }
 
-    /**
-     * Focuses the window nearest in a direction. Left and right first go to the tab beside the active
-     * one, while there is one.
-     */
     focus(direction: Direction) {
         if (direction === Direction.Left || direction === Direction.Right) {
             if (this.focus_tab(direction === Direction.Right)) return;
@@ -38,7 +28,6 @@ export class GnomeFocus {
         this.toward(direction)?.handle.request_activate();
     }
 
-    /** Focuses the tab beside the active one in the focused window's stack, and says whether there was one */
     private focus_tab(to_right: boolean): boolean {
         if (!this.gnome_auto_tiling.gnome_forest) return false;
 

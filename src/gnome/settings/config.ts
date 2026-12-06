@@ -8,13 +8,10 @@ const CONF_DIR = GLib.get_user_config_dir() + '/shatter-shell';
 const CONF_FILE = CONF_DIR + '/config.json';
 
 export class Config {
-    /** List of windows that should float, regardless of their WM hints */
     float: Array<FloatRule> = [];
 
-    /** Logs window details on focus of window */
     log_on_focus: boolean = false;
 
-    /** Add a floating exception which matches by wm_class */
     add_app_exception(wmclass: string) {
         for (const r of this.float) {
             if (r.class === wmclass && r.title == undefined) return;
@@ -24,7 +21,6 @@ export class Config {
         this.sync_to_disk();
     }
 
-    /** Add a floating exception which matches by wm_title */
     add_window_exception(wmclass: string, title: string) {
         for (const r of this.float) {
             if (r.class === wmclass && r.title === title) return;
@@ -202,11 +198,6 @@ function swap_remove<T>(array: Array<T>, index: number): T | undefined {
     return array.pop();
 }
 
-/**
- * Promisified version of {@link Gio.File.load_contents_async}.
- *
- * GLib normally promisifies this itself, but that isn't available from a gjs dialog module.
- */
 function _read_file(file: Gio.File): Promise<Uint8Array> {
     return new Promise<Uint8Array>((resolve, reject) => {
         try {

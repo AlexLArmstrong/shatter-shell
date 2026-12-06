@@ -22,10 +22,6 @@ import * as Trees from '../../core/tree/trees.js';
 import { Log } from '../common/log.js';
 import { TAB_HEIGHT_UNSCALED } from './gnome_tab_bar.js';
 
-/**
- * The GNOME side of the tree: it lays the trees out with the extension's sizes, moves the windows to
- * where the tree puts them, and moves trees to other monitors.
- */
 export class GnomeLayout {
     constructor(
         private readonly settings: ExtensionSettings,
@@ -37,7 +33,6 @@ export class GnomeLayout {
         private readonly gnome_windows: GnomeWindows,
     ) {}
 
-    /** The layout of `forest`'s trees, with the extension's sizes, and whether the user is moving a window */
     layout(forest: Forest): Layout {
         return forest.layout({
             gap_inner_half: this.sizes.gap_inner_half,
@@ -46,23 +41,19 @@ export class GnomeLayout {
         });
     }
 
-    /** Works out where the windows of the tree from `fork` go, in `area` */
     measure(forest: Forest, fork: Fork, area: Mtk.Rectangle) {
         fork.measure(this.layout(forest), area);
     }
 
-    /** Lays out the tree from `fork` in `area`, and moves its windows there */
     tile(forest: Forest, fork: Fork, area: Mtk.Rectangle) {
         this.measure(forest, fork, area);
         this.arrange(forest);
     }
 
-    /** Resizes the tree around a window that the user resized by `movement` to `rect` */
     resize(forest: Forest, fork: Fork, window: WindowId, movement: Movement, rect: Mtk.Rectangle) {
         resize(forest, this.layout(forest), fork, window, movement, rect);
     }
 
-    /** Moves every window to where the tree put it, and places the tab bars that need it */
     arrange(forest: Forest) {
         for (const [window_id, r] of forest.requested) {
             const window = this.windows.get(window_id);
@@ -92,7 +83,6 @@ export class GnomeLayout {
         }
     }
 
-    /** Moves the tree of one step of `migrations` to its monitor and workspace, along with its windows */
     migrate(forest: Forest, migrations: Migrations, step: Migration<Fork, MonitorID>) {
         const windows = [];
         for (const leaf of forest.iter(step.tree)) {
@@ -113,7 +103,6 @@ export class GnomeLayout {
         for (const window of windows) this.gnome_windows.size_signals_unblock(window);
     }
 
-    /** Fits a tree to a work area, as {@link Trees.fit} does, and moves its windows there */
     fit(forest: Forest, fork: Fork) {
         Trees.fit(forest, this.layout(forest), fork);
 
@@ -124,7 +113,6 @@ export class GnomeLayout {
         this.arrange(forest);
     }
 
-    /** Moves a window, ignoring the size changes that this makes */
     private move(window: Window<GShatterWindow>, rect: Mtk.Rectangle, on_complete: () => void) {
         if (!(window.handle.meta instanceof Meta.Window)) {
             Log.error(`attempting to a window window_id in a tree which lacks a Meta.Window`);

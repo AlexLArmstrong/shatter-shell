@@ -227,17 +227,14 @@ class App {
     }
 }
 
-/** We'll use stdout for printing events for the shell to handle */
 const STDOUT = new Gio.DataOutputStream({
     base_stream: new GioUnix.OutputStream({ fd: 1 }),
 });
 
-/** Utility function for printing a message to stdout with an added newline */
 function println(message: string) {
     STDOUT.put_string(message + '\n', null);
 }
 
-/** Initialize GTK and start the application */
 async function main() {
     const config = new Config.Config();
     await config.reload();

@@ -9,14 +9,12 @@ import type { GShatterWindow } from '../windows/g_shatter_window.js';
 
 import { TAB_HEIGHT_UNSCALED } from './gnome_tab_bar.js';
 
-/** How a tab is drawn */
 export enum TabActive {
     active,
     inactive,
     urgent,
 }
 
-/** The tab of a window in a stack's tab bar: its icon, its title, and a button to close it */
 export const TabButton = GObject.registerClass(
     {
         Signals: { activate: {} },
@@ -90,7 +88,6 @@ export const TabButton = GObject.registerClass(
                     this.checked = true;
                     break;
                 case TabActive.inactive:
-                    // Don't dismiss urgent state
                     const wasUrgent = this.has_style_class_name('shatter-shell-tab-urgent');
                     if (!wasUrgent) {
                         this.style_class = 'shatter-shell-tab';

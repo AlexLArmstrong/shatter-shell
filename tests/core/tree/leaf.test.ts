@@ -13,7 +13,6 @@ import {
 import { Node, type NodeLeaf } from '../../../src/core/tree/node.js';
 import { FakeTabBar } from '../../fakes/fake_tree.js';
 
-/** A tabbed leaf of these windows, with the first one active, drawn by a fake tab bar */
 function stack_of(...windows: Array<number>): NodeLeaf {
     const leaf = Node.window(windows[0]!).inner;
     leaf.tabbed = true;
@@ -22,7 +21,6 @@ function stack_of(...windows: Array<number>): NodeLeaf {
     return leaf;
 }
 
-/** How often a leaf was drawn again */
 const updates = (leaf: NodeLeaf) => (leaf.bar instanceof FakeTabBar ? leaf.bar.updates : 0);
 
 describe('the stack functions', () => {

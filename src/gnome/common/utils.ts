@@ -7,14 +7,7 @@ export function exists(path: string): boolean {
     return Gio.File.new_for_path(path).query_exists(null);
 }
 
-/**
- * Whether `color` is dark based on its WCAG relative luminance.
- * https://stackoverflow.com/a/41491220 - the advanced solution
- * @param color - the RGBA or hex string value
- * @returns Whether the color is dark
- */
 export function is_dark(color: Cogl.Color): boolean {
-    /// Maps an sRGB component to its linear intensity.
     const linearize = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
     const luminance =

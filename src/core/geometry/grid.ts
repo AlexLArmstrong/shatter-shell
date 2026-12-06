@@ -1,11 +1,4 @@
 import Mtk from 'gi://Mtk';
-/**
- * The grid that windows snap to when nothing tiles them, and the steps of keyboard moves and resizes
- * between monitors and on the grid.
- *
- * Mutter keeps rectangles in whole pixels, so where a value passed through one of its rectangles,
- * the fraction is dropped here as it was there.
- */
 
 import { Direction } from '../tree/placement.js';
 import { shortest_side } from './geom.js';
@@ -14,10 +7,6 @@ const whole = Math.trunc;
 
 const round_increment = (value: number, increment: number) => Math.round(value / increment) * increment;
 
-/**
- * The cell of the grid on a monitor: as many columns and rows of at least these sizes as fit, with
- * the cells halved across an ultrawide monitor, or down a rotated one
- */
 export function grid_cell(monitor: Mtk.Rectangle, column_size: number, row_size: number): Mtk.Rectangle {
     const columns = Math.floor(monitor.width / column_size);
     const rows = Math.floor(monitor.height / row_size);
@@ -25,22 +14,13 @@ export function grid_cell(monitor: Mtk.Rectangle, column_size: number, row_size:
     let width = monitor.width / columns;
     let height = monitor.height / rows;
 
-    // Anything above 21:9 is considered ultrawide
     if (monitor.width * 9 >= monitor.height * 21) width /= 2;
 
-    // Anything below 9:21 is probably a rotated ultrawide
     if (monitor.height * 9 >= monitor.width * 21) height /= 2;
 
     return new Mtk.Rectangle({ x: monitor.x, y: monitor.y, width: whole(width), height: whole(height) });
 }
 
-/**
- * Moves and resizes `rect` by whole cells, snapped to the grid and at least one cell big. It's null
- * when the result would leave the monitors it overlaps, or overlaps none.
- *
- * @param change The cells to move by, and to grow by, as [dx, dy, dwidth, dheight]
- * @param work_areas The work area of every monitor
- */
 export function grid_change(
     rect: Mtk.Rectangle,
     cell: Mtk.Rectangle,
@@ -54,7 +34,6 @@ export function grid_change(
         height: whole(rect.height + dh * cell.height),
     });
 
-    // Align to grid
     changed.x = round_increment(changed.x - cell.x, cell.width) + cell.x;
     changed.y = round_increment(changed.y - cell.y, cell.height) + cell.y;
     changed.width = Math.max(round_increment(changed.width, cell.width), cell.width);
@@ -76,7 +55,6 @@ export function grid_change(
         if (min_x === null || monitor.x < min_x) min_x = monitor.x;
         if (min_y === null || monitor.y < min_y) min_y = monitor.y;
         if (max_x === null || monitor.x + monitor.width > max_x) max_x = monitor.x + monitor.width;
-        // The bottom is the highest of the monitors' bottoms, which keeps it on all of them
         if (max_y === null || monitor.y + monitor.height < max_y) max_y = monitor.y + monitor.height;
     }
 
@@ -96,12 +74,6 @@ export function grid_change(
     return changed;
 }
 
-/**
- * The monitor nearest to `from` in a direction, measured from the middle of `from`'s side that faces
- * that way
- *
- * @param monitors Every other monitor, with its work area
- */
 export function nearest_monitor<M>(
     from: Mtk.Rectangle,
     direction: Direction,
@@ -140,7 +112,6 @@ export function nearest_monitor<M>(
     return next ? [next[0], next[2]] : null;
 }
 
-/** Where a keyboard move goes: the next window that way, unless the next monitor lies between */
 export function window_or_monitor<W, M>(
     next: { window: W; monitor: M; rect: Mtk.Rectangle } | null,
     from_monitor: M,
@@ -151,10 +122,6 @@ export function window_or_monitor<W, M>(
     return next_monitor[1].contains_rect(next.rect) ? next.window : next_monitor[0];
 }
 
-/**
- * The two steps by which a tiled window grows or shrinks by keyboard: the first pushes its edge that
- * way, and the second pulls its other edge along, as [dx, dy, dwidth, dheight]
- */
 export function resize_steps(direction: Direction, step = 64): [Mtk.Rectangle, Mtk.Rectangle] {
     const at = (x: number, y: number, width: number, height: number): Mtk.Rectangle =>
         new Mtk.Rectangle({ x, y, width, height });
@@ -180,10 +147,6 @@ function intersection(a: Mtk.Rectangle, b: Mtk.Rectangle): Mtk.Rectangle | null 
     return width > 0 && height > 0 ? new Mtk.Rectangle({ x, y, width, height }) : null;
 }
 
-/**
- * A rectangle changed by one step of {@link resize_steps}, kept within `area`. What the area cuts
- * off its left or top edge, it takes off its size too.
- */
 export function resize_step(rect: Mtk.Rectangle, step: Mtk.Rectangle, area: Mtk.Rectangle): Mtk.Rectangle {
     const moved = new Mtk.Rectangle({
         x: rect.x + step.x,
@@ -201,7 +164,6 @@ export function resize_step(rect: Mtk.Rectangle, step: Mtk.Rectangle, area: Mtk.
     });
 }
 
-/** The cells that the keyboard moves a window that isn't tiled by, as [dx, dy, dwidth, dheight] */
 export function grid_move_cells(direction: Direction): [number, number, number, number] {
     switch (direction) {
         case Direction.Left:
@@ -215,7 +177,6 @@ export function grid_move_cells(direction: Direction): [number, number, number, 
     }
 }
 
-/** The cells that the keyboard resizes a window that isn't tiled by: down and right grow it */
 export function grid_resize_cells(direction: Direction): [number, number, number, number] {
     switch (direction) {
         case Direction.Down:

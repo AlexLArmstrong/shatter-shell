@@ -11,21 +11,18 @@ import { FakeWindow } from '../../fakes/fake_window.js';
 
 const rules: TilingRules = { oversized: () => [0, 0], shall_float: () => false };
 
-/** A window with the fake's defaults, changed by `change` */
 function window(id: number, change: (handle: FakeWindow) => void = () => {}) {
     const handle = new FakeWindow(id);
     change(handle);
     return new Window(handle);
 }
 
-/** Windows that keep these */
 function windows_of(...all: Array<Window<FakeWindow>>) {
     const windows = new Windows<FakeWindow>();
     for (const w of all) windows.add(w);
     return windows;
 }
 
-/** A focus history where these windows were focused in turn, on workspace 0 */
 function history_of(...ids: Array<number>) {
     const history = new FocusHistory<number>((a, b) => a === b);
     for (const id of ids) history.focused(id, 0);
@@ -226,7 +223,6 @@ describe('Windows', () => {
     describe('attach_target', () => {
         const tiled = (id: number) => id !== 9;
 
-        /** The window that had the focus, 1, the new window, 2, and what attach_target says */
         function target(change: (previous: FakeWindow) => void = () => {}, is_tiled = tiled) {
             const previous = window(1, change);
             const fresh = window(2);
@@ -353,7 +349,6 @@ describe('Windows', () => {
     });
 
     describe('nearest_toward', () => {
-        /** A window at this place */
         const placed = (id: number, x: number, y: number, change: (h: FakeWindow) => void = () => {}) =>
             window(id, h => {
                 h.frame = at(x, y);

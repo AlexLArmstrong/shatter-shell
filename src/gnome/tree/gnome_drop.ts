@@ -11,10 +11,6 @@ import type { GnomeForest } from './gnome_forest.js';
 
 import { Direction, drop_action, drop_placement, drop_target, swaps } from '../../core/tree/placement.js';
 
-/**
- * Where a tiled window that the user dropped goes, as placement decides from what's under the pointer:
- * onto a window, beside it or into a stack with it, into a new tree, or into the tree of the workspace
- */
 export class GnomeDrop {
     constructor(
         private readonly settings: ExtensionSettings,
@@ -23,7 +19,6 @@ export class GnomeDrop {
         private readonly gnome_windows: GnomeWindows,
     ) {}
 
-    /** Tiles a window that was dropped, where {@link drop_target} says */
     on_drop(gnome_forest: GnomeForest, win: Window<GShatterWindow>, via_overview: boolean = false) {
         const [cursor, monitor] = this.desktop.pointer();
         const workspace = this.desktop.active_workspace();
@@ -71,7 +66,6 @@ export class GnomeDrop {
         }
     }
 
-    /** Puts a window that was dropped onto `attach_to` where the drop says, beside it or in a stack */
     place_or_stack(
         gnome_forest: GnomeForest,
         win: Window<GShatterWindow>,
@@ -84,7 +78,6 @@ export class GnomeDrop {
         const sibling = gnome_forest.forest.siblings(win.handle, attach_to.handle) !== null;
         const win_stack = gnome_forest.forest.stack_of(win.handle)?.[1].inner ?? null;
 
-        // Beside its sibling, a window that isn't stacked takes a side of their fork
         const area: Mtk.Rectangle = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
         const placement = drop_placement(area, [cursor.x, cursor.y], this.settings.get_stacking_with_mouse());
         const stack = gnome_forest.forest.stack_of(attach_to.handle);

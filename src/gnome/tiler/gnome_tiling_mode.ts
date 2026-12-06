@@ -35,16 +35,9 @@ import * as mutter from '../windows/g_shatter_window.js';
 import { work_areas } from './gnome_grid.js';
 const { monitorID } = Lib;
 
-/**
- * The keyboard's tiling mode: an overlay shows where the focused window goes, which the user moves,
- * resizes and swaps on the grid or in the tree, and accepts or rejects. What moves where, the Forest,
- * placement and core/geometry/grid.ts decide, and this carries it out.
- */
 export class GnomeTilingMode {
-    /** The keys of the tiling mode, which only work while it's on */
     readonly mode_bindings;
 
-    /** When the tiling mode is entered and exited, which the keys follow */
     readonly events = new Events<{ entered: []; exited: [] }>();
 
     moving: boolean = false;
@@ -86,7 +79,6 @@ export class GnomeTilingMode {
         };
     }
 
-    /** Where a keyboard move of the focused window goes, as {@link window_or_monitor} says */
     private window_or_monitor(toward: Direction): () => Window<mutter.GShatterWindow> | MonitorID | null {
         return () => {
             let next_window = this.gnome_focus.toward(toward);
@@ -108,7 +100,6 @@ export class GnomeTilingMode {
         };
     }
 
-    /** Leaves the tiling mode when the window being tiled goes */
     listen() {
         this.gnome_windows.events.on('destroyed', window => {
             if (this.tiling_mode.window === window.id) this.exit();
@@ -129,14 +120,12 @@ export class GnomeTilingMode {
         if (win) this.overlay_watch(win);
     }
 
-    /** The grid cell on a monitor, while the overlay shows where the window goes */
     rect(monitor: Mtk.Rectangle): Mtk.Rectangle | null {
         if (!this.overlay.visible) return null;
 
         return grid_cell(monitor, this.sizes.column_size, this.sizes.row_size);
     }
 
-    /** Moves and resizes the overlay by whole cells of the grid, as {@link grid_change} allows */
     change(cell: Mtk.Rectangle, dx: number, dy: number, dw: number, dh: number): GnomeTilingMode {
         const changed = grid_change(this.overlay.area(), cell, [dx, dy, dw, dh], work_areas());
         if (changed) this.overlay.place(changed);
@@ -166,7 +155,6 @@ export class GnomeTilingMode {
             this.queue.send(() => {
                 const focused = this.gnome_windows.get_focused_window();
                 if (focused) {
-                    // The window that the focused window is being moved onto
                     const move_to = focus();
 
                     this.moving = true;
@@ -194,7 +182,6 @@ export class GnomeTilingMode {
         }
     }
 
-    /** Resizes the tiled window by the steps of {@link resize_steps}, within its tree's area */
     private resize_by(steps: [Mtk.Rectangle, Mtk.Rectangle]) {
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest || this.tiling_mode.window === null) return;
@@ -206,7 +193,6 @@ export class GnomeTilingMode {
         const tree = gnome_forest.forest.find_tree(place_of(window.handle));
         if (!tree) return;
 
-        // The frame before the last resize
         let last: Mtk.Rectangle = window.handle.frame().copy();
         let rect = last;
 
@@ -223,7 +209,6 @@ export class GnomeTilingMode {
         this.main_loop.later(() => this.overlay.place(window.handle.frame()));
     }
 
-    /** Leaves the tiling mode, and hides the overlay, also of a grab */
     exit_modes() {
         this.exit();
         this.overlay.hide();
@@ -259,7 +244,6 @@ export class GnomeTilingMode {
         this.resize_by(resize_steps(direction));
     }
 
-    /** Moves the focused window onto another window or a monitor, as {@link keyboard_move} says */
     move_auto(
         focused: Window<mutter.GShatterWindow>,
         move_to: Window<mutter.GShatterWindow> | MonitorID,
@@ -343,13 +327,11 @@ export class GnomeTilingMode {
         }
     }
 
-    /** Moves the window being tiled, or `window`, in a direction: in its tree, or on the grid */
     move_toward(direction: Direction, window?: WindowId) {
         const [dx, dy, dw, dh] = grid_move_cells(direction);
         this.move(window ?? this.tiling_mode.window, dx, dy, dw, dh, direction, this.window_or_monitor(direction));
     }
 
-    /** Picks the window to swap with in a direction, from the one picked so far, or the focused one */
     swap_toward(direction: Direction) {
         if (this.swap_window !== null) {
             const window = this.windows.get(this.swap_window);
@@ -374,7 +356,6 @@ export class GnomeTilingMode {
             this.overlay.show();
 
             if (!this.gnome_auto_tiling.gnome_forest || win.floating) {
-                // Make sure overlay is valid
                 this.rect_by_active_area((_monitor, rect) => {
                     this.change(rect, 0, 0, 0, 0);
                 });
@@ -436,7 +417,6 @@ export class GnomeTilingMode {
     }
 }
 
-/** The monitor nearest to the window's in a direction, with its work area */
 function nearest_monitor_of(
     win: Window<mutter.GShatterWindow>,
     direction: Direction,

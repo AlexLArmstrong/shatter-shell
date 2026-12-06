@@ -99,7 +99,6 @@ describe('Forest', () => {
     describe('the windows that stay keep their arrangement', () => {
         const VERTICAL_PLACE = { orientation: Orientation.VERTICAL, swap: false };
 
-        /** On a wide screen, window 1 on the left, and 2 above 3 on the right, 2 taking 30% of the height */
         function one_beside_two() {
             const { env } = env_of([1, 2, 3, 4]);
             const forest = new Forest(env);
@@ -137,7 +136,6 @@ describe('Forest', () => {
         });
 
         test('a window leaving a nested fork leaves its parent lined up as it was', () => {
-            // The tree is turned to stack 1 above 2 and 3, though the screen is wide
             const { forest, top } = forest_with_one();
             forest.attach_window(1, 2, AUTO, false);
             forest.attach_window(2, 3, AUTO, false);
@@ -189,7 +187,6 @@ describe('Forest', () => {
     });
 
     describe('stacks', () => {
-        /** A tree whose left leaf is a tabbed stack of window 1, drawn by a fake tab bar */
         function stacked(focused: number | null = null) {
             const made = forest_with_one([1, 2, 3, 4], focused);
             const leaf = made.top.left.inner;
@@ -261,14 +258,12 @@ describe('Forest', () => {
     });
 
     describe('looking up the fork of a window or a fork', () => {
-        /** Finds the fork that holds a window's leaf by walking every fork, as the forest once did */
         const scan_fork_of = (forest: Forest, window: number) =>
             [...forest.forks].find(f => f.left.has(window) || f.right?.has(window)) ?? null;
 
         const scan_parent_of = (forest: Forest, child: Fork) =>
             [...forest.forks].find(f => f.left.is_fork(child) || f.right?.is_fork(child)) ?? null;
 
-        /** A generator of numbers in [0, 1) that gives the same ones for the same seed */
         function random(seed: number) {
             return () => {
                 seed = (seed + 0x6d2b79f5) | 0;
@@ -335,7 +330,6 @@ describe('Forest', () => {
                             }
                             break;
                         case 6: {
-                            // Swaps two windows, as dragging one onto another does
                             const other = pick(tiled);
                             const other_fork = other === undefined ? null : scan_fork_of(forest, other);
                             if (!fork || !other_fork || w === undefined || other === undefined || w === other) break;
@@ -348,7 +342,6 @@ describe('Forest', () => {
                             break;
                         }
                         case 7: {
-                            // Takes a window out of its stack before detaching it, as the keyboard does
                             const side = fork && w !== undefined ? fork.find_branch(w) : null;
                             if (!side?.is_leaf() || !side.inner.tabbed || w === undefined) break;
                             stack_remove(side.inner, w);
@@ -356,7 +349,6 @@ describe('Forest', () => {
                             break;
                         }
                         case 8: {
-                            // Moves a window in or out of its stack, as the keyboard does
                             const found = w === undefined ? null : forest.stack_of(w);
                             if (!found || w === undefined) break;
                             const [stack_fork, , is_left] = found;
@@ -365,7 +357,6 @@ describe('Forest', () => {
                             break;
                         }
                         case 9: {
-                            // Drops a window beside a stack, as the mouse does
                             const target = pick(tiled.filter(other => forest.stack_of(other) !== null));
                             if (w === undefined || target === undefined) break;
                             const direction = pick([Direction.Left, Direction.Right, Direction.Up, Direction.Down])!;

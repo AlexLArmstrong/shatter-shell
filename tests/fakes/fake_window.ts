@@ -1,7 +1,6 @@
 import type { Rect } from '../../src/core/geometry/geom.js';
 import type { SizeLimits, ShatterWindow } from '../../src/core/windows/shatter_window.js';
 
-/** A window for tests: a normal, resizable window of class 'App', whose fields a test can change */
 export class FakeWindow implements ShatterWindow {
     app_name = 'App';
     window_title = 'Title';

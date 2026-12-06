@@ -3,10 +3,8 @@ import { describe, test } from 'node:test';
 
 import { analyze, type TreeState } from '../../../src/core/desktop/workspace_events.js';
 
-/** Workspaces are named after the index they were created at */
 type Tree = TreeState<string, string, string>;
 
-/** A tree on workspace `index`, with windows on these workspace indices */
 function tree(fork: string, index: number, windows: Array<[string, number]>): Tree {
     return {
         fork,
@@ -42,7 +40,6 @@ describe('analyze', () => {
     });
 
     test('a tree with one window one workspace on also fits an insert, which is taken', () => {
-        // The window left behind on the tree's workspace counts as the dropped one
         assert.deepEqual(
             analyze([
                 tree('A', 0, [

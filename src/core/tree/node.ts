@@ -3,45 +3,31 @@ import Mtk from 'gi://Mtk';
 import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Fork } from './fork.js';
 
-/**
- * A node is either a fork, or a stack of windows, which is every leaf of the tree. A window on its own
- * is a stack of one that has no tab bar.
- */
 export enum NodeKind {
     FORK = 1,
     LEAF = 3,
 }
 
-/** A node that's a fork */
 export interface NodeFork {
     kind: NodeKind.FORK;
     fork: Fork;
 }
 
-/** The widget that draws the tab bar of a tabbed leaf */
 export interface TabBar {
-    /** Shows the tab of this window as the active one */
     activate(window: WindowId): void;
-    /** Draws the bar again from its leaf, and places it, as the leaf changed */
     update(): void;
     destroy(): void;
 }
 
-/** What laying out a tree needs from outside of it, and where its results go */
 export interface Layout {
-    /** Half of the gap between windows, in pixels */
     readonly gap_inner_half: number;
 
-    /** The height that a tabbed leaf keeps for its tab bar, in pixels */
     tab_height(): number;
 
-    /** Whether the user is moving or resizing a window right now, which keeps the forks' ratios */
     manually_moved(): boolean;
 
-    /** Says where a window of the fork `parent` goes */
     place(window: WindowId, parent: Fork, rect: Mtk.Rectangle): void;
 
-    /** Says that the tab bar of a tabbed leaf of `parent` needs placing again */
     restack(leaf: NodeLeaf, parent: Fork): void;
 }
 
@@ -182,7 +168,6 @@ export class NodeLeaf {
 
 export type NodeADT = NodeFork | NodeLeaf;
 
-/** A node of the tree: a fork, or a leaf */
 export class Node<T extends NodeADT = NodeADT> {
     inner: T;
 
@@ -198,17 +183,14 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node(new NodeLeaf(window));
     }
 
-    /** Whether this is a leaf, which every node but a fork is */
     is_leaf(): this is Node<NodeLeaf> {
         return this.inner.kind === NodeKind.LEAF;
     }
 
-    /** Whether this is a leaf that holds the window, with tabs or without */
     has(window_id: WindowId): this is Node<NodeLeaf> {
         return this.is_leaf() && this.inner.windows.some(other => window_id === other.id);
     }
 
-    /** Whether this is a leaf with tabs that holds the window */
     is_in_stack(window_id: WindowId): this is Node<NodeLeaf> {
         return this.has(window_id) && this.inner.tabbed;
     }
@@ -217,12 +199,10 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.inner.kind === NodeKind.FORK && this.inner.fork === fork;
     }
 
-    /** Whether this is a leaf without tabs, which holds only this window */
     is_window(window_id: WindowId): this is Node<NodeLeaf> {
         return this.has(window_id) && !this.inner.tabbed;
     }
 
-    /** The window of a leaf without tabs, or null for any other node */
     lone_window(): ShatterWindow | null {
         return this.is_leaf() && !this.inner.tabbed ? (this.inner.windows[0] ?? null) : null;
     }
@@ -237,7 +217,6 @@ export class Node<T extends NodeADT = NodeADT> {
 
                 break;
             case NodeKind.LEAF:
-                // Only a tabbed leaf leaves room for its tab bar
                 this.inner.rect = area.copy();
                 if (this.inner.tabbed) {
                     const tab_height = layout.tab_height();

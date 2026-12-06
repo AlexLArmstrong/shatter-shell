@@ -18,7 +18,6 @@ describe('resize', () => {
         assert.equal(forest.requested.get(1)?.rect.width, 608);
     });
 
-    /** A top fork of windows 1 and 2, 1000×1000, split at 500, turned `orientation` */
     function split(orientation: Orientation) {
         const { forest, top } = forest_with_one();
         forest.attach_window(1, 2, AUTO, false);
@@ -31,7 +30,6 @@ describe('resize', () => {
 
     const { GROW, SHRINK, LEFT, RIGHT, UP, DOWN } = Movement;
 
-    /** Where the split of a top fork is after resizing `window` by `movement` to a frame `length` long */
     function after(orientation: Orientation, window: number, movement: Movement, length: number): number {
         const { forest, top, layout } = split(orientation);
         const rect = orientation === Orientation.HORIZONTAL ? at(0, 0, length, 1000) : at(0, 0, 1000, length);
@@ -42,10 +40,8 @@ describe('resize', () => {
     test("the split follows the edge of a window that's on it, as it grows or shrinks", () => {
         for (const orientation of [Orientation.HORIZONTAL, Orientation.VERTICAL]) {
             const [toward, back] = orientation === Orientation.HORIZONTAL ? [RIGHT, LEFT] : [DOWN, UP];
-            // The window on the left or top: its right or bottom edge is on the split
             assert.equal(after(orientation, 1, GROW | toward, 600), 600);
             assert.equal(after(orientation, 1, SHRINK | back, 400), 400);
-            // The window on the right or bottom: its left or top edge is on the split
             assert.equal(after(orientation, 2, GROW | back, 600), 400);
             assert.equal(after(orientation, 2, SHRINK | toward, 400), 600);
         }

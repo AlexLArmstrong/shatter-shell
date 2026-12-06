@@ -18,7 +18,6 @@ import {
     upward_distance,
 } from '../../../src/core/geometry/geom.js';
 
-/** A 100×100 square at (0, 0) */
 const square: Rect = { x: 0, y: 0, width: 100, height: 100 };
 
 describe('intersection', () => {
@@ -101,7 +100,6 @@ describe('nearest_side', () => {
     });
 
     test('measures from the middle of each side, not the nearest point on it', () => {
-        // (10, 10) is 10 from the left and top edges, but their middles are 40.something away
         const { distance } = nearest_side([10, 10], square, false);
         assert.equal(distance, Math.sqrt(10 * 10 + 40 * 40));
     });

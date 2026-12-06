@@ -11,7 +11,6 @@ import { Node } from '../../../src/core/tree/node.js';
 import { Orientation } from '../../../src/core/tree/orientation.js';
 import { Tree, type WorkspaceList } from '../../../src/core/tree/tree.js';
 
-/** Workspaces A and B, at indices 0 and 1, of which a test can remove one */
 class FakeWorkspaces implements WorkspaceList {
     all: Array<object> = [{ name: 'A' }, { name: 'B' }];
     index_of(workspace: object) {
@@ -28,7 +27,6 @@ class FakeWorkspaces implements WorkspaceList {
     }
 }
 
-/** A layout with a half gap of 4 and tabs 20 high, which keeps what it's told */
 class FakeLayout implements Layout {
     readonly gap_inner_half = 4;
     moving = false;
@@ -55,7 +53,6 @@ function root() {
     return { workspaces, root: new Tree(monitorID(0), workspaces.all[0]!, true, workspaces) };
 }
 
-/** A top fork of windows 1 and 2 in a 1000×500 area */
 function two_windows(orientation = Orientation.HORIZONTAL) {
     const fork = new Fork(Node.window(1), Node.window(2), at(0, 0, 1000, 500), root().root, new Map(), orientation);
     fork.is_root = true;

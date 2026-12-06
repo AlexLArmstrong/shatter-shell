@@ -1,8 +1,4 @@
 import Mtk from 'gi://Mtk';
-/**
- * Resizing the tree around a window that the user resized: the forks around it take the change, from
- * the one that holds it up to the one whose split the window's edge moved.
- */
 
 import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
@@ -13,12 +9,6 @@ import * as movement from '../geometry/movement.js';
 const { Movement } = movement;
 const { DOWN, UP, LEFT, RIGHT } = Movement;
 
-/**
- * Resizes the tree around a window, as the window was resized by `movement` to `crect`. When the edge
- * of the window that moved is on the split of the fork that holds it, the split follows it: right or
- * down as the window grows, left or up as it shrinks. Any other edge, or a movement across the split,
- * is taken up by the forks above.
- */
 export function resize(
     forest: Forest,
     layout: Layout,
@@ -48,7 +38,6 @@ export function resize(
     }
 }
 
-/** Moves the split of the fork above whose side the window's moved edge is on */
 function resize_fork_(
     forest: Forest,
     layout: Layout,
@@ -126,12 +115,10 @@ function resize_fork_(
     child.measure(layout, child.area);
 }
 
-/** Sets the length of a fork's left side, and lays it out */
 function readjust_fork_ratio_by_left(layout: Layout, left_length: number, fork: Fork) {
     fork.set_ratio(left_length).measure(layout, fork.area);
 }
 
-/** Sets the length of a fork's right side, and lays it out */
 function readjust_fork_ratio_by_right(layout: Layout, right_length: number, fork: Fork, fork_length: number) {
     readjust_fork_ratio_by_left(layout, fork_length - right_length, fork);
 }

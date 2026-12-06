@@ -28,12 +28,7 @@ const STYLESHEETS = {
     darkHc: Gio.File.new_for_path(STYLESHEET_PATHS.darkHc),
 } as const;
 
-/**
- * The GNOME side of the extension's look: it loads the stylesheet that goes with GNOME's color
- * scheme and high contrast setting into the shell's theme, and again when they change.
- */
 export class GnomeTheme {
-    /** The stylesheet that goes with GNOME's settings, as last read */
     style: Style = Style.dark;
 
     constructor(
@@ -58,12 +53,10 @@ export class GnomeTheme {
         this.load();
     }
 
-    /** Reads which stylesheet goes with GNOME's settings */
     reload() {
         this.style = style_of(this.settings.get_is_dark(), this.settings.get_is_high_contrast());
     }
 
-    /** Supplements the loaded theme with the extension's stylesheet, and returns its path */
     load(): string | null {
         const style = this.style;
         try {
@@ -74,8 +67,6 @@ export class GnomeTheme {
             const shatter_stylesheet_path = STYLESHEET_PATHS[style];
 
             if (existing_theme) {
-                /** Must unload stylesheets, or else the previously loaded
-                 * stylesheets will persist when {@link Main.loadTheme} is called. */
                 for (const other of Object.values(Style)) {
                     existing_theme.unload_stylesheet(STYLESHEETS[other]);
                 }
@@ -84,7 +75,6 @@ export class GnomeTheme {
 
                 theme_context.set_theme(existing_theme);
             } else {
-                // User does not have a theme loaded, so use shatter styling + default
                 Main.setThemeStylesheet(shatter_stylesheet_path);
                 Main.loadTheme();
             }

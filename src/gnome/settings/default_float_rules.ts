@@ -1,6 +1,3 @@
-/** The windows that float unless the user says otherwise, as they don't work well tiled */
-
-/** A window that floats, by its class and title, which a user may disable */
 export interface FloatRule {
     class?: string;
     title?: string;

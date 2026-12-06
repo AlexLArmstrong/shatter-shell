@@ -1,5 +1,3 @@
-/** Where the mouse pointer is, and putting it on a window as the focus follows the keyboard */
-
 import type Meta from 'gi://Meta';
 
 import type { ExtensionSettings } from '../settings/settings.js';
