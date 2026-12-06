@@ -1,4 +1,3 @@
-import type { Rect } from '../../core/geometry/geom.js';
 import type { Fork } from '../../core/tree/fork.js';
 import type { NodeLeaf } from '../../core/tree/node.js';
 import type { SizeLimits, ShatterWindow } from '../../core/windows/shatter_window.js';
@@ -219,7 +218,7 @@ export class GShatterWindow implements ShatterWindow {
         return this.meta.get_transient_for() !== null;
     }
 
-    move(rect: Rect, on_complete?: () => void) {
+    move(rect: Mtk.Rectangle, on_complete?: () => void) {
         if (!this.same_workspace() && this.is_maximized()) {
             return;
         }

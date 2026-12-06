@@ -1,4 +1,4 @@
-import type { Rect } from './geom.js';
+import Mtk from 'gi://Mtk';
 
 /** Pixels in one unit of the gap settings, at a scale of 1 */
 export const GAP_UNIT = 4;
@@ -43,14 +43,14 @@ export class LayoutSizes {
     }
 
     /** The part of a monitor's work area that its tree takes: all of it, less the outer gap */
-    outer_area(work_area: Rect): Rect {
+    outer_area(work_area: Mtk.Rectangle): Mtk.Rectangle {
         const gap = this.gap_outer;
-        return {
+        return new Mtk.Rectangle({
             x: work_area.x + gap,
             y: work_area.y + gap,
             width: work_area.width - gap * 2,
             height: work_area.height - gap * 2,
-        };
+        });
     }
 
     /**

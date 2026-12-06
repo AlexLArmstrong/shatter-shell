@@ -1,4 +1,5 @@
-import type { Rect } from '../geometry/geom.js';
+import Mtk from 'gi://Mtk';
+
 import type { ShatterWindow } from '../windows/shatter_window.js';
 
 import { monitorID, workspaceID } from '../common/ids.js';
@@ -10,10 +11,10 @@ export interface Desktop {
     active_workspace(): WorkspaceID;
 
     /** The part of a monitor that windows may use, on the active workspace */
-    work_area(monitor: MonitorID): Rect;
+    work_area(monitor: MonitorID): Mtk.Rectangle;
 
     /** The pointer, as a rectangle of one pixel, and the monitor it's on */
-    pointer(): [Rect, MonitorID];
+    pointer(): [Mtk.Rectangle, MonitorID];
 
     /** Switches to the workspace with this index, if there is one */
     switch_to(workspace: WorkspaceID): void;

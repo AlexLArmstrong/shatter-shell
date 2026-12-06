@@ -1,6 +1,5 @@
-import type Mtk from 'gi://Mtk';
+import Mtk from 'gi://Mtk';
 
-import type { Rect } from '../../core/geometry/geom.js';
 import type { MoveByCursor } from '../../core/tree/forest.js';
 import type { Window } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
@@ -86,7 +85,7 @@ export class GnomeDrop {
         const win_stack = gnome_forest.forest.stack_of(win.id)?.[1].inner ?? null;
 
         // Beside its sibling, a window that isn't stacked takes a side of their fork
-        const area: Rect = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
+        const area: Mtk.Rectangle = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
         const placement = drop_placement(area, [cursor.x, cursor.y], this.settings.get_stacking_with_mouse());
         const stack = gnome_forest.forest.stack_of(attach_to.id);
 

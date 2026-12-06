@@ -1,16 +1,11 @@
+import Mtk from 'gi://Mtk';
+
 import type { FocusHistory } from './focus_history.js';
 import type { ShatterWindow } from './shatter_window.js';
 import type { TilingRules } from './window.js';
 
 import { Err, Ok, type Result } from '../common/result.js';
-import {
-    contains_rect,
-    downward_distance,
-    leftward_distance,
-    type Rect,
-    rightward_distance,
-    upward_distance,
-} from '../geometry/geom.js';
+import { downward_distance, leftward_distance, rightward_distance, upward_distance } from '../geometry/geom.js';
 import { Direction } from '../tree/placement.js';
 import { Window } from './window.js';
 
@@ -54,7 +49,10 @@ export interface WorkspaceMove {
 }
 
 /** For each direction, whether a window lies further that way than another, and how far it is from it */
-const TOWARD: Record<Direction, [beyond: (a: Rect, b: Rect) => boolean, distance: (a: Rect, b: Rect) => number]> = {
+const TOWARD: Record<
+    Direction,
+    [beyond: (a: Mtk.Rectangle, b: Mtk.Rectangle) => boolean, distance: (a: Mtk.Rectangle, b: Mtk.Rectangle) => number]
+> = {
     [Direction.Left]: [(a, b) => a.x < b.x, leftward_distance],
     [Direction.Right]: [(a, b) => a.x > b.x, rightward_distance],
     [Direction.Up]: [(a, b) => a.y < b.y, upward_distance],
@@ -136,7 +134,7 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
         if (previous.handle.name() === focused.handle.name()) return 'none';
         if (previous.handle.workspace_id() !== focused.handle.workspace_id()) return 'none';
 
-        if (contains_rect(previous.handle.frame(), focused.handle.frame())) {
+        if (previous.handle.frame().contains_rect(focused.handle.frame())) {
             return previous.handle.is_maximized() ? 'unmaximize' : 'none';
         }
 

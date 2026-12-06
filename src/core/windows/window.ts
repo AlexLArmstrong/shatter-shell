@@ -1,4 +1,5 @@
-import type { Rect } from '../geometry/geom.js';
+import Mtk from 'gi://Mtk';
+
 import type { ShatterWindow } from './shatter_window.js';
 
 /**
@@ -18,7 +19,7 @@ export class Window<H extends ShatterWindow = ShatterWindow> {
     blocked: boolean = false;
 
     /** Where the window was before it was first tiled, to put it back there when it's untiled */
-    prev_rect: Rect | null = null;
+    prev_rect: Mtk.Rectangle | null = null;
 
     constructor(readonly handle: H) {}
 

@@ -1,3 +1,4 @@
+import Mtk from 'gi://Mtk';
 /**
  * The user grabbing a window with the mouse or keyboard, to move or resize it: what the drop means,
  * and where the overlay previews it. The GNOME side connects the grab signals, finds what's under the
@@ -6,7 +7,7 @@
 
 import type { ShatterWindow } from './shatter_window.js';
 
-import { nearest_side, overlay_area, type Rect, Side } from '../geometry/geom.js';
+import { nearest_side, overlay_area, Side } from '../geometry/geom.js';
 import { calculate, Movement } from '../geometry/movement.js';
 
 /** How a window is grabbed */
@@ -52,18 +53,18 @@ export interface Drop {
 /** Where the dragged window would go, as the GNOME side found it */
 export interface Target {
     /** The window that it would go beside or into the stack of */
-    frame: Rect;
+    frame: Mtk.Rectangle;
     /** Whether that window is the dragged one's sibling in its fork */
     sibling: boolean;
     /** The area of the dragged window's fork */
-    fork_area: Rect;
+    fork_area: Mtk.Rectangle;
     /** Whether the dragged window is in a stack */
     in_stack: boolean;
 }
 
 export class Grab {
     /** The window being grabbed, and its frame when the grab started */
-    private session: { window: number; rect: Rect } | null = null;
+    private session: { window: number; rect: Mtk.Rectangle } | null = null;
 
     get window(): number | null {
         return this.session?.window ?? null;
@@ -76,7 +77,7 @@ export class Grab {
      */
     start(window: ShatterWindow, kind: GrabKind, in_overview: boolean): boolean {
         const { x, y, width, height } = window.frame();
-        this.session = { window: window.id, rect: { x, y, width, height } };
+        this.session = { window: window.id, rect: new Mtk.Rectangle({ x, y, width, height }) };
 
         return kind === GrabKind.Move && !in_overview;
     }
@@ -129,10 +130,10 @@ export class Grab {
      */
     overlay_for(
         pointer: [x: number, y: number],
-        empty_area: Rect | null,
+        empty_area: Mtk.Rectangle | null,
         target: Target | null,
         stacking_with_mouse: boolean,
-    ): Rect | null {
+    ): Mtk.Rectangle | null {
         if (empty_area !== null) return overlay_area(empty_area, Side.CENTER);
         if (target === null) return null;
 
@@ -141,6 +142,6 @@ export class Grab {
     }
 }
 
-function contains(rect: Rect, [x, y]: [number, number]): boolean {
+function contains(rect: Mtk.Rectangle, [x, y]: [number, number]): boolean {
     return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
 }

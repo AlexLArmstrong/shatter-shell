@@ -1,4 +1,5 @@
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 
 import type { Forest, MoveBy } from '../../core/tree/forest.js';
 import type { Fork } from '../../core/tree/fork.js';
@@ -7,7 +8,6 @@ import type { GShatterWindow } from '../windows/g_shatter_window.js';
 
 import { Result, Err } from '../../core/common/result.js';
 import * as WorkspaceEvents from '../../core/desktop/workspace_events.js';
-import { copy_rect, type Rect } from '../../core/geometry/geom.js';
 import * as node from '../../core/tree/node.js';
 import { Direction } from '../../core/tree/placement.js';
 import { GnomeTabBar } from './gnome_tab_bar.js';
@@ -221,7 +221,7 @@ export class GnomeForest {
         const fork = Trees.add_tree(this.forest, win.id, workspace_id);
         win.handle.smart_gapped = fork.smart_gapped;
 
-        this.tile(fork, copy_rect(fork.area));
+        this.tile(fork, fork.area.copy());
     }
 
     attach_to_window(
@@ -234,7 +234,7 @@ export class GnomeForest {
 
         if (attached) {
             const fork = attached;
-            this.tile(fork, copy_rect(fork.area));
+            this.tile(fork, fork.area.copy());
             return true;
         }
 
@@ -371,7 +371,7 @@ export class GnomeForest {
         });
     }
 
-    tile(fork: Fork, area: Rect) {
+    tile(fork: Fork, area: Mtk.Rectangle) {
         this.gnome_layout.tile(this.forest, fork, area);
     }
 

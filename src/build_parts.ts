@@ -1,5 +1,4 @@
-import type Mtk from 'gi://Mtk';
-
+import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
 import type { TreeEnv } from './core/tree/forest.js';

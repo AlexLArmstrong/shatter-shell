@@ -1,13 +1,12 @@
+import Mtk from 'gi://Mtk';
 /**
  * What happens to the tiling trees when monitors are added or removed.
  *
  * The monitor and workspace ids are generic, so that tests can use plain numbers.
  */
 
-import type { Rect } from '../geometry/geom.js';
-
 /** A monitor's area, and the part of it that windows may use */
-export interface MonitorInfo<R extends Rect = Rect> {
+export interface MonitorInfo<R extends Mtk.Rectangle = Mtk.Rectangle> {
     area: R;
     ws: R;
 }
@@ -18,7 +17,7 @@ export interface Tree<Monitor> {
 }
 
 /** Where a tree goes */
-export interface Migration<T, Monitor, R extends Rect = Rect> {
+export interface Migration<T, Monitor, R extends Mtk.Rectangle = Mtk.Rectangle> {
     tree: T;
     monitor: Monitor;
     /** The part of `monitor` that windows may use */
@@ -66,7 +65,7 @@ export function unchanged_monitors<Monitor>(changes: Map<Monitor, Monitor>): Set
  * that is unchanged, keeps its workspace, if its monitor is still known. A tree whose monitor is gone,
  * with nowhere to go, isn't migrated.
  */
-export function plan_migrations<Monitor, T extends Tree<Monitor>, R extends Rect>(
+export function plan_migrations<Monitor, T extends Tree<Monitor>, R extends Mtk.Rectangle>(
     trees: Iterable<T>,
     changes: Map<Monitor, Monitor>,
     monitors: Map<Monitor, MonitorInfo<R>>,

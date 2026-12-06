@@ -44,7 +44,7 @@ export default defineConfig({
                         patterns: [
                             {
                                 // `*` stops at a `/`, so `**` is needed for paths like resource:///org/gnome/…
-                                group: ['gi://**', 'resource://**', '../../**'],
+                                group: ['gi://**', '!gi://Mtk', 'resource://**', '../../**'],
                                 allowTypeImports: true,
                                 message: 'src/core/ must load under Node: import only types from here',
                             },

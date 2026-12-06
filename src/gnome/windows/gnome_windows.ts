@@ -1,12 +1,11 @@
 import type GObject from 'gi://GObject';
-import type Mtk from 'gi://Mtk';
 import type Shell from 'gi://Shell';
 
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { Rect } from '../../core/geometry/geom.js';
 import type { FocusHistory } from '../../core/windows/focus_history.js';
 import type { TilingRules } from '../../core/windows/window.js';
 import type { MainLoop } from '../common/main_loop.js';
@@ -68,7 +67,7 @@ export class GnomeWindows {
     readonly events = new Events<WindowEvents>();
 
     /** Where windows are queued to move, until they're moved */
-    readonly movements = new Map<WindowId, Rect>();
+    readonly movements = new Map<WindowId, Mtk.Rectangle>();
 
     private readonly size_requests: Map<GObject.Object, SignalID> = new Map();
 
@@ -280,7 +279,7 @@ export class GnomeWindows {
     }
 
     /** Queues a movement of the window to `rect`, which is carried out once the main loop is idle */
-    move_later(window: Window<mutter.GShatterWindow>, rect: Rect) {
+    move_later(window: Window<mutter.GShatterWindow>, rect: Mtk.Rectangle) {
         this.movements.set(window.id, rect);
         this.main_loop.later(() => this.move(window));
     }

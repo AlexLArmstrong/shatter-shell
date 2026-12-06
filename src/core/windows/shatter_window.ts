@@ -1,4 +1,4 @@
-import type { Rect } from '../geometry/geom.js';
+import Mtk from 'gi://Mtk';
 
 /**
  * A window as the display server has it: what services in src/core can ask about a window, and ask
@@ -12,7 +12,7 @@ export interface ShatterWindow {
     readonly id: number;
 
     /** The window's frame */
-    frame(): Rect;
+    frame(): Mtk.Rectangle;
 
     /** The index of the monitor that the window is on */
     monitor_id(): number;

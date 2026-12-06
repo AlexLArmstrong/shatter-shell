@@ -15,7 +15,6 @@ import type { GnomeOverlay } from './gnome_overlay.js';
 
 import { Events } from '../../core/common/events.js';
 import { place_of, placement } from '../../core/desktop/desktop.js';
-import { copy_rect, type Rect, rects_equal } from '../../core/geometry/geom.js';
 import {
     grid_cell,
     grid_change,
@@ -132,14 +131,14 @@ export class GnomeTilingMode {
     }
 
     /** The grid cell on a monitor, while the overlay shows where the window goes */
-    rect(monitor: Rect): Rect | null {
+    rect(monitor: Mtk.Rectangle): Mtk.Rectangle | null {
         if (!this.overlay.visible) return null;
 
         return grid_cell(monitor, this.sizes.column_size, this.sizes.row_size);
     }
 
     /** Moves and resizes the overlay by whole cells of the grid, as {@link grid_change} allows */
-    change(cell: Rect, dx: number, dy: number, dw: number, dh: number): GnomeTilingMode {
+    change(cell: Mtk.Rectangle, dx: number, dy: number, dw: number, dh: number): GnomeTilingMode {
         const changed = grid_change(this.overlay.area(), cell, [dx, dy, dw, dh], work_areas());
         if (changed) this.overlay.place(changed);
 
@@ -197,7 +196,7 @@ export class GnomeTilingMode {
     }
 
     /** Resizes the tiled window by the steps of {@link resize_steps}, within its tree's area */
-    private resize_by(steps: [Rect, Rect]) {
+    private resize_by(steps: [Mtk.Rectangle, Mtk.Rectangle]) {
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest || this.tiling_mode.window === null) return;
 
@@ -209,15 +208,15 @@ export class GnomeTilingMode {
         if (!tree) return;
 
         // The frame before the last resize
-        let last: Rect = copy_rect(window.handle.frame());
+        let last: Mtk.Rectangle = window.handle.frame().copy();
         let rect = last;
 
         for (const step of steps) {
             rect = resize_step(rect, step, tree.area);
-            if (rects_equal(rect, last)) continue;
+            if (rect.equal(last)) continue;
 
             this.gnome_layout.resize(gnome_forest.forest, fork, this.tiling_mode.window, calculate(last, rect), rect);
-            last = copy_rect(rect);
+            last = rect.copy();
         }
 
         this.gnome_layout.arrange(gnome_forest.forest);
@@ -238,7 +237,7 @@ export class GnomeTilingMode {
         });
     }
 
-    rect_by_active_area(callback: (monitor: Rect, area: Rect) => void) {
+    rect_by_active_area(callback: (monitor: Mtk.Rectangle, area: Mtk.Rectangle) => void) {
         if (this.tiling_mode.window !== null) {
             const window = this.windows.get(this.tiling_mode.window);
             if (window) {
@@ -436,9 +435,12 @@ export class GnomeTilingMode {
 }
 
 /** The monitor nearest to the window's in a direction, with its work area */
-function nearest_monitor_of(win: Window<mutter.GShatterWindow>, direction: Direction): [MonitorID, Rect] | null {
+function nearest_monitor_of(
+    win: Window<mutter.GShatterWindow>,
+    direction: Direction,
+): [MonitorID, Mtk.Rectangle] | null {
     const from = win.handle.monitor_id();
-    const others: Array<[MonitorID, Rect]> = [];
+    const others: Array<[MonitorID, Mtk.Rectangle]> = [];
     for (let mon = 0; mon < global.display.get_n_monitors(); mon += 1) {
         if (mon !== from) others.push([monitorID(mon), win.handle.meta.get_work_area_for_monitor(mon)]);
     }

@@ -1,4 +1,4 @@
-import type { Rect } from '../geometry/geom.js';
+import Mtk from 'gi://Mtk';
 
 import { type MonitorInfo, type Tree, monitor_changes, plan_migrations } from './monitor_changes.js';
 
@@ -10,7 +10,7 @@ export type MonitorUpdate<Monitor> =
     | { kind: 'migrate'; changes: Map<Monitor, Monitor> };
 
 /** Whether mutter has set up the monitors: there is at least one, and each has an area */
-export function monitors_have_areas(areas: Iterable<Rect>): boolean {
+export function monitors_have_areas(areas: Iterable<Mtk.Rectangle>): boolean {
     let any = false;
 
     for (const area of areas) {
@@ -22,12 +22,12 @@ export function monitors_have_areas(areas: Iterable<Rect>): boolean {
 }
 
 /** Whether mutter has worked out a monitor's work area, which is all of it until it has */
-export function work_area_known(area: Rect, work_area: Rect): boolean {
+export function work_area_known(area: Mtk.Rectangle, work_area: Mtk.Rectangle): boolean {
     return !(area.width === work_area.width && area.height === work_area.height);
 }
 
 /** The monitors as the extension last saw them, and what a change of them means for the trees */
-export class Monitors<Monitor, R extends Rect = Rect> {
+export class Monitors<Monitor, R extends Mtk.Rectangle = Mtk.Rectangle> {
     /** The primary monitor, as last seen */
     primary: Monitor;
 

@@ -1,3 +1,4 @@
+import Mtk from 'gi://Mtk';
 /**
  * Resizing the tree around a window that the user resized: the forks around it take the change, from
  * the one that holds it up to the one whose split the window's edge moved.
@@ -7,7 +8,6 @@ import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
 import type { Layout } from './node.js';
 
-import { contains_rect, type Rect } from '../geometry/geom.js';
 import * as movement from '../geometry/movement.js';
 
 const { Movement } = movement;
@@ -25,7 +25,7 @@ export function resize(
     fork: Fork,
     window: WindowId,
     movement: movement.Movement,
-    crect: Rect,
+    crect: Mtk.Rectangle,
 ) {
     const shrunk = (movement & Movement.SHRINK) !== 0;
     const horizontal = fork.is_horizontal();
@@ -53,7 +53,7 @@ function resize_fork_(
     forest: Forest,
     layout: Layout,
     child_e: Fork,
-    crect: Rect,
+    crect: Mtk.Rectangle,
     mov: movement.Movement,
     shrunk: boolean,
 ) {
@@ -75,7 +75,7 @@ function resize_fork_(
         child = parent;
         is_left = child.left.is_fork(child_e);
 
-        if (contains_rect(child.area, crect)) {
+        if (child.area.contains_rect(crect)) {
             if ((mov & UP) !== 0) {
                 if (shrunk) {
                     if (child.area.y + child.area.height > src_node.area.y + src_node.area.height) {

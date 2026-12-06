@@ -1,9 +1,10 @@
+import Mtk from 'gi://Mtk';
+
 import type { LayoutSizes } from '../geometry/layout_sizes.js';
 import type { Layout, Node, NodeLeaf } from './node.js';
 import type { Tree } from './tree.js';
 
 import { workspaceID } from '../common/ids.js';
-import { copy_rect, type Rect } from '../geometry/geom.js';
 import { stack_replace } from './leaf.js';
 import * as node from './node.js';
 import { Orientation } from './orientation.js';
@@ -35,7 +36,7 @@ export class Fork {
      * the windows that join or leave a leaf.
      */
     readonly leaves: Map<WindowId, NodeLeaf>;
-    area: Rect;
+    area: Mtk.Rectangle;
     /** A number that tells forks apart in logs */
     readonly id: number = next_fork_id++;
     /**
@@ -62,7 +63,7 @@ export class Fork {
     constructor(
         left: Node,
         right: Node | null,
-        area: Rect,
+        area: Mtk.Rectangle,
         root: Tree,
         leaves: Map<WindowId, NodeLeaf>,
         orientation = Orientation.HORIZONTAL,
@@ -171,17 +172,17 @@ export class Fork {
         this.tree.on_primary_display = primary;
     }
 
-    area_of_left(sizes: LayoutSizes): Rect {
+    area_of_left(sizes: LayoutSizes): Mtk.Rectangle {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
             width = this.length_left - sizes.gap_inner_half;
         } else {
             height = this.length_left - sizes.gap_inner_half;
         }
-        return { x, y, width, height };
+        return new Mtk.Rectangle({ x, y, width, height });
     }
 
-    area_of_right(sizes: LayoutSizes): Rect {
+    area_of_right(sizes: LayoutSizes): Mtk.Rectangle {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
             x = x + this.length_left + sizes.gap_inner_half;
@@ -190,7 +191,7 @@ export class Fork {
             y = y + this.length_left + sizes.gap_inner_half;
             height = height - this.length_left - sizes.gap_inner_half;
         }
-        return { x, y, width, height };
+        return new Mtk.Rectangle({ x, y, width, height });
     }
 
     depth(): number {
@@ -223,7 +224,7 @@ export class Fork {
         return () => stack_replace(leaf, a, b);
     }
 
-    set_area(area: Rect): Rect {
+    set_area(area: Mtk.Rectangle): Mtk.Rectangle {
         this.area = area;
         return this.area;
     }
@@ -238,7 +239,7 @@ export class Fork {
     }
 
     /** Works out where the windows of this fork go, in `area` */
-    measure(layout: Layout, area: Rect) {
+    measure(layout: Layout, area: Mtk.Rectangle) {
         let ratio = null;
 
         const manually_moved = layout.manually_moved();
@@ -251,7 +252,7 @@ export class Fork {
                 ratio = this.length_left / this.length();
             }
 
-            this.area = this.set_area(copy_rect(area));
+            this.area = this.set_area(area.copy());
         } else if (this.orientation_changed) {
             this.orientation_changed = false;
             ratio = this.length_left / this.depth();
@@ -267,7 +268,7 @@ export class Fork {
         if (this.right) {
             const [l, p, startpos] = this.is_horizontal() ? [WIDTH, XPOS, this.area.x] : [HEIGHT, YPOS, this.area.y];
 
-            const region = copy_rect(this.area);
+            const region = this.area.copy();
 
             const half = this.area[l] / 2;
 

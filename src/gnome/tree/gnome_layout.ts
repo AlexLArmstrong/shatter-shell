@@ -1,9 +1,9 @@
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 
 import type { TilingMode } from '../../core/common/tiling_mode.js';
 import type { Migrations } from '../../core/desktop/migrations.js';
 import type { Migration } from '../../core/desktop/monitor_changes.js';
-import type { Rect } from '../../core/geometry/geom.js';
 import type { LayoutSizes } from '../../core/geometry/layout_sizes.js';
 import type { Movement } from '../../core/geometry/movement.js';
 import type { Forest } from '../../core/tree/forest.js';
@@ -47,18 +47,18 @@ export class GnomeLayout {
     }
 
     /** Works out where the windows of the tree from `fork` go, in `area` */
-    measure(forest: Forest, fork: Fork, area: Rect) {
+    measure(forest: Forest, fork: Fork, area: Mtk.Rectangle) {
         fork.measure(this.layout(forest), area);
     }
 
     /** Lays out the tree from `fork` in `area`, and moves its windows there */
-    tile(forest: Forest, fork: Fork, area: Rect) {
+    tile(forest: Forest, fork: Fork, area: Mtk.Rectangle) {
         this.measure(forest, fork, area);
         this.arrange(forest);
     }
 
     /** Resizes the tree around a window that the user resized by `movement` to `rect` */
-    resize(forest: Forest, fork: Fork, window: WindowId, movement: Movement, rect: Rect) {
+    resize(forest: Forest, fork: Fork, window: WindowId, movement: Movement, rect: Mtk.Rectangle) {
         resize(forest, this.layout(forest), fork, window, movement, rect);
     }
 
@@ -125,7 +125,7 @@ export class GnomeLayout {
     }
 
     /** Moves a window, ignoring the size changes that this makes */
-    private move(window: Window<GShatterWindow>, rect: Rect, on_complete: () => void) {
+    private move(window: Window<GShatterWindow>, rect: Mtk.Rectangle, on_complete: () => void) {
         if (!(window.handle.meta instanceof Meta.Window)) {
             Log.error(`attempting to a window window_id in a tree which lacks a Meta.Window`);
             return;

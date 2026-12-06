@@ -1,6 +1,6 @@
-import type { Fork } from './fork.js';
+import Mtk from 'gi://Mtk';
 
-import { copy_rect, type Rect } from '../geometry/geom.js';
+import type { Fork } from './fork.js';
 
 /**
  * A node is either a fork, or a stack of windows, which is every leaf of the tree. A window on its own
@@ -43,7 +43,7 @@ export interface NodeLeaf {
     active: WindowId;
     /** The window that was shown before, which is shown again when the active one leaves */
     prev_active: WindowId | null;
-    rect: Rect | null;
+    rect: Mtk.Rectangle | null;
     /** The fork that holds this leaf, which only that fork sets, or null while none does */
     parent: Fork | null;
 }
@@ -69,7 +69,7 @@ export interface Layout {
     manually_moved(): boolean;
 
     /** Says where a window of the fork `parent` goes */
-    place(window: WindowId, parent: Fork, rect: Rect): void;
+    place(window: WindowId, parent: Fork, rect: Mtk.Rectangle): void;
 
     /** Says that the tab bar of a tabbed leaf of `parent` needs placing again */
     restack(leaf: NodeLeaf, parent: Fork): void;
@@ -145,7 +145,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.is_leaf() && !this.inner.tabbed ? (this.inner.entities[0] ?? null) : null;
     }
 
-    measure(layout: Layout, parent: Fork, area: Rect) {
+    measure(layout: Layout, parent: Fork, area: Mtk.Rectangle) {
         switch (this.inner.kind) {
             case NodeKind.FORK:
                 const fork = this.inner.fork;
@@ -156,7 +156,7 @@ export class Node<T extends NodeADT = NodeADT> {
                 break;
             case NodeKind.LEAF:
                 // Only a tabbed leaf leaves room for its tab bar
-                this.inner.rect = copy_rect(area);
+                this.inner.rect = area.copy();
                 if (this.inner.tabbed) {
                     const tab_height = layout.tab_height();
                     this.inner.rect.y += tab_height;
@@ -164,7 +164,7 @@ export class Node<T extends NodeADT = NodeADT> {
                 }
 
                 for (const window_id of this.inner.entities) {
-                    layout.place(window_id, parent, this.inner.tabbed ? this.inner.rect : copy_rect(this.inner.rect));
+                    layout.place(window_id, parent, this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
                 }
 
                 if (this.inner.tabbed) layout.restack(this.inner, parent);

@@ -1,7 +1,7 @@
+import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { Events } from '../../core/common/events.js';
-import type { Rect } from '../../core/geometry/geom.js';
 import type { LayoutSizes } from '../../core/geometry/layout_sizes.js';
 import type { TilingRules, Window } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
@@ -12,7 +12,7 @@ import type { WindowEvents } from '../windows/gnome_windows.js';
 import { grid_cell, grid_change } from '../../core/geometry/grid.js';
 
 /** The work area of every monitor, on the active workspace */
-export function work_areas(): Array<Rect> {
+export function work_areas(): Array<Mtk.Rectangle> {
     const workspace = global.workspace_manager.get_active_workspace();
     return Main.layoutManager.monitors.map((_mon, i: number) => workspace.get_work_area_for_monitor(i));
 }

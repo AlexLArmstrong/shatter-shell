@@ -1,6 +1,5 @@
+import Mtk from 'gi://Mtk';
 import St from 'gi://St';
-
-import type { Rect } from '../../core/geometry/geom.js';
 
 /**
  * The overlay that shows where a window goes: where a grabbed window would be dropped, or where the
@@ -15,13 +14,13 @@ export class GnomeOverlay {
     }
 
     /** Where it is */
-    area(): Rect {
+    area(): Mtk.Rectangle {
         const { x, y, width, height } = this.actor;
-        return { x, y, width, height };
+        return new Mtk.Rectangle({ x, y, width, height });
     }
 
     /** Moves it to `rect`, whether it's shown or not */
-    place(rect: Rect) {
+    place(rect: Mtk.Rectangle) {
         this.actor.x = rect.x;
         this.actor.y = rect.y;
         this.actor.width = rect.width;

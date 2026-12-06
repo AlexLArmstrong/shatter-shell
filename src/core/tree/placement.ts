@@ -1,9 +1,10 @@
+import Mtk from 'gi://Mtk';
 /** Where a window goes when it's dropped onto another one, or moved next to it */
 
 import type { MoveBy, MoveByCursor } from './forest.js';
 import type { Fork } from './fork.js';
 
-import { nearest_side, type Rect, shortest_side, Side } from '../geometry/geom.js';
+import { nearest_side, shortest_side, Side } from '../geometry/geom.js';
 import { Orientation } from './orientation.js';
 
 export enum Direction {
@@ -18,7 +19,7 @@ export enum Direction {
  * Null means into a stack with it, which only happens at the center, while stacking with the mouse.
  */
 export function drop_placement(
-    area: Rect,
+    area: Mtk.Rectangle,
     pointer: [x: number, y: number],
     stacking_with_mouse: boolean,
 ): MoveByCursor | null {
@@ -181,17 +182,17 @@ export function keyboard_move({
 }
 
 /** The halves of a fork's area: its left and right halves, or its top and bottom if it's vertical */
-function halves(fork: Fork): [Rect, Rect] {
+function halves(fork: Fork): [Mtk.Rectangle, Mtk.Rectangle] {
     const { x, y, width, height } = fork.area;
 
     return fork.is_horizontal()
         ? [
-              { x, y, width: width / 2, height },
-              { x: x + width / 2, y, width: width / 2, height },
+              new Mtk.Rectangle({ x, y, width: width / 2, height }),
+              new Mtk.Rectangle({ x: x + width / 2, y, width: width / 2, height }),
           ]
         : [
-              { x, y, width, height: height / 2 },
-              { x, y: y + height / 2, width, height: height / 2 },
+              new Mtk.Rectangle({ x, y, width, height: height / 2 }),
+              new Mtk.Rectangle({ x, y: y + height / 2, width, height: height / 2 }),
           ];
 }
 
@@ -199,7 +200,7 @@ function halves(fork: Fork): [Rect, Rect] {
  * Orders a fork of a window and one that the keyboard moved beside it, so that the moved window is
  * on the half nearest to where it came from
  */
-export function place_by_keyboard(fork: Fork, src: Rect) {
+export function place_by_keyboard(fork: Fork, src: Mtk.Rectangle) {
     const from: [number, number] = [src.x + src.width / 2, src.y + src.height / 2];
     const [left, right] = halves(fork);
 

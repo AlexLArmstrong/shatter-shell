@@ -1,4 +1,5 @@
-import type { Rect } from '../geometry/geom.js';
+import Mtk from 'gi://Mtk';
+
 import type { LayoutSizes } from '../geometry/layout_sizes.js';
 
 import * as Fork from './fork.js';
@@ -14,7 +15,7 @@ export interface MoveByCursor {
 }
 
 interface MoveByKeyboard {
-    src: Rect;
+    src: Mtk.Rectangle;
 }
 
 interface MoveByAuto {
@@ -26,7 +27,7 @@ export type MoveBy = MoveByCursor | MoveByKeyboard | MoveByAuto;
 /** A request to move a window into a new location. */
 interface Request {
     parent: Fork.Fork;
-    rect: Rect;
+    rect: Mtk.Rectangle;
 }
 
 /** What a forest needs from outside of it */
@@ -37,7 +38,7 @@ export interface TreeEnv {
     has_window(window: WindowId): boolean;
     has_focus(window: WindowId): boolean;
     primary_monitor(): MonitorID;
-    work_area(monitor: MonitorID): Rect;
+    work_area(monitor: MonitorID): Mtk.Rectangle;
     /** Whether a tree of one window fills its monitor's work area, without the outer gaps */
     smart_gaps(): boolean;
     workspaces_only_on_primary(): boolean;
@@ -259,7 +260,7 @@ export class Forest {
     create_fork(
         left: Node.Node,
         right: Node.Node | null,
-        area: Rect,
+        area: Mtk.Rectangle,
         root: Tree,
         orientation: Orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL,
     ): Fork.Fork {
@@ -268,7 +269,7 @@ export class Forest {
         return fork;
     }
 
-    add_tree(window: WindowId, area: Rect, id: MonitorWorkspaceID): Fork.Fork {
+    add_tree(window: WindowId, area: Mtk.Rectangle, id: MonitorWorkspaceID): Fork.Fork {
         const workspace = this.env.workspaces.at(id[1]) ?? this.env.active_workspace();
         const on_primary = this.env.primary_monitor() === id[0];
         const root = new Tree(id[0], workspace, on_primary, this.env.workspaces);
@@ -409,7 +410,7 @@ export class Forest {
         };
     }
 
-    private record(window_id: WindowId, parent: Fork.Fork, rect: Rect) {
+    private record(window_id: WindowId, parent: Fork.Fork, rect: Mtk.Rectangle) {
         this.requested.set(window_id, {
             parent: parent,
             rect: rect,

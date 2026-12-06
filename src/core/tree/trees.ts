@@ -1,3 +1,4 @@
+import Mtk from 'gi://Mtk';
 /**
  * The trees of a forest as a whole, one on each monitor and workspace: starting them, fitting them to
  * their monitors with or without smart gaps, moving them to other monitors and workspaces, where a new
@@ -11,7 +12,6 @@ import type { Layout, TabBar } from './node.js';
 import { workspaceID } from '../common/ids.js';
 import { lowest_unused_workspace } from '../desktop/monitor_changes.js';
 import * as WorkspaceEvents from '../desktop/workspace_events.js';
-import { copy_rect, type Rect } from '../geometry/geom.js';
 
 /** With smart gaps, gives a tree that's left with one window all of its work area */
 export function fill_lone(forest: Forest, fork: Fork) {
@@ -92,7 +92,7 @@ export function move_tree(
     fork: Fork,
     monitor: MonitorID,
     workspace: WorkspaceID,
-    work_area: Rect,
+    work_area: Mtk.Rectangle,
 ) {
     if (!fork.is_root) return;
 
@@ -101,7 +101,7 @@ export function move_tree(
     fork.on_primary_display = forest.env.primary_monitor() === monitor;
 
     const outer = forest.env.sizes.outer_area(work_area);
-    fork.set_area(copy_rect(outer));
+    fork.set_area(outer.copy());
     fork.measure(layout, outer);
     fork.set_ratio(fork.length() / 2);
 }
@@ -118,9 +118,9 @@ export function fit(forest: Forest, layout: Layout, fork: Fork) {
 }
 
 /** The area of a tree on a monitor: all of its work area with smart gaps, or else its outer area */
-function tree_area(forest: Forest, monitor: MonitorID, smart_gapped: boolean): Rect {
+function tree_area(forest: Forest, monitor: MonitorID, smart_gapped: boolean): Mtk.Rectangle {
     const work_area = forest.env.work_area(monitor);
-    return smart_gapped ? copy_rect(work_area) : forest.env.sizes.outer_area(work_area);
+    return smart_gapped ? work_area.copy() : forest.env.sizes.outer_area(work_area);
 }
 
 /** Starts a tree of one window on a monitor and workspace, without outer gaps if smart gaps are on */
