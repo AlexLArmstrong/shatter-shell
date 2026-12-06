@@ -1,74 +1,14 @@
-import Mtk from 'gi://Mtk';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import type { Fork } from '../src/core/fork.js';
-import type { NodeLeaf, TabBars } from '../src/core/node.js';
-import type { ShatterWindow } from '../src/core/shatter_window.js';
+import type { NodeLeaf } from '../src/core/node.js';
 
-import { Forest, type LayoutSource, type TabBar } from '../src/core/forest.js';
+import { Forest } from '../src/core/forest.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
-import { LayoutSizes } from '../src/core/layout_sizes.js';
-import { Movement } from '../src/core/movement.js';
 import { NodeKind } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
-import { resize } from '../src/core/resize.js';
-
-class FakeTabBar implements TabBar {
-    activated: Array<number> = [];
-    destroyed = false;
-    activate(window: number) {
-        this.activated.push(window);
-    }
-    destroy() {
-        this.destroyed = true;
-    }
-}
-
-function windows(): Map<number, ShatterWindow> {
-    const all = new Map<number, ShatterWindow>();
-    for (let id = 1; id <= 24; id++)
-        all.set(id, { id, leaf: null, minimum_size: () => [0, 0], frame: () => Mtk.Rectangle.new(0, 0, 0, 0) });
-    return all;
-}
-
-function forest_of(focused: number | null = null) {
-    const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }];
-    const updated: Array<NodeLeaf> = [];
-    const warnings: Array<string> = [];
-    const tabs: TabBars = { update_stack: leaf => updated.push(leaf) };
-    const forest = new Forest<FakeTabBar>(
-        { index_of: w => workspaces.indexOf(w), at: i => workspaces[i] ?? null, active: () => workspaces[0]! },
-        new LayoutSizes(1),
-        { has_focus: window => window === focused },
-        message => warnings.push(message),
-    );
-    return { forest, tabs, updated, warnings, w: windows() };
-}
-
-const source = (tab_height = 0): LayoutSource => ({
-    gap_inner: 0,
-    gap_inner_half: 0,
-    tab_height: () => tab_height,
-    manually_moved: () => false,
-});
-
-const at = (x: number, y: number, width: number, height: number) => Mtk.Rectangle.new(x, y, width, height);
-const AUTO = { auto: 0 } as const;
-
-function forest_with_one(focused: number | null = null) {
-    const made = forest_of(focused);
-    const top = made.forest.trees.add_tree(
-        made.w.get(1)!,
-        at(0, 0, 1000, 500),
-        [monitorID(0), workspaceID(0)],
-        true,
-    ).root;
-    return { ...made, top, win: (id: number) => made.w.get(id)! };
-}
-
-const fork_of = (window: ShatterWindow) => window.leaf?.parent ?? null;
-const lone = (fork: Fork, side: 'left' | 'right') => fork[side]?.lone_window()?.id ?? null;
+import { AUTO, FakeTabBar, at, fork_of, forest_of, forest_with_one, lone, source } from './fake_tree.js';
 
 describe('Forest', () => {
     test('a new tree has one window, on its monitor and workspace', () => {
@@ -220,225 +160,6 @@ describe('Forest', () => {
         assert.deepEqual(forest.stack_updates, []);
     });
 
-    test('resizing a window grows its side of the fork', () => {
-        const { forest, tabs, top, win } = forest_with_one();
-        forest.attach_window(tabs, win(1), win(2), AUTO, false);
-        const layout = forest.layout(source());
-
-        resize(layout, top, 1, Movement.GROW | Movement.RIGHT, at(0, 0, 600, 500));
-
-        assert.equal(top.length_left, 600);
-        assert.equal(forest.requested.get(1)?.rect.width, 608);
-    });
-
-    describe('tabs', () => {
-        const layout = (forest: Forest<FakeTabBar>) => forest.layout(source(20));
-        const ids = (leaf: NodeLeaf) => leaf.windows.map(window => window.id);
-
-        test('toggling a lone window gives its leaf tabs and a tab bar', () => {
-            const { forest, tabs, top, win } = forest_with_one();
-            forest.attach_window(tabs, win(1), win(2), AUTO, false);
-            const bars: Array<FakeTabBar> = [];
-
-            forest.unstack(layout(forest), top, 1, true, () => {
-                const bar = new FakeTabBar();
-                bars.push(bar);
-                return bar;
-            });
-
-            const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.LEAF);
-            assert.equal(leaf.tabbed, true);
-            assert.equal(forest.view_of(leaf), bars[0]);
-            assert.equal(forest.requested.get(1)?.rect.y, 20);
-        });
-
-        test('toggling a stack of only that window takes its tabs and tab bar', () => {
-            const { forest, tabs, top, win } = forest_with_one();
-            forest.attach_window(tabs, win(1), win(2), AUTO, false);
-            const bar = new FakeTabBar();
-            forest.unstack(layout(forest), top, 1, true, () => bar);
-
-            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
-
-            const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.LEAF);
-            assert.equal(leaf.tabbed, false);
-            assert.equal(bar.destroyed, true);
-        });
-
-        test('a stack of several windows keeps its tabs', () => {
-            const { forest, tabs, top, win } = forest_with_one();
-            forest.attach_window(tabs, win(1), win(2), AUTO, false);
-            forest.create_stack(layout(forest), win(1), () => new FakeTabBar());
-            forest.attach_window(tabs, win(1), win(3), AUTO, true);
-
-            forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
-
-            const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.LEAF);
-            assert.equal(leaf.tabbed, true);
-            assert.deepEqual(ids(leaf), [1, 3]);
-        });
-
-        test('create_stack gives a window that is not stacked tabs, and leaves others alone', () => {
-            const { forest, tabs, top, win } = forest_with_one();
-            forest.attach_window(tabs, win(1), win(2), AUTO, false);
-            let made = 0;
-            const make = () => {
-                made += 1;
-                return new FakeTabBar();
-            };
-
-            forest.create_stack(layout(forest), win(2), make);
-            forest.create_stack(layout(forest), win(2), make);
-            forest.create_stack(layout(forest), win(9), make);
-
-            assert.equal(made, 1);
-            assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, true);
-        });
-    });
-
-    describe('resizing', () => {
-        function two(tall = false) {
-            const made = forest_of();
-            const area = tall ? at(0, 0, 500, 1000) : at(0, 0, 1000, 500);
-            const top = made.forest.trees.add_tree(made.w.get(1)!, area, [monitorID(0), workspaceID(0)], true).root;
-            made.forest.attach_window(made.tabs, made.w.get(1)!, made.w.get(2)!, AUTO, false);
-            return { ...made, top, layout: made.forest.layout(source()) };
-        }
-
-        test('the right window grown to the left moves the split to its left edge', () => {
-            const { top, layout } = two();
-            resize(layout, top, 2, Movement.GROW | Movement.LEFT, at(300, 0, 700, 500));
-            assert.equal(top.length_left, 300);
-        });
-
-        test('the left window shrunk from the right moves the split to its right edge', () => {
-            const { top, layout } = two();
-            resize(layout, top, 1, Movement.SHRINK | Movement.LEFT, at(0, 0, 300, 500));
-            assert.equal(top.length_left, 300);
-        });
-
-        test('the right window shrunk from the left moves the split to its left edge', () => {
-            const { top, layout } = two();
-            resize(layout, top, 2, Movement.SHRINK | Movement.RIGHT, at(700, 0, 300, 500));
-            assert.equal(top.length_left, 700);
-        });
-
-        test('the upper window grown down moves the split of a vertical fork', () => {
-            const { forest, top, layout } = two(true);
-            assert.equal(top.orientation, Orientation.VERTICAL);
-            resize(layout, top, 1, Movement.GROW | Movement.DOWN, at(0, 0, 500, 700));
-            assert.equal(top.length_left, 700);
-            assert.equal(forest.requested.get(2)?.rect.y, 704);
-        });
-
-        test('a window grown across the only fork of its tree changes no split', () => {
-            const { forest, top, layout } = two();
-            resize(layout, top, 1, Movement.GROW | Movement.DOWN, at(0, 0, 500, 600));
-            assert.equal(top.length_left, 500);
-            assert.deepEqual(forest.requested.get(1)?.rect, at(0, 0, 500, 500));
-        });
-
-        test('a window grown across its fork moves the split of the fork above', () => {
-            const { forest, tabs, top, w, layout } = two();
-            const down = { orientation: Orientation.VERTICAL, swap: false };
-            forest.attach_window(tabs, w.get(2)!, w.get(3)!, down, false);
-            const inner = fork_of(w.get(3)!)!;
-            assert.equal(inner.parent, top);
-
-            resize(layout, inner, 3, Movement.GROW | Movement.LEFT, at(300, 250, 700, 250));
-
-            assert.equal(top.length_left, 300);
-            assert.equal(inner.length_left, 250);
-            assert.deepEqual(forest.requested.get(3)?.rect, at(288, 250, 712, 250));
-        });
-    });
-
-    describe('tabs of a right leaf', () => {
-        const layout = (forest: Forest<FakeTabBar>) => forest.layout(source(20));
-
-        test('toggling the right window of a fork gives it tabs, and again takes them', () => {
-            const { forest, tabs, top, win } = forest_with_one();
-            forest.attach_window(tabs, win(1), win(2), AUTO, false);
-            const bar = new FakeTabBar();
-
-            forest.unstack(layout(forest), top, 2, true, () => bar);
-            const leaf = top.right?.inner;
-            assert.ok(leaf?.kind === NodeKind.LEAF);
-            assert.equal(leaf.tabbed, true);
-            assert.equal(forest.view_of(leaf), bar);
-            assert.equal(forest.requested.get(2)?.rect.y, 20);
-
-            forest.unstack(layout(forest), top, 2, true, () => new FakeTabBar());
-            assert.equal(leaf.tabbed, false);
-            assert.equal(bar.destroyed, true);
-            assert.equal(forest.view_of(leaf), null);
-        });
-
-        test('toggling off a window that has no tabs does nothing', () => {
-            const { forest, tabs, top, win } = forest_with_one();
-            forest.attach_window(tabs, win(1), win(2), AUTO, false);
-            forest.unstack(layout(forest), top, 2, false, () => new FakeTabBar());
-            assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, false);
-        });
-
-        test('a window attached into a stack without a tab bar is warned about, and not attached', () => {
-            const { forest, tabs, top, warnings, win } = forest_with_one();
-            const leaf = top.left.inner;
-            assert.ok(leaf.kind === NodeKind.LEAF);
-            leaf.tabbed = true;
-
-            assert.equal(forest.attach_window(tabs, win(1), win(2), AUTO, true), null);
-            assert.equal(warnings.length, 1);
-            assert.deepEqual(
-                leaf.windows.map(window => window.id),
-                [1],
-            );
-        });
-    });
-
-    describe('trees', () => {
-        test('a tree is found by its monitor and workspace', () => {
-            const { forest, w } = forest_of();
-            const a = forest.trees.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(0)], true);
-            const b = forest.trees.add_tree(w.get(2)!, at(0, 0, 100, 100), [monitorID(1), workspaceID(1)], false);
-
-            assert.equal(forest.trees.find_tree([monitorID(0), workspaceID(0)]), a);
-            assert.equal(forest.trees.find_tree([monitorID(1), workspaceID(1)]), b);
-            assert.equal(forest.trees.find_tree([monitorID(1), workspaceID(0)]), null);
-            assert.equal(b.on_primary_display, false);
-        });
-
-        test('a tree on a workspace that does not exist is put on the active one', () => {
-            const { forest, w } = forest_of();
-            const tree = forest.trees.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(5)], true);
-            assert.equal(tree.root.workspace, 0);
-        });
-
-        test('moving in shrinks every tree from each edge, except the smart-gapped ones', () => {
-            const { forest, w } = forest_of();
-            const a = forest.trees.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(0)], true).root;
-            const b = forest.trees.add_tree(w.get(2)!, at(0, 0, 100, 100), [monitorID(1), workspaceID(0)], false).root;
-            b.smart_gapped = true;
-
-            forest.trees.move_in(8);
-
-            assert.deepEqual(a.area, at(8, 8, 84, 84));
-            assert.deepEqual(b.area, at(0, 0, 100, 100));
-        });
-
-        test('the lone trees are those of one window, with their monitors', () => {
-            const { forest, tabs, w } = forest_of();
-            forest.trees.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(0)], true);
-            const b = forest.trees.add_tree(w.get(2)!, at(0, 0, 100, 100), [monitorID(1), workspaceID(0)], false).root;
-            forest.attach_window(tabs, w.get(1)!, w.get(3)!, AUTO, false);
-
-            assert.deepEqual([...forest.trees.lone_trees()], [[b, 1]]);
-        });
-    });
-
     describe('the links back up the trees', () => {
         const scan_fork_of = (forest: Forest, window: number) =>
             [...forest.forks].find(f => f.left.has(window) || f.right?.has(window)) ?? null;
@@ -539,6 +260,117 @@ describe('Forest', () => {
                     }
                 }
             }
+        });
+    });
+});
+
+describe('Forest tabs', () => {
+    const layout = (forest: Forest<FakeTabBar>) => forest.layout(source(20));
+    const ids = (leaf: NodeLeaf) => leaf.windows.map(window => window.id);
+
+    test('toggling a lone window gives its leaf tabs and a tab bar', () => {
+        const { forest, tabs, top, win } = forest_with_one();
+        forest.attach_window(tabs, win(1), win(2), AUTO, false);
+        const bars: Array<FakeTabBar> = [];
+
+        forest.unstack(layout(forest), top, 1, true, () => {
+            const bar = new FakeTabBar();
+            bars.push(bar);
+            return bar;
+        });
+
+        const leaf = top.left.inner;
+        assert.ok(leaf.kind === NodeKind.LEAF);
+        assert.equal(leaf.tabbed, true);
+        assert.equal(forest.view_of(leaf), bars[0]);
+        assert.equal(forest.requested.get(1)?.rect.y, 20);
+    });
+
+    test('toggling a stack of only that window takes its tabs and tab bar', () => {
+        const { forest, tabs, top, win } = forest_with_one();
+        forest.attach_window(tabs, win(1), win(2), AUTO, false);
+        const bar = new FakeTabBar();
+        forest.unstack(layout(forest), top, 1, true, () => bar);
+
+        forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+
+        const leaf = top.left.inner;
+        assert.ok(leaf.kind === NodeKind.LEAF);
+        assert.equal(leaf.tabbed, false);
+        assert.equal(bar.destroyed, true);
+    });
+
+    test('a stack of several windows keeps its tabs', () => {
+        const { forest, tabs, top, win } = forest_with_one();
+        forest.attach_window(tabs, win(1), win(2), AUTO, false);
+        forest.create_stack(layout(forest), win(1), () => new FakeTabBar());
+        forest.attach_window(tabs, win(1), win(3), AUTO, true);
+
+        forest.unstack(layout(forest), top, 1, true, () => new FakeTabBar());
+
+        const leaf = top.left.inner;
+        assert.ok(leaf.kind === NodeKind.LEAF);
+        assert.equal(leaf.tabbed, true);
+        assert.deepEqual(ids(leaf), [1, 3]);
+    });
+
+    test('create_stack gives a window that is not stacked tabs, and leaves others alone', () => {
+        const { forest, tabs, top, win } = forest_with_one();
+        forest.attach_window(tabs, win(1), win(2), AUTO, false);
+        let made = 0;
+        const make = () => {
+            made += 1;
+            return new FakeTabBar();
+        };
+
+        forest.create_stack(layout(forest), win(2), make);
+        forest.create_stack(layout(forest), win(2), make);
+        forest.create_stack(layout(forest), win(9), make);
+
+        assert.equal(made, 1);
+        assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, true);
+    });
+
+    describe('of a right leaf', () => {
+        const layout = (forest: Forest<FakeTabBar>) => forest.layout(source(20));
+
+        test('toggling the right window of a fork gives it tabs, and again takes them', () => {
+            const { forest, tabs, top, win } = forest_with_one();
+            forest.attach_window(tabs, win(1), win(2), AUTO, false);
+            const bar = new FakeTabBar();
+
+            forest.unstack(layout(forest), top, 2, true, () => bar);
+            const leaf = top.right?.inner;
+            assert.ok(leaf?.kind === NodeKind.LEAF);
+            assert.equal(leaf.tabbed, true);
+            assert.equal(forest.view_of(leaf), bar);
+            assert.equal(forest.requested.get(2)?.rect.y, 20);
+
+            forest.unstack(layout(forest), top, 2, true, () => new FakeTabBar());
+            assert.equal(leaf.tabbed, false);
+            assert.equal(bar.destroyed, true);
+            assert.equal(forest.view_of(leaf), null);
+        });
+
+        test('toggling off a window that has no tabs does nothing', () => {
+            const { forest, tabs, top, win } = forest_with_one();
+            forest.attach_window(tabs, win(1), win(2), AUTO, false);
+            forest.unstack(layout(forest), top, 2, false, () => new FakeTabBar());
+            assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, false);
+        });
+
+        test('a window attached into a stack without a tab bar is warned about, and not attached', () => {
+            const { forest, tabs, top, warnings, win } = forest_with_one();
+            const leaf = top.left.inner;
+            assert.ok(leaf.kind === NodeKind.LEAF);
+            leaf.tabbed = true;
+
+            assert.equal(forest.attach_window(tabs, win(1), win(2), AUTO, true), null);
+            assert.equal(warnings.length, 1);
+            assert.deepEqual(
+                leaf.windows.map(window => window.id),
+                [1],
+            );
         });
     });
 });
