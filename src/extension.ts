@@ -591,8 +591,6 @@ export class Ext {
         window.signals = [];
         window.tilable_signals = [];
 
-        const stack_node = this.gnome_forest?.find_stack(window)?.[1].inner;
-
         if (this.gnome_forest) this.gnome_forest.detach_window(window);
 
         // If destroyed window belonged to a stack, ensure that the next window
@@ -607,14 +605,9 @@ export class Ext {
                         this.windows.get(stack.active.id)?.request_activate();
                     }
                 }
-            } else if (
-                !stack.tabbed
-                && prev !== null
-                && this.windows.has(prev)
-                && stack_node?.kind === node.NodeKind.LEAF
-            ) {
+            } else if (!stack.tabbed && prev !== null && this.windows.has(prev)) {
                 // The stack dissolved, leaving just this window
-                const remaining = stack_node.windows[0];
+                const remaining = stack.windows[0];
                 if (remaining !== undefined && remaining.id !== win && remaining.id !== prev) {
                     this.focus_history.restart_from(remaining.id);
                     this.windows.get(remaining.id)?.request_activate();
