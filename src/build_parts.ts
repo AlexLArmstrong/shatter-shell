@@ -1,9 +1,7 @@
-import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
 import type { TreeEnv } from './core/tree/forest.js';
 import type { TilingRules } from './core/windows/window.js';
-import type { ShellSignals } from './gnome/common/shell_signals.js';
 import type { Config } from './gnome/settings/config.js';
 
 import { monitorID } from './core/common/ids.js';
@@ -41,7 +39,7 @@ import { GnomeWindows } from './gnome/windows/gnome_windows.js';
 export interface Parts {
     readonly settings: ExtensionSettings;
     readonly main_loop: MainLoop;
-    readonly signals: ShellSignals;
+    readonly signals: Signals;
     readonly overlay: GnomeOverlay;
     readonly startup: Startup;
     readonly keybindings: Keybindings;
@@ -60,15 +58,15 @@ export interface Parts {
 export function build_parts(conf: Config): Parts {
     const settings = new ExtensionSettings();
     const main_loop = new MainLoop();
-    const signals: ShellSignals = new Signals();
+    const signals: Signals = new Signals();
     const desktop = new MutterDesktop();
     const windows = new Windows<GShatterWindow>();
-    const focus_history = new FocusHistory<WindowId, WorkspaceID>((a, b) => a === b);
+    const focus_history = new FocusHistory();
     const sizes = new LayoutSizes(St.ThemeContext.get_for_stage(global.stage).scale_factor);
     const grab = new Grab();
     const tiling_mode = new TilingMode();
     const overlay = new GnomeOverlay();
-    const monitors = new Monitors<MonitorID, Mtk.Rectangle>(monitorID(global.display.get_primary_monitor()));
+    const monitors = new Monitors(monitorID(global.display.get_primary_monitor()));
     const startup = new Startup();
 
     const rules: TilingRules = {

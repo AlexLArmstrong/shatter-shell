@@ -119,7 +119,7 @@ export class Config {
         }
     }
 
-    private static async read_file(): Promise<Result<Config, string>> {
+    private static async read_file(): Promise<Result<Config>> {
         try {
             const file = Config.gio_file();
             if (!file.ok) return file;
@@ -136,7 +136,7 @@ export class Config {
         }
     }
 
-    private static gio_file(): Result<Gio.File, string> {
+    private static gio_file(): Result<Gio.File> {
         try {
             const conf = Gio.File.new_for_path(CONF_FILE);
 
@@ -158,7 +158,7 @@ export class Config {
         }
     }
 
-    private static write(data: string): Result<Gio.File, string> {
+    private static write(data: string): Result<Gio.File> {
         try {
             const file = Config.gio_file();
             if (!file.ok) return file;
@@ -186,14 +186,14 @@ export class Config {
     }
 }
 
-function set_to_json<T>(_key: string, value: T | Set<T>): T | T[] {
+function set_to_json(_key: string, value: unknown): unknown {
     if (value instanceof Set) {
         return [...value];
     }
     return value;
 }
 
-function swap_remove<T>(array: Array<T>, index: number): T | undefined {
+function swap_remove(array: Array<FloatRule>, index: number): FloatRule | undefined {
     array[index] = array[array.length - 1]!;
     return array.pop();
 }

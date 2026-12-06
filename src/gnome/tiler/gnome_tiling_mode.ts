@@ -44,7 +44,7 @@ export class GnomeTilingMode {
 
     private swap_window: WindowId | null = null;
 
-    queue: exec.ChannelExecutor<() => void> = new exec.ChannelExecutor();
+    queue: exec.ChannelExecutor = new exec.ChannelExecutor();
 
     constructor(
         private readonly rules: TilingRules,

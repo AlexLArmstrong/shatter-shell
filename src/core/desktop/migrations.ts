@@ -12,7 +12,7 @@ export class Migrations {
 
     constructor(
         private readonly forest: Forest,
-        plan: Iterable<Migration<Fork, MonitorID>>,
+        plan: Iterable<Migration>,
         changes: Map<MonitorID, MonitorID>,
     ) {
         this.claimed = unchanged_monitors(changes);
@@ -22,7 +22,7 @@ export class Migrations {
         }
     }
 
-    apply(layout: Layout, { tree, monitor, work_area, moved }: Migration<Fork, MonitorID>): WorkspaceID {
+    apply(layout: Layout, { tree, monitor, work_area, moved }: Migration): WorkspaceID {
         const unused = (monitor: MonitorID) => Trees.unused_workspace(this.forest, monitor, this.moving);
         const workspace = moved
             ? workspace_on(monitor, this.claimed, unused)

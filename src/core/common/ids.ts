@@ -1,13 +1,9 @@
-type _CastNumber<Input, Output> = Input extends number
-    ? Input extends { readonly __type: symbol }
-        ? Input
-        : Output
-    : Input;
-
-function _castNumber<Output>() {
+export function workspaceID(value: number): WorkspaceID {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    return <Input>(value: Input) => value as _CastNumber<Input, Output>;
+    return value as WorkspaceID;
 }
 
-export const workspaceID = _castNumber<WorkspaceID>();
-export const monitorID = _castNumber<MonitorID>();
+export function monitorID(value: number): MonitorID {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return value as MonitorID;
+}

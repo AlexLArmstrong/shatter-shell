@@ -131,7 +131,7 @@ export function* lone_trees(forest: Forest): Generator<Fork, void> {
 
 export function settle(
     forest: Forest,
-    trees: Array<WorkspaceEvents.TreeState<Fork, ShatterWindow, object>>,
+    trees: Array<WorkspaceEvents.TreeState>,
     retile: (window: ShatterWindow) => void,
 ) {
     for (const event of WorkspaceEvents.analyze(trees)) {

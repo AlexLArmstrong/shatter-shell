@@ -13,8 +13,8 @@ import * as node from '../../core/tree/node.js';
 import { Direction } from '../../core/tree/placement.js';
 import { GnomeTabBar } from './gnome_tab_bar.js';
 
-type TreeState = WorkspaceEvents.TreeState<Fork, GShatterWindow, Meta.Workspace>;
-type WindowState = WorkspaceEvents.WindowState<GShatterWindow, Meta.Workspace>;
+type TreeState = WorkspaceEvents.TreeState;
+type WindowState = WorkspaceEvents.WindowState;
 import type { Startup } from '../../core/common/startup.js';
 import type { FocusHistory } from '../../core/windows/focus_history.js';
 import type { TilingRules } from '../../core/windows/window.js';
@@ -39,7 +39,7 @@ export class GnomeForest {
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
         private readonly windows: Windows<GShatterWindow>,
-        private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
+        private readonly focus_history: FocusHistory,
         private readonly overlay: GnomeOverlay,
         private readonly startup: Startup,
         private readonly gnome_windows: GnomeWindows,
@@ -439,10 +439,7 @@ export class GnomeForest {
         });
     }
 
-    private fetch_mode(
-        win: Window<GShatterWindow>,
-        ignore_focus: boolean = false,
-    ): Result<Window<GShatterWindow>, string> {
+    private fetch_mode(win: Window<GShatterWindow>, ignore_focus: boolean = false): Result<Window<GShatterWindow>> {
         if (ignore_focus) return Err('ignoring focus');
 
         return this.windows.attach_target(win, this.focus_history, this.rules, window => this.forest.is_tiled(window));

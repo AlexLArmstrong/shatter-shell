@@ -1,35 +1,32 @@
-export interface WindowState<Window, Workspace> {
-    window: Window;
-    workspace: Workspace;
+import type { Fork } from '../tree/fork.js';
+import type { ShatterWindow } from '../windows/shatter_window.js';
+
+export interface WindowState {
+    window: ShatterWindow;
+    workspace: object;
     index: number;
 }
 
-export interface TreeState<Tree, Window, Workspace> {
-    fork: Tree;
+export interface TreeState {
+    fork: Fork;
     index: number;
-    windows: Array<WindowState<Window, Workspace>>;
+    windows: Array<WindowState>;
 }
 
-export type WorkspaceEvent<Tree, Window, Workspace> =
-    | { kind: 'inserted'; trees: Array<[Tree, number]> }
-    | { kind: 'removed'; fork: Tree; to: Workspace }
-    | { kind: 'window_moved'; window: Window };
+export type WorkspaceEvent =
+    | { kind: 'inserted'; trees: Array<[Fork, number]> }
+    | { kind: 'removed'; fork: Fork; to: object }
+    | { kind: 'window_moved'; window: ShatterWindow };
 
-interface Findings<Tree, Window> {
-    explained: Set<Window>;
-    moves: Map<Tree, number>;
+interface Findings {
+    explained: Set<ShatterWindow>;
+    moves: Map<Fork, number>;
 }
 
-type Recognizer = <Tree, Window, Workspace>(
-    trees: Array<TreeState<Tree, Window, Workspace>>,
-    findings: Findings<Tree, Window>,
-) => Array<WorkspaceEvent<Tree, Window, Workspace>>;
+type Recognizer = (trees: Array<TreeState>, findings: Findings) => Array<WorkspaceEvent>;
 
-const removed: Recognizer = <Tree, Window, Workspace>(
-    trees: Array<TreeState<Tree, Window, Workspace>>,
-    { explained, moves }: Findings<Tree, Window>,
-) => {
-    const events: Array<WorkspaceEvent<Tree, Window, Workspace>> = [];
+const removed: Recognizer = (trees: Array<TreeState>, { explained, moves }: Findings) => {
+    const events: Array<WorkspaceEvent> = [];
 
     for (const tree of trees) {
         const [first] = tree.windows;
@@ -44,13 +41,9 @@ const removed: Recognizer = <Tree, Window, Workspace>(
     return events;
 };
 
-const inserted: Recognizer = <Tree, Window, Workspace>(
-    trees: Array<TreeState<Tree, Window, Workspace>>,
-    { explained, moves }: Findings<Tree, Window>,
-) => {
+const inserted: Recognizer = (trees: Array<TreeState>, { explained, moves }: Findings) => {
     const live = trees.filter(tree => tree.index !== -1 && tree.windows.length > 0);
-    const moved_on = (tree: TreeState<Tree, Window, Workspace>) =>
-        tree.windows.filter(window => window.index === tree.index + 1);
+    const moved_on = (tree: TreeState) => tree.windows.filter(window => window.index === tree.index + 1);
 
     const candidates = new Set(live.filter(tree => moved_on(tree).length > 0).map(tree => tree.index));
     for (const at of Array.from(candidates).sort((a, b) => b - a)) {
@@ -62,7 +55,7 @@ const inserted: Recognizer = <Tree, Window, Workspace>(
             for (const window of moved_on(tree)) explained.add(window.window);
         }
 
-        const event: WorkspaceEvent<Tree, Window, Workspace> = {
+        const event: WorkspaceEvent = {
             kind: 'inserted',
             trees: moving.map(tree => [tree.fork, tree.index + 1]),
         };
@@ -72,7 +65,7 @@ const inserted: Recognizer = <Tree, Window, Workspace>(
     return [];
 };
 
-function inserted_at<Tree, Window, Workspace>(live: Array<TreeState<Tree, Window, Workspace>>, at: number): boolean {
+function inserted_at(live: Array<TreeState>, at: number): boolean {
     let stray = 0;
     for (const tree of live) {
         const expected = tree.index >= at ? tree.index + 1 : tree.index;
@@ -88,11 +81,9 @@ function inserted_at<Tree, Window, Workspace>(live: Array<TreeState<Tree, Window
 
 const RECOGNIZERS: Array<Recognizer> = [removed, inserted];
 
-export function analyze<Tree, Window, Workspace>(
-    trees: Array<TreeState<Tree, Window, Workspace>>,
-): Array<WorkspaceEvent<Tree, Window, Workspace>> {
-    const events: Array<WorkspaceEvent<Tree, Window, Workspace>> = [];
-    const findings: Findings<Tree, Window> = { explained: new Set(), moves: new Map() };
+export function analyze(trees: Array<TreeState>): Array<WorkspaceEvent> {
+    const events: Array<WorkspaceEvent> = [];
+    const findings: Findings = { explained: new Set(), moves: new Map() };
 
     for (const recognize of RECOGNIZERS) events.push(...recognize(trees, findings));
 

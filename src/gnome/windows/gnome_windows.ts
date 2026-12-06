@@ -6,10 +6,10 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { Signals } from '../../core/common/signals.js';
 import type { FocusHistory } from '../../core/windows/focus_history.js';
 import type { TilingRules } from '../../core/windows/window.js';
 import type { MainLoop } from '../common/main_loop.js';
-import type { ShellSignals } from '../common/shell_signals.js';
 import type { MutterDesktop } from '../desktop/mutter_desktop.js';
 import type { Config } from '../settings/config.js';
 import type { ExtensionSettings } from '../settings/settings.js';
@@ -53,10 +53,10 @@ export class GnomeWindows {
         private readonly conf: Config,
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
-        private readonly signals: ShellSignals,
+        private readonly signals: Signals,
         private readonly desktop: MutterDesktop,
         private readonly windows: Windows<GShatterWindow>,
-        private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
+        private readonly focus_history: FocusHistory,
         private readonly make_handle: (window_id: WindowId, meta: Meta.Window, app: Shell.App) => mutter.GShatterWindow,
     ) {}
 

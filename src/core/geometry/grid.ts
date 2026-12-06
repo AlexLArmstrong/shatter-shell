@@ -74,11 +74,11 @@ export function grid_change(
     return changed;
 }
 
-export function nearest_monitor<M>(
+export function nearest_monitor(
     from: Mtk.Rectangle,
     direction: Direction,
-    monitors: Iterable<[M, Mtk.Rectangle]>,
-): [M, Mtk.Rectangle] | null {
+    monitors: Iterable<[MonitorID, Mtk.Rectangle]>,
+): [MonitorID, Mtk.Rectangle] | null {
     let origin: [number, number];
     let excluded: (rect: Mtk.Rectangle) => boolean;
 
@@ -101,7 +101,7 @@ export function nearest_monitor<M>(
             break;
     }
 
-    let next: [M, number, Mtk.Rectangle] | null = null;
+    let next: [MonitorID, number, Mtk.Rectangle] | null = null;
     for (const [monitor, work_area] of monitors) {
         if (excluded(work_area)) continue;
 
@@ -112,11 +112,11 @@ export function nearest_monitor<M>(
     return next ? [next[0], next[2]] : null;
 }
 
-export function window_or_monitor<W, M>(
-    next: { window: W; monitor: M; rect: Mtk.Rectangle } | null,
-    from_monitor: M,
-    next_monitor: [M, Mtk.Rectangle] | null,
-): W | M | null {
+export function window_or_monitor<W>(
+    next: { window: W; monitor: MonitorID; rect: Mtk.Rectangle } | null,
+    from_monitor: MonitorID,
+    next_monitor: [MonitorID, Mtk.Rectangle] | null,
+): W | MonitorID | null {
     if (!next) return next_monitor ? next_monitor[0] : null;
     if (!next_monitor || next.monitor === from_monitor) return next.window;
     return next_monitor[1].contains_rect(next.rect) ? next.window : next_monitor[0];

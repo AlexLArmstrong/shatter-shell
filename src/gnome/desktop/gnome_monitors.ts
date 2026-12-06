@@ -3,12 +3,11 @@ import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
-import type { Migration, MonitorInfo } from '../../core/desktop/monitor_changes.js';
+import type { Signals } from '../../core/common/signals.js';
+import type { MonitorInfo } from '../../core/desktop/monitor_changes.js';
 import type { Monitors } from '../../core/desktop/monitors.js';
-import type { Fork } from '../../core/tree/fork.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MainLoop } from '../common/main_loop.js';
-import type { ShellSignals } from '../common/shell_signals.js';
 import type { ExtensionSettings } from '../settings/settings.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 import type { GnomeLayout } from '../tree/gnome_layout.js';
@@ -23,8 +22,6 @@ import * as lib from '../common/lib.js';
 
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 
-type TreeMigration = Migration<Fork, MonitorID, Mtk.Rectangle>;
-
 export class GnomeMonitors {
     private retry: SignalID | null = null;
 
@@ -37,12 +34,12 @@ export class GnomeMonitors {
     constructor(
         private readonly settings: ExtensionSettings,
         private readonly main_loop: MainLoop,
-        private readonly signals: ShellSignals,
+        private readonly signals: Signals,
         private readonly desktop: MutterDesktop,
         private readonly windows: Windows<GShatterWindow>,
         private readonly gnome_layout: GnomeLayout,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
-        private readonly monitors: Monitors<MonitorID, Mtk.Rectangle>,
+        private readonly monitors: Monitors,
     ) {}
 
     attach() {
@@ -96,7 +93,7 @@ export class GnomeMonitors {
             return;
         }
 
-        const monitors = new Map<MonitorID, MonitorInfo<Mtk.Rectangle>>();
+        const monitors = new Map<MonitorID, MonitorInfo>();
         for (const mon of Main.layoutManager.monitors) {
             const monitor = lib.monitorID(mon.index);
             const area = new Mtk.Rectangle({ x: mon.x, y: mon.y, width: mon.width, height: mon.height });
@@ -181,7 +178,7 @@ export class GnomeMonitors {
 
         const migrations = new Migrations(forest, plan, changes);
 
-        new exec.OnceExecutor<TreeMigration, TreeMigration[]>(plan).start(
+        new exec.OnceExecutor(plan).start(
             500,
             step => {
                 this.gnome_layout.migrate(forest, migrations, step);

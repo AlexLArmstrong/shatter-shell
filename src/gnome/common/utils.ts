@@ -57,20 +57,3 @@ export function async_process_ipc(argv: Array<string>) {
 
     return { child, stdin, stdout, cancellable };
 }
-
-export function map_eq<K, V>(map1: Map<K, V>, map2: Map<K, V>) {
-    if (map1.size !== map2.size) {
-        return false;
-    }
-
-    let cmp;
-
-    for (const [key, val] of map1) {
-        cmp = map2.get(key);
-        if (cmp !== val || (cmp == undefined && !map2.has(key))) {
-            return false;
-        }
-    }
-
-    return true;
-}

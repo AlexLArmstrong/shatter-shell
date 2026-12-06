@@ -1,9 +1,9 @@
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
+import type { Signals } from '../../core/common/signals.js';
 import type { LayoutSizes } from '../../core/geometry/layout_sizes.js';
 import type { Windows } from '../../core/windows/windows.js';
-import type { ShellSignals } from '../common/shell_signals.js';
 import type { GnomeGrid } from '../tiler/gnome_grid.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 import type { GnomeLayout } from '../tree/gnome_layout.js';
@@ -16,7 +16,7 @@ import * as Trees from '../../core/tree/trees.js';
 export class GnomeSizes {
     constructor(
         private readonly settings: ExtensionSettings,
-        private readonly signals: ShellSignals,
+        private readonly signals: Signals,
         private readonly windows: Windows<GShatterWindow>,
         private readonly sizes: LayoutSizes,
         private readonly gnome_windows: GnomeWindows,

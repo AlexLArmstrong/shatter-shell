@@ -1,5 +1,6 @@
 import Mtk from 'gi://Mtk';
 
+import type { NodeLeaf } from '../tree/node.js';
 import type { FocusHistory } from './focus_history.js';
 import type { ShatterWindow } from './shatter_window.js';
 import type { TilingRules } from './window.js';
@@ -118,11 +119,11 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
         return previous_stacked ? 'unmaximize_and_restack' : 'none';
     }
 
-    focus_after_stack_close<S>(
+    focus_after_stack_close(
         closed: number,
-        stack: S,
+        stack: NodeLeaf,
         current: number | null,
-        current_stack: S | null,
+        current_stack: NodeLeaf | null,
         stack_active: number | null,
         remaining: number | null,
     ): number | null {
@@ -135,7 +136,7 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
         return null;
     }
 
-    focus_changed(focused: Window<H> | Unmanaged | null, history: FocusHistory<number>): FocusChange<H> {
+    focus_changed(focused: Window<H> | Unmanaged | null, history: FocusHistory): FocusChange<H> {
         if (focused === null) return { kind: 'lost', activate: false };
 
         if (focused instanceof Window) {
@@ -150,10 +151,10 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
 
     attach_target(
         window: Window<H>,
-        history: FocusHistory<number>,
+        history: FocusHistory,
         rules: TilingRules,
         tiled: (window: H) => boolean,
-    ): Result<Window<H>, string> {
+    ): Result<Window<H>> {
         const previous = history.previous_to(window.id);
         if (previous === null) return Err('no window has been previously focused');
 
@@ -173,7 +174,7 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
     to_activate(
         workspace: number,
         focused: Window<H> | null,
-        history: FocusHistory<number>,
+        history: FocusHistory,
         on_workspace: () => Iterable<Window<H>>,
     ): Window<H> | null {
         if (focused) return focused;
@@ -233,7 +234,7 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
         return nearest;
     }
 
-    refocus_target(history: FocusHistory<number>): Window<H> | null {
+    refocus_target(history: FocusHistory): Window<H> | null {
         for (const id of history.recent()) {
             const window = this.get(id);
             if (window) return window;

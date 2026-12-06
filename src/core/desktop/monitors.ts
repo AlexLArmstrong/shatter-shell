@@ -1,8 +1,10 @@
 import Mtk from 'gi://Mtk';
 
-import { type MonitorInfo, type Tree, monitor_changes, plan_migrations } from './monitor_changes.js';
+import type { Fork } from '../tree/fork.js';
 
-export type MonitorUpdate<Monitor> = { kind: 'retile' } | { kind: 'migrate'; changes: Map<Monitor, Monitor> };
+import { type MonitorInfo, monitor_changes, plan_migrations } from './monitor_changes.js';
+
+export type MonitorUpdate = { kind: 'retile' } | { kind: 'migrate'; changes: Map<MonitorID, MonitorID> };
 
 export function monitors_have_areas(areas: Iterable<Mtk.Rectangle>): boolean {
     let any = false;
@@ -19,20 +21,20 @@ export function work_area_known(area: Mtk.Rectangle, work_area: Mtk.Rectangle): 
     return !(area.width === work_area.width && area.height === work_area.height);
 }
 
-export class Monitors<Monitor, R extends Mtk.Rectangle = Mtk.Rectangle> {
-    primary: Monitor;
+export class Monitors {
+    primary: MonitorID;
 
-    known: Map<Monitor, MonitorInfo<R>> = new Map();
+    known: Map<MonitorID, MonitorInfo> = new Map();
 
-    constructor(primary: Monitor) {
+    constructor(primary: MonitorID) {
         this.primary = primary;
     }
 
     update(
-        primary: Monitor,
-        monitors: Map<Monitor, MonitorInfo<R>>,
-        placements: () => Iterable<[before: Monitor, now: Monitor]>,
-    ): MonitorUpdate<Monitor> {
+        primary: MonitorID,
+        monitors: Map<MonitorID, MonitorInfo>,
+        placements: () => Iterable<[before: MonitorID, now: MonitorID]>,
+    ): MonitorUpdate {
         const changes = monitors.size === this.known.size ? null : monitor_changes(placements(), this.primary, primary);
 
         this.primary = primary;
@@ -41,7 +43,7 @@ export class Monitors<Monitor, R extends Mtk.Rectangle = Mtk.Rectangle> {
         return changes ? { kind: 'migrate', changes } : { kind: 'retile' };
     }
 
-    plan<T extends Tree<Monitor>>(trees: Iterable<T>, changes: Map<Monitor, Monitor>) {
+    plan(trees: Iterable<Fork>, changes: Map<MonitorID, MonitorID>) {
         return plan_migrations(trees, changes, this.known);
     }
 }

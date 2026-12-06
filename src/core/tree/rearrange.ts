@@ -32,7 +32,7 @@ export function toggle_orientation(
     layout: Layout,
     window: ShatterWindow,
     maximized: boolean,
-): Result<void, string> {
+): Result<void> {
     if (maximized) return Err('cannot toggle maximized window');
 
     const fork = forest.fork_of(window);

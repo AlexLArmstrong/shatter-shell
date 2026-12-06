@@ -2,8 +2,8 @@ import Gio from 'gi://Gio';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { Signals } from '../../core/common/signals.js';
 import type { MainLoop } from '../common/main_loop.js';
-import type { ShellSignals } from '../common/shell_signals.js';
 import type { ExtensionSettings } from './settings.js';
 
 import { Style, style_of } from '../../core/common/style.js';
@@ -34,7 +34,7 @@ export class GnomeTheme {
     constructor(
         private readonly settings: ExtensionSettings,
         private readonly main_loop: MainLoop,
-        private readonly signals: ShellSignals,
+        private readonly signals: Signals,
     ) {}
 
     attach() {

@@ -1,25 +1,23 @@
-export class FocusHistory<Id, Workspace = number> {
-    private current_: Id | null = null;
+export class FocusHistory {
+    private current_: WindowId | null = null;
 
-    private previous_: Id | null = null;
+    private previous_: WindowId | null = null;
 
-    private readonly last_on_workspace = new Map<Workspace, Id>();
+    private readonly last_on_workspace = new Map<number, WindowId>();
 
-    constructor(private readonly eq: (a: Id, b: Id) => boolean) {}
-
-    get current(): Id | null {
+    get current(): WindowId | null {
         return this.current_;
     }
 
-    get previous(): Id | null {
+    get previous(): WindowId | null {
         return this.previous_;
     }
 
-    is_current(id: Id): boolean {
-        return this.current_ !== null && this.eq(this.current_, id);
+    is_current(id: WindowId): boolean {
+        return this.current_ === id;
     }
 
-    focused(id: Id, workspace: Workspace) {
+    focused(id: WindowId, workspace: number) {
         this.last_on_workspace.set(workspace, id);
 
         if (!this.is_current(id)) {
@@ -28,7 +26,7 @@ export class FocusHistory<Id, Workspace = number> {
         }
     }
 
-    restart_from(id: Id) {
+    restart_from(id: WindowId) {
         this.previous_ = null;
         this.current_ = id;
     }
@@ -38,8 +36,8 @@ export class FocusHistory<Id, Workspace = number> {
         this.current_ = null;
     }
 
-    forget(id: Id) {
-        if (this.previous_ !== null && this.eq(this.previous_, id)) {
+    forget(id: WindowId) {
+        if (this.previous_ === id) {
             this.previous_ = null;
         } else if (this.is_current(id)) {
             this.current_ = this.previous_;
@@ -47,22 +45,22 @@ export class FocusHistory<Id, Workspace = number> {
         }
 
         for (const [workspace, last] of this.last_on_workspace) {
-            if (this.eq(last, id)) this.last_on_workspace.delete(workspace);
+            if (last === id) this.last_on_workspace.delete(workspace);
         }
     }
 
-    last_on(workspace: Workspace): Id | null {
+    last_on(workspace: number): WindowId | null {
         return this.last_on_workspace.get(workspace) ?? null;
     }
 
-    previous_to(id: Id): Id | null {
+    previous_to(id: WindowId): WindowId | null {
         for (const candidate of this.recent()) {
-            if (!this.eq(candidate, id)) return candidate;
+            if (candidate !== id) return candidate;
         }
         return null;
     }
 
-    recent(): Id[] {
+    recent(): WindowId[] {
         const recent = [];
         if (this.current_ !== null) recent.push(this.current_);
         if (this.previous_ !== null) recent.push(this.previous_);

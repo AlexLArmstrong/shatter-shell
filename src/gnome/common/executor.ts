@@ -1,14 +1,16 @@
 import GLib from 'gi://GLib';
 
-export class OnceExecutor<X, T extends Iterable<X, void>> {
-    #iterable: T;
+import type { Migration } from '../../core/desktop/monitor_changes.js';
+
+export class OnceExecutor {
+    #iterable: Iterable<Migration>;
     #source: SignalID | null = null;
 
-    constructor(iterable: T) {
+    constructor(iterable: Iterable<Migration>) {
         this.#iterable = iterable;
     }
 
-    start(delay: number, apply: (v: X) => boolean, then?: () => void) {
+    start(delay: number, apply: (v: Migration) => boolean, then?: () => void) {
         this.stop();
 
         const iterator = this.#iterable[Symbol.iterator]();
@@ -32,8 +34,8 @@ export class OnceExecutor<X, T extends Iterable<X, void>> {
     }
 }
 
-export class ChannelExecutor<X> {
-    #channel: Array<X> = [];
+export class ChannelExecutor {
+    #channel: Array<() => void> = [];
 
     #source: number | null = null;
 
@@ -45,11 +47,11 @@ export class ChannelExecutor<X> {
         return this.#channel.length;
     }
 
-    send(v: X) {
+    send(v: () => void) {
         this.#channel.push(v);
     }
 
-    start(delay: number, apply: (v: X) => boolean) {
+    start(delay: number, apply: (v: () => void) => boolean) {
         this.stop();
 
         this.#source = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {

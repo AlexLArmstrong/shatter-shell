@@ -83,7 +83,7 @@ export class GnomeLayout {
         }
     }
 
-    migrate(forest: Forest, migrations: Migrations, step: Migration<Fork, MonitorID>) {
+    migrate(forest: Forest, migrations: Migrations, step: Migration) {
         const windows = [];
         for (const leaf of forest.iter(step.tree)) {
             if (!leaf.is_leaf()) continue;

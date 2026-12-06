@@ -2,10 +2,10 @@ interface Disconnectable {
     disconnect(id: number): void;
 }
 
-export class Signals<Source extends Disconnectable> {
-    private readonly connections = new Map<Source, Array<number>>();
+export class Signals {
+    private readonly connections = new Map<Disconnectable, Array<number>>();
 
-    connect<T extends Source>(source: T, connect: (source: T) => number): number {
+    connect<T extends Disconnectable>(source: T, connect: (source: T) => number): number {
         const id = connect(source);
 
         const ids = this.connections.get(source);

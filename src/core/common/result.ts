@@ -1,19 +1,19 @@
-export type Result<T, E> = Ok<T> | Err<E>;
+export type Result<T> = Ok<T> | Err;
 
 export interface Ok<T> {
     ok: true;
     value: T;
 }
 
-export interface Err<E> {
+export interface Err {
     ok: false;
-    why: E;
+    why: string;
 }
 
-export function Ok<T, E>(value: T): Result<T, E> {
+export function Ok<T>(value: T): Result<T> {
     return { ok: true, value };
 }
 
-export function Err<T, E>(why: E): Result<T, E> {
+export function Err(why: string): Err {
     return { ok: false, why };
 }

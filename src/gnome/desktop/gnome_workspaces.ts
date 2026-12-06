@@ -1,11 +1,11 @@
 import GLib from 'gi://GLib';
 
+import type { Signals } from '../../core/common/signals.js';
 import type { FocusHistory } from '../../core/windows/focus_history.js';
 import type { Window } from '../../core/windows/window.js';
 import type { TilingRules } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MainLoop } from '../common/main_loop.js';
-import type { ShellSignals } from '../common/shell_signals.js';
 import type { GnomeTilingMode } from '../tiler/gnome_tiling_mode.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 import type { GShatterWindow } from '../windows/g_shatter_window.js';
@@ -22,10 +22,10 @@ export class GnomeWorkspaces {
     constructor(
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
-        private readonly signals: ShellSignals,
+        private readonly signals: Signals,
         private readonly desktop: MutterDesktop,
         private readonly windows: Windows<GShatterWindow>,
-        private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
+        private readonly focus_history: FocusHistory,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
         private readonly gnome_monitors: GnomeMonitors,

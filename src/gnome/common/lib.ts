@@ -1,18 +1,6 @@
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 
-import { Log } from './log.js';
-
-export function bench<T>(name: string, callback: () => T): T {
-    const start = new Date().getMilliseconds();
-    const value = callback();
-    const end = new Date().getMilliseconds();
-
-    Log.info(`bench ${name}: ${end - start} ms elapsed`);
-
-    return value;
-}
-
 export function cursor_rect(): Mtk.Rectangle {
     const [x, y] = global.get_pointer();
     return new Mtk.Rectangle({

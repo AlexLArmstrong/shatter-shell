@@ -2,13 +2,13 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { Signals } from '../../core/common/signals.js';
 import type { LayoutSizes } from '../../core/geometry/layout_sizes.js';
 import type { Grab, Target } from '../../core/windows/grab.js';
 import type { Window } from '../../core/windows/window.js';
 import type { TilingRules } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MainLoop } from '../common/main_loop.js';
-import type { ShellSignals } from '../common/shell_signals.js';
 import type { MutterDesktop } from '../desktop/mutter_desktop.js';
 import type { ExtensionSettings } from '../settings/settings.js';
 import type { GnomeGrid } from '../tiler/gnome_grid.js';
@@ -39,7 +39,7 @@ export class GnomeGrab {
         private readonly settings: ExtensionSettings,
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
-        private readonly signals: ShellSignals,
+        private readonly signals: Signals,
         private readonly desktop: MutterDesktop,
         private readonly windows: Windows<GShatterWindow>,
         private readonly sizes: LayoutSizes,
