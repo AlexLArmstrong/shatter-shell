@@ -331,7 +331,7 @@ export class GnomeTabBar implements TabBar {
     private on_grab(or: () => void) {
         const grabbed = this.grab.window;
         if (grabbed !== null) {
-            if (grabbed === this.active) {
+            if (grabbed.id === this.active) {
                 if (this.widgets) {
                     const parent = this.widgets.tabs.get_parent();
                     const actor = this.active_meta()?.get_compositor_private<Meta.WindowActor | null>();
