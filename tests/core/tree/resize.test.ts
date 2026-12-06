@@ -7,7 +7,7 @@ import { resize } from '../../../src/core/tree/resize.js';
 import { AUTO, at, forest_with_one } from '../../fakes/fake_tree.js';
 
 describe('resize', () => {
-    test('resizing a window grows its side of the branch', () => {
+    test('resizing a window grows its side of the fork', () => {
         const { forest, top } = forest_with_one();
         forest.attach_window(1, 2, AUTO, false);
         const layout = forest.layout({ gap_inner_half: 0, tab_height: () => 0, manually_moved: () => false });
@@ -18,7 +18,7 @@ describe('resize', () => {
         assert.equal(forest.requested.get(1)?.rect.width, 608);
     });
 
-    /** A top branch of windows 1 and 2, 1000×1000, split at 500, turned `orientation` */
+    /** A top fork of windows 1 and 2, 1000×1000, split at 500, turned `orientation` */
     function split(orientation: Orientation) {
         const { forest, top } = forest_with_one();
         forest.attach_window(1, 2, AUTO, false);
@@ -31,7 +31,7 @@ describe('resize', () => {
 
     const { GROW, SHRINK, LEFT, RIGHT, UP, DOWN } = Movement;
 
-    /** Where the split of a top branch is after resizing `window` by `movement` to a frame `length` long */
+    /** Where the split of a top fork is after resizing `window` by `movement` to a frame `length` long */
     function after(orientation: Orientation, window: number, movement: Movement, length: number): number {
         const { forest, top, layout } = split(orientation);
         const rect = orientation === Orientation.HORIZONTAL ? at(0, 0, length, 1000) : at(0, 0, 1000, length);

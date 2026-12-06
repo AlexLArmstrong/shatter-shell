@@ -5,8 +5,8 @@ import St from 'gi://St';
 
 import type { ExtensionSettings } from '../settings/settings.js';
 import type { GnomeOverlay } from '../tiler/gnome_overlay.js';
+import type { GShatterWindow, StackLookup } from './g_shatter_window.js';
 import type { GnomeWindows } from './gnome_windows.js';
-import type { MutterWindow, StackLookup } from './mutter_window.js';
 
 import * as utils from '../common/utils.js';
 import { DEFAULT_HINT_COLOR } from '../settings/settings.js';
@@ -28,7 +28,7 @@ export class GnomeBorder {
     private size = 0;
 
     constructor(
-        private readonly window: MutterWindow,
+        private readonly window: GShatterWindow,
         private readonly settings: ExtensionSettings,
         private readonly overlay: GnomeOverlay,
         private readonly gnome_windows: GnomeWindows,
@@ -175,7 +175,7 @@ export class GnomeBorder {
         if (border) {
             const borderSize = this.window.is_max_screen() || this.window.is_snap_edge() ? 0 : this.size;
 
-            const tabs = this.stacks.tabs_of(this.window.entity);
+            const tabs = this.stacks.tabs_of(this.window.id);
             let dimensions: [number, number, number, number] | null = null;
 
             if (tabs) {

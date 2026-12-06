@@ -1,10 +1,10 @@
 /**
- * Resizing the tree around a window that the user resized: the branches around it take the change, from
+ * Resizing the tree around a window that the user resized: the forks around it take the change, from
  * the one that holds it up to the one whose split the window's edge moved.
  */
 
-import type { Branch } from './branch.js';
 import type { Forest } from './forest.js';
+import type { Fork } from './fork.js';
 import type { Layout } from './node.js';
 
 import { contains_rect, type Rect } from '../geometry/geom.js';
@@ -15,44 +15,44 @@ const { DOWN, UP, LEFT, RIGHT } = Movement;
 
 /**
  * Resizes the tree around a window, as the window was resized by `movement` to `crect`. When the edge
- * of the window that moved is on the split of the branch that holds it, the split follows it: right or
+ * of the window that moved is on the split of the fork that holds it, the split follows it: right or
  * down as the window grows, left or up as it shrinks. Any other edge, or a movement across the split,
- * is taken up by the branches above.
+ * is taken up by the forks above.
  */
 export function resize(
     forest: Forest,
     layout: Layout,
-    branch: Branch,
+    fork: Fork,
     window: WindowId,
     movement: movement.Movement,
     crect: Rect,
 ) {
     const shrunk = (movement & Movement.SHRINK) !== 0;
-    const horizontal = branch.is_horizontal();
+    const horizontal = fork.is_horizontal();
 
     const across = horizontal ? UP | DOWN : LEFT | RIGHT;
     const toward = horizontal ? (shrunk ? LEFT : RIGHT) : shrunk ? UP : DOWN;
     const moves_split = (movement & toward) !== 0;
-    const is_left = branch.left.has(window);
+    const is_left = fork.left.has(window);
 
     if ((movement & across) !== 0 || is_left !== moves_split) {
-        resize_branch_(forest, layout, branch, crect, movement, shrunk);
+        resize_fork_(forest, layout, fork, crect, movement, shrunk);
         return;
     }
 
     const length = horizontal ? crect.width : crect.height;
     if (is_left) {
-        readjust_branch_ratio_by_left(layout, length, branch);
+        readjust_fork_ratio_by_left(layout, length, fork);
     } else {
-        readjust_branch_ratio_by_right(layout, length, branch, horizontal ? branch.area.width : branch.area.height);
+        readjust_fork_ratio_by_right(layout, length, fork, horizontal ? fork.area.width : fork.area.height);
     }
 }
 
-/** Moves the split of the branch above whose side the window's moved edge is on */
-function resize_branch_(
+/** Moves the split of the fork above whose side the window's moved edge is on */
+function resize_fork_(
     forest: Forest,
     layout: Layout,
-    child_e: Branch,
+    child_e: Fork,
     crect: Rect,
     mov: movement.Movement,
     shrunk: boolean,
@@ -68,12 +68,12 @@ function resize_branch_(
     if (child_e.detached) return;
     const src_node = child_e;
 
-    let is_left: boolean = child.left.is_branch(child_e),
+    let is_left: boolean = child.left.is_fork(child_e),
         length: number;
 
     while (parent !== null) {
         child = parent;
-        is_left = child.left.is_branch(child_e);
+        is_left = child.left.is_fork(child_e);
 
         if (contains_rect(child.area, crect)) {
             if ((mov & UP) !== 0) {
@@ -126,12 +126,12 @@ function resize_branch_(
     child.measure(layout, child.area);
 }
 
-/** Sets the length of a branch's left side, and lays it out */
-function readjust_branch_ratio_by_left(layout: Layout, left_length: number, branch: Branch) {
-    branch.set_ratio(left_length).measure(layout, branch.area);
+/** Sets the length of a fork's left side, and lays it out */
+function readjust_fork_ratio_by_left(layout: Layout, left_length: number, fork: Fork) {
+    fork.set_ratio(left_length).measure(layout, fork.area);
 }
 
-/** Sets the length of a branch's right side, and lays it out */
-function readjust_branch_ratio_by_right(layout: Layout, right_length: number, branch: Branch, branch_length: number) {
-    readjust_branch_ratio_by_left(layout, branch_length - right_length, branch);
+/** Sets the length of a fork's right side, and lays it out */
+function readjust_fork_ratio_by_right(layout: Layout, right_length: number, fork: Fork, fork_length: number) {
+    readjust_fork_ratio_by_left(layout, fork_length - right_length, fork);
 }

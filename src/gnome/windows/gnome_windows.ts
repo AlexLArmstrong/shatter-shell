@@ -14,7 +14,7 @@ import type { ShellSignals } from '../common/shell_signals.js';
 import type { MutterDesktop } from '../desktop/mutter_desktop.js';
 import type { Config } from '../settings/config.js';
 import type { ExtensionSettings } from '../settings/settings.js';
-import type { MutterWindow } from './mutter_window.js';
+import type { GShatterWindow } from './g_shatter_window.js';
 
 import { Events } from '../../core/common/events.js';
 import { here, place_of } from '../../core/desktop/desktop.js';
@@ -22,7 +22,7 @@ import * as geom from '../../core/geometry/geom.js';
 import { Window } from '../../core/windows/window.js';
 import { Windows } from '../../core/windows/windows.js';
 import { Log } from '../common/log.js';
-import * as mutter from './mutter_window.js';
+import * as mutter from './g_shatter_window.js';
 
 const display = global.display;
 const wom = global.workspace_manager;
@@ -38,24 +38,24 @@ export type WindowEvents = {
      * A window was added. A listener that takes over focuses it with `focus` itself, such as once it
      * has tiled it, and otherwise it's focused once no window is queued to move any more.
      */
-    created: [window: Window<mutter.MutterWindow>, actor: Meta.WindowActor, focus: () => void];
+    created: [window: Window<mutter.GShatterWindow>, actor: Meta.WindowActor, focus: () => void];
     /** A window is going, while it's still in the tree */
-    destroyed: [window: Window<mutter.MutterWindow>];
-    focused: [window: Window<mutter.MutterWindow>];
+    destroyed: [window: Window<mutter.GShatterWindow>];
+    focused: [window: Window<mutter.GShatterWindow>];
     /** The focus went to no window, or to the desktop. A listener that takes over puts it back. */
     focus_lost: [];
     /** A window was maximized or unmaximized */
-    maximized: [window: Window<mutter.MutterWindow>];
+    maximized: [window: Window<mutter.GShatterWindow>];
     /** A window went fullscreen, or left it */
-    fullscreened: [window: Window<mutter.MutterWindow>];
+    fullscreened: [window: Window<mutter.GShatterWindow>];
     /** A tilable window was resized or moved, and has settled */
-    resized: [window: Window<mutter.MutterWindow>];
+    resized: [window: Window<mutter.GShatterWindow>];
     /** A tilable window was minimized or shown again */
-    minimized: [window: Window<mutter.MutterWindow>];
+    minimized: [window: Window<mutter.GShatterWindow>];
     /** Mutter moved a tilable window to another workspace */
-    moved_workspace: [window: Window<mutter.MutterWindow>];
+    moved_workspace: [window: Window<mutter.GShatterWindow>];
     /** Whether a window may be tiled changed */
-    tilable_changed: [window: Window<mutter.MutterWindow>, tilable: boolean];
+    tilable_changed: [window: Window<mutter.GShatterWindow>, tilable: boolean];
 };
 
 /**
@@ -79,9 +79,9 @@ export class GnomeWindows {
         private readonly main_loop: MainLoop,
         private readonly signals: ShellSignals,
         private readonly desktop: MutterDesktop,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
-        private readonly make_handle: (entity: WindowId, meta: Meta.Window, app: Shell.App) => mutter.MutterWindow,
+        private readonly make_handle: (window_id: WindowId, meta: Meta.Window, app: Shell.App) => mutter.GShatterWindow,
     ) {}
 
     /** Connects to mutter's signals about windows */
@@ -201,14 +201,14 @@ export class GnomeWindows {
         this.size_requests.clear();
     }
 
-    active_window_list(): Array<Window<mutter.MutterWindow>> {
+    active_window_list(): Array<Window<mutter.GShatterWindow>> {
         const workspace = wom.get_active_workspace();
         return this.tab_list(Meta.TabList.NORMAL_ALL, workspace);
     }
 
     /** Connects to a window signal, which is disconnected with the window's tilable signals */
     connect_meta(
-        win: Window<mutter.MutterWindow>,
+        win: Window<mutter.GShatterWindow>,
         signal: keyof Meta.Window.SignalSignatures,
         callback: () => void,
     ): number {
@@ -223,12 +223,12 @@ export class GnomeWindows {
     }
 
     /**
-     * Connects an event that only calls `func` if the window isn't {@link MutterWindow.blocked}.
+     * Connects an event that only calls `func` if the window isn't {@link GShatterWindow.blocked}.
      *
      * See also {@link size_signals_block} and {@link size_signals_unblock}.
      */
     connect_size_signal(
-        win: Window<mutter.MutterWindow>,
+        win: Window<mutter.GShatterWindow>,
         signal: keyof Meta.Window.SignalSignatures,
         func: () => void,
     ): number {
@@ -265,7 +265,7 @@ export class GnomeWindows {
     }
 
     /** Runs `react` from the main loop, once it's idle, if the window is still there by then */
-    private later(win: Window<mutter.MutterWindow>, react: () => void) {
+    private later(win: Window<mutter.GShatterWindow>, react: () => void) {
         this.main_loop.later(() => {
             if (win.handle.actor_exists()) react();
         });
@@ -280,19 +280,19 @@ export class GnomeWindows {
     }
 
     /** Queues a movement of the window to `rect`, which is carried out once the main loop is idle */
-    move_later(window: Window<mutter.MutterWindow>, rect: Rect) {
-        this.movements.set(window.entity, rect);
+    move_later(window: Window<mutter.GShatterWindow>, rect: Rect) {
+        this.movements.set(window.id, rect);
         this.main_loop.later(() => this.move(window));
     }
 
     /** Carries out the movement queued for the window, if there still is one */
-    move(window: Window<mutter.MutterWindow>) {
+    move(window: Window<mutter.GShatterWindow>) {
         // A window without its actor any more has gone
         if (!window.handle.actor_exists()) return;
 
-        const movement = this.movements.get(window.entity);
+        const movement = this.movements.get(window.id);
         if (!movement) return;
-        this.movements.delete(window.entity);
+        this.movements.delete(window.id);
 
         window.handle.visibility.settle();
         const { x, y, width, height } = movement;
@@ -306,7 +306,7 @@ export class GnomeWindows {
         }
     }
 
-    connect_tilable_window_signals(win: Window<mutter.MutterWindow>) {
+    connect_tilable_window_signals(win: Window<mutter.GShatterWindow>) {
         const debounce_size_event = () => {
             const old = this.size_requests.get(win.handle.meta) ?? 0;
             if (old) {
@@ -336,7 +336,7 @@ export class GnomeWindows {
         });
     }
 
-    disconnect_tilable_window_signals(win: Window<mutter.MutterWindow>) {
+    disconnect_tilable_window_signals(win: Window<mutter.GShatterWindow>) {
         for (const signal of win.handle.tilable_signals) {
             win.handle.meta.disconnect(signal);
 
@@ -346,14 +346,14 @@ export class GnomeWindows {
         win.handle.tilable_signals = [];
     }
 
-    get_focused_window(): Window<mutter.MutterWindow> | null {
+    get_focused_window(): Window<mutter.GShatterWindow> | null {
         const meta = display.get_focus_window() as Meta.Window | null;
         return meta ? this.get_window(meta) : null;
     }
 
-    get_window(meta: Meta.Window): Window<mutter.MutterWindow> | null {
-        const entity = this.window_entity(meta);
-        return entity === null ? null : (this.windows.get(entity) ?? null);
+    get_window(meta: Meta.Window): Window<mutter.GShatterWindow> | null {
+        const window_id = this.window_id(meta);
+        return window_id === null ? null : (this.windows.get(window_id) ?? null);
     }
 
     on_destroy(win: WindowId) {
@@ -374,8 +374,8 @@ export class GnomeWindows {
         this.windows.delete(win);
     }
 
-    on_focused(win: Window<mutter.MutterWindow>) {
-        this.focus_history.focused(win.entity, this.desktop.active_workspace());
+    on_focused(win: Window<mutter.GShatterWindow>) {
+        this.focus_history.focused(win.id, this.desktop.active_workspace());
 
         this.size_signals_unblock(win);
 
@@ -385,11 +385,11 @@ export class GnomeWindows {
 
         if (this.conf.log_on_focus) {
             let msg =
-                `focused Window(${win.entity}) {\n`
+                `focused Window(${win.id}) {\n`
                 + `  class: "${win.handle.meta.get_wm_class()}",\n`
                 + `  monitor: ${win.handle.monitor_id()},\n`
                 + `  name: ${win.handle.name()},\n`
-                + `  rect: ${geom.fmt(win.handle.rect())},\n`
+                + `  rect: ${geom.fmt(win.handle.frame())},\n`
                 + `  workspace: ${win.handle.workspace_id()},\n`;
 
             Log.debug(msg + '}');
@@ -424,7 +424,7 @@ export class GnomeWindows {
         return false;
     }
 
-    on_minimize(win: Window<mutter.MutterWindow>) {
+    on_minimize(win: Window<mutter.GShatterWindow>) {
         if (this.get_focused_window() == win && this.settings.get_active_hint()) {
             if (win.handle.meta.minimized) {
                 win.handle.border.hide();
@@ -443,7 +443,7 @@ export class GnomeWindows {
         actor.connect('destroy', () => {
             win.handle.border.destroy();
 
-            this.on_destroy(win.entity);
+            this.on_destroy(win.id);
 
             return false;
         });
@@ -456,7 +456,7 @@ export class GnomeWindows {
      * signals that only a tilable window needs, or disconnects from them, and, when `update`, tells the
      * listeners, which tile or untile it.
      */
-    reconsider(window: Window<mutter.MutterWindow>, update: boolean = true) {
+    reconsider(window: Window<mutter.GShatterWindow>, update: boolean = true) {
         const tilable = window.is_tilable(this.rules);
         if (window.handle.was_tilable === tilable) return;
         window.handle.was_tilable = tilable;
@@ -470,15 +470,15 @@ export class GnomeWindows {
         if (update) this.events.emit('tilable_changed', window, tilable);
     }
 
-    size_signals_block(win: Window<mutter.MutterWindow>) {
+    size_signals_block(win: Window<mutter.GShatterWindow>) {
         win.blocked = true;
     }
 
-    size_signals_unblock(win: Window<mutter.MutterWindow>) {
+    size_signals_unblock(win: Window<mutter.GShatterWindow>) {
         win.blocked = false;
     }
 
-    tab_list(tablist: Meta.TabList, workspace: Meta.Workspace | null): Array<Window<mutter.MutterWindow>> {
+    tab_list(tablist: Meta.TabList, workspace: Meta.Workspace | null): Array<Window<mutter.GShatterWindow>> {
         const windows = display.get_tab_list(tablist, workspace);
 
         const matched = [];
@@ -492,9 +492,9 @@ export class GnomeWindows {
     }
 
     /** The id of a mutter window, which is added to the managed windows the first time it's asked for */
-    window_entity(meta: Meta.Window): WindowId | null {
-        const entity = meta.get_stable_sequence();
-        if (this.windows.has(entity)) return entity;
+    window_id(meta: Meta.Window): WindowId | null {
+        const window_id = meta.get_stable_sequence();
+        if (this.windows.has(window_id)) return window_id;
 
         const actor = meta.get_compositor_private<Meta.WindowActor | null>();
         if (!actor) return null;
@@ -504,19 +504,19 @@ export class GnomeWindows {
         const window_app = mutter.window_tracker.get_window_app(meta) as Shell.App | null;
         if (!window_app) return null;
 
-        const win = new Window(this.make_handle(entity, meta, window_app));
+        const win = new Window(this.make_handle(window_id, meta, window_app));
         this.windows.add(win);
 
         const grab_focus = () => {
             this.when_moved(() => {
-                const window = this.windows.get(entity);
+                const window = this.windows.get(window_id);
                 if (window) this.main_loop.later(() => window.handle.request_activate(false));
             });
         };
 
         if (!this.events.emit('created', win, actor, grab_focus)) grab_focus();
 
-        return entity;
+        return window_id;
     }
 
     /** The windows under the pointer */
@@ -528,7 +528,7 @@ export class GnomeWindows {
                 || window.handle.workspace_id() != workspace
             )
                 continue;
-            if (window.is_tilable(this.rules) && window.handle.rect().contains_rect(cursor)) yield window;
+            if (window.is_tilable(this.rules) && window.handle.frame().contains_rect(cursor)) yield window;
         }
     }
 }

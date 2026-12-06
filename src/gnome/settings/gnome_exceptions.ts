@@ -9,8 +9,8 @@ import type { TilingRules } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MainLoop } from '../common/main_loop.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
+import type { GShatterWindow } from '../windows/g_shatter_window.js';
 import type { GnomeWindows } from '../windows/gnome_windows.js';
-import type { MutterWindow } from '../windows/mutter_window.js';
 import type { Config } from './config.js';
 
 import { Log } from '../common/log.js';
@@ -30,7 +30,7 @@ export class GnomeExceptions {
         private readonly conf: Config,
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly startup: Startup,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
@@ -94,7 +94,7 @@ export class GnomeExceptions {
     }
 
     /** Asks whether to add an exception for the picked window's app, or for only that window */
-    add(win: Window<MutterWindow>) {
+    add(win: Window<GShatterWindow>) {
         this.picking = false;
 
         const dialog = new add_exception.AddExceptionDialog(
@@ -129,7 +129,7 @@ export class GnomeExceptions {
             if (change === 'tile') {
                 gnome_forest.auto_tile(window, this.startup.starting);
             } else {
-                gnome_forest.detach_window(window.entity);
+                gnome_forest.detach_window(window.id);
             }
         }
     }

@@ -4,7 +4,7 @@
  * pointer, and carries out the outcome.
  */
 
-import type { WindowHandle } from './window_handle.js';
+import type { ShatterWindow } from './shatter_window.js';
 
 import { nearest_side, overlay_area, type Rect, Side } from '../geometry/geom.js';
 import { calculate, Movement } from '../geometry/movement.js';
@@ -53,10 +53,10 @@ export interface Drop {
 export interface Target {
     /** The window that it would go beside or into the stack of */
     frame: Rect;
-    /** Whether that window is the dragged one's sibling in its branch */
+    /** Whether that window is the dragged one's sibling in its fork */
     sibling: boolean;
-    /** The area of the dragged window's branch */
-    branch_area: Rect;
+    /** The area of the dragged window's fork */
+    fork_area: Rect;
     /** Whether the dragged window is in a stack */
     in_stack: boolean;
 }
@@ -74,9 +74,9 @@ export class Grab {
      *
      * @returns Whether to preview where the window would go, which only a move with the mouse does
      */
-    start(window: WindowHandle, kind: GrabKind, in_overview: boolean): boolean {
-        const { x, y, width, height } = window.rect();
-        this.session = { window: window.entity, rect: { x, y, width, height } };
+    start(window: ShatterWindow, kind: GrabKind, in_overview: boolean): boolean {
+        const { x, y, width, height } = window.frame();
+        this.session = { window: window.id, rect: { x, y, width, height } };
 
         return kind === GrabKind.Move && !in_overview;
     }
@@ -86,7 +86,7 @@ export class Grab {
     }
 
     /** What dropping the grabbed tilable `window` as `drop` describes means for it */
-    end(window: WindowHandle, drop: Drop): GrabOutcome {
+    end(window: ShatterWindow, drop: Drop): GrabOutcome {
         if (drop.minimized) return { kind: 'minimized' };
         if (drop.maximized) return { kind: 'none' };
 
@@ -95,11 +95,11 @@ export class Grab {
         }
 
         const session = this.session;
-        if (session === null || session.window !== window.entity) return { kind: 'not_grabbed' };
+        if (session === null || session.window !== window.id) return { kind: 'not_grabbed' };
 
         if (!drop.tiling) return drop.snap_to_grid ? { kind: 'snap' } : { kind: 'none' };
 
-        const rect = window.rect();
+        const rect = window.frame();
         const start = session.rect;
 
         if (drop.kind === GrabKind.Move || drop.kind === GrabKind.KeyboardMove) {
@@ -123,7 +123,7 @@ export class Grab {
     /**
      * Where the overlay previews that the dragged window would go: all of an empty workspace, or the
      * part of its target nearest the pointer. Next to a sibling that it isn't stacked with, it would
-     * take the side of their branch.
+     * take the side of their fork.
      *
      * @param empty_area The work area that the window would fill, if the workspace has no tiled window
      */
@@ -136,7 +136,7 @@ export class Grab {
         if (empty_area !== null) return overlay_area(empty_area, Side.CENTER);
         if (target === null) return null;
 
-        const area = target.sibling && !target.in_stack ? target.branch_area : target.frame;
+        const area = target.sibling && !target.in_stack ? target.fork_area : target.frame;
         return overlay_area(area, nearest_side(pointer, area, stacking_with_mouse).side);
     }
 }

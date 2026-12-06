@@ -329,7 +329,7 @@ describe('Windows', () => {
             const tiled = new Set([1, 3]);
 
             assert.deepEqual(
-                [...windows.rule_changes(rules, id => tiled.has(id))].map(([w, change]) => [w.entity, change]),
+                [...windows.rule_changes(rules, id => tiled.has(id))].map(([w, change]) => [w.id, change]),
                 [
                     [2, 'tile'],
                     [3, 'untile'],
@@ -346,7 +346,7 @@ describe('Windows', () => {
                 window(3, h => (h.normal = false)),
             );
             assert.deepEqual(
-                [...windows.to_auto_tile(rules)].map(w => w.entity),
+                [...windows.to_auto_tile(rules)].map(w => w.id),
                 [1],
             );
         });

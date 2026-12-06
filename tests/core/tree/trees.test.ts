@@ -17,20 +17,20 @@ describe('Trees', () => {
             const { env, workspaces, screen } = env_of([1, 2, 3, 4]);
             workspaces.push({ name: 'C' });
             const forest = new Forest(env);
-            const branches = trees.map(([m, w], i) =>
-                forest.create_toplevel(i + 1, at(0, 0, 1000, 500), [monitorID(m), workspaceID(w)]),
+            const forks = trees.map(([m, w], i) =>
+                forest.add_tree(i + 1, at(0, 0, 1000, 500), [monitorID(m), workspaceID(w)]),
             );
-            return { forest, branches, workspaces, screen };
+            return { forest, forks, workspaces, screen };
         }
 
         test('a tree moving to a monitor takes its lowest workspace without a tree that stays', () => {
-            const { forest, branches } = forest_of([
+            const { forest, forks } = forest_of([
                 [0, 0],
                 [0, 2],
             ]);
             assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set()), 1);
             // A tree that is moving leaves its workspace
-            assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set([branches[0]!])), 0);
+            assert.equal(Trees.unused_workspace(forest, monitorID(0), new Set([forks[0]!])), 0);
             // Trees on other monitors don't count
             assert.equal(Trees.unused_workspace(forest, monitorID(1), new Set()), 0);
         });
@@ -45,8 +45,8 @@ describe('Trees', () => {
         });
 
         test('a moved tree is on its new monitor and workspace, in the outer area, split in half', () => {
-            const { forest, branches } = forest_of([[0, 0]]);
-            const top = branches[0]!;
+            const { forest, forks } = forest_of([[0, 0]]);
+            const top = forks[0]!;
             forest.attach_window(1, 2, AUTO, false);
             top.set_ratio(700);
 
@@ -61,8 +61,8 @@ describe('Trees', () => {
         });
 
         test('with smart gaps, a tree of one window fills the work area, and with two, the outer area', () => {
-            const { forest, branches, screen } = forest_of([[0, 0]]);
-            const top = branches[0]!;
+            const { forest, forks, screen } = forest_of([[0, 0]]);
+            const top = forks[0]!;
             screen.smart_gaps = true;
 
             Trees.fit(forest, layout(forest), top);
@@ -98,7 +98,7 @@ describe('Trees', () => {
             screen.smart_gaps = true;
 
             const top = Trees.add_tree(forest, 1, [monitorID(0), workspaceID(0)]);
-            Trees.attach_branch(forest, top, 2, false);
+            Trees.attach_fork(forest, top, 2, false);
             assert.equal(top.smart_gapped, false);
             assert.deepEqual(top.area, new LayoutSizes(1).outer_area(screen.work_area));
         });
@@ -111,17 +111,17 @@ describe('Trees', () => {
         });
 
         test('a bigger outer gap moves every tree in from its edges, by the change on each side', () => {
-            const { forest, branches } = forest_of([
+            const { forest, forks } = forest_of([
                 [0, 0],
                 [0, 1],
             ]);
             Trees.move_in(forest, 8);
-            for (const branch of branches) assert.deepEqual(branch.area, at(8, 8, 984, 484));
+            for (const fork of forks) assert.deepEqual(fork.area, at(8, 8, 984, 484));
         });
 
         test('a bigger outer gap leaves a smart-gapped tree where it is', () => {
-            const { forest, branches } = forest_of([[0, 0]]);
-            const top = branches[0]!;
+            const { forest, forks } = forest_of([[0, 0]]);
+            const top = forks[0]!;
             top.smart_gapped = true;
             const before = { ...top.area };
 
@@ -130,17 +130,17 @@ describe('Trees', () => {
         });
 
         test('the trees that smart gaps change are those of one window', () => {
-            const { forest, branches } = forest_of([
+            const { forest, forks } = forest_of([
                 [0, 0],
                 [0, 1],
             ]);
             forest.attach_window(1, 3, AUTO, false);
-            assert.deepEqual([...Trees.lone_trees(forest)], [branches[1]]);
+            assert.deepEqual([...Trees.lone_trees(forest)], [forks[1]]);
         });
 
-        test('fitting a tree keeps the ratio of its top branch', () => {
-            const { forest, branches } = forest_of([[0, 0]]);
-            const top = branches[0]!;
+        test('fitting a tree keeps the ratio of its top fork', () => {
+            const { forest, forks } = forest_of([[0, 0]]);
+            const top = forks[0]!;
             forest.attach_window(1, 2, AUTO, false);
             top.prev_ratio = 0.25;
 
@@ -172,7 +172,7 @@ describe('Trees', () => {
         test('with workspaces only on the primary monitor, another monitor has its tree on its first workspace', () => {
             const { env, screen } = env_of([1, 2]);
             const forest = new Forest(env);
-            forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(1), workspaceID(0)]);
+            forest.add_tree(1, at(0, 0, 1000, 500), [monitorID(1), workspaceID(0)]);
             screen.workspaces_only_on_primary = true;
 
             assert.deepEqual(
@@ -199,7 +199,7 @@ describe('Trees', () => {
                 forest,
                 [
                     {
-                        branch: top,
+                        fork: top,
                         index: 0,
                         windows: [
                             { window: 1, workspace: a, index: 0 },
@@ -216,12 +216,12 @@ describe('Trees', () => {
         test("a tree whose workspace was removed moves whole where its windows went, if there's no tree there", () => {
             const { env, workspaces } = env_of([1, 2]);
             const forest = new Forest(env);
-            const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
+            const top = forest.add_tree(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
             const a = workspaces[0]!;
             workspaces.splice(1, 1);
             const retiled: Array<number> = [];
 
-            Trees.settle(forest, [{ branch: top, index: -1, windows: [{ window: 1, workspace: a, index: 0 }] }], w =>
+            Trees.settle(forest, [{ fork: top, index: -1, windows: [{ window: 1, workspace: a, index: 0 }] }], w =>
                 retiled.push(w),
             );
 
@@ -232,8 +232,8 @@ describe('Trees', () => {
         test('and its windows are tiled there one by one, if a tree is there already', () => {
             const { env, workspaces } = env_of([1, 2]);
             const forest = new Forest(env);
-            forest.create_toplevel(2, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
-            const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
+            forest.add_tree(2, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
+            const top = forest.add_tree(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(1)]);
             const a = workspaces[0]!;
             workspaces.splice(1, 1);
             const retiled: Array<number> = [];
@@ -242,7 +242,7 @@ describe('Trees', () => {
                 forest,
                 [
                     {
-                        branch: top,
+                        fork: top,
                         index: -1,
                         windows: [{ window: 1, workspace: a, index: 0 }],
                     },

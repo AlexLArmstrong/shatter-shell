@@ -7,9 +7,9 @@ import { analyze, type TreeState } from '../../../src/core/desktop/workspace_eve
 type Tree = TreeState<string, string, string>;
 
 /** A tree on workspace `index`, with windows on these workspace indices */
-function tree(branch: string, index: number, windows: Array<[string, number]>): Tree {
+function tree(fork: string, index: number, windows: Array<[string, number]>): Tree {
     return {
-        branch,
+        fork,
         index,
         windows: windows.map(([window, at]) => ({ window, index: at, workspace: at === -1 ? 'gone' : `ws${at}` })),
     };
@@ -66,7 +66,7 @@ describe('analyze', () => {
                         ['a2', 0],
                     ]),
                 ]),
-                [{ kind: 'removed', branch: 'A', to: 'ws0' }],
+                [{ kind: 'removed', fork: 'A', to: 'ws0' }],
             );
         });
 

@@ -1,8 +1,8 @@
 import type { Window } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
+import type { GShatterWindow } from './g_shatter_window.js';
 import type { GnomeWindows } from './gnome_windows.js';
-import type { MutterWindow } from './mutter_window.js';
 
 import { tab_beside } from '../../core/tree/leaf.js';
 import { Direction } from '../../core/tree/placement.js';
@@ -14,13 +14,13 @@ import { Direction } from '../../core/tree/placement.js';
  */
 export class GnomeFocus {
     constructor(
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
     ) {}
 
     /** The window nearest to `window`, or to the focused one, in a direction */
-    toward(direction: Direction, window: Window<MutterWindow> | null = null): Window<MutterWindow> | null {
+    toward(direction: Direction, window: Window<GShatterWindow> | null = null): Window<GShatterWindow> | null {
         const from = window ?? this.gnome_windows.get_focused_window();
         if (!from) return null;
 
@@ -44,9 +44,7 @@ export class GnomeFocus {
         if (!this.gnome_auto_tiling.gnome_forest) return false;
 
         const focused = this.gnome_windows.get_focused_window();
-        const leaf = focused
-            ? this.gnome_auto_tiling.gnome_forest.forest.stack_of(focused.entity)?.[1].inner
-            : undefined;
+        const leaf = focused ? this.gnome_auto_tiling.gnome_forest.forest.stack_of(focused.id)?.[1].inner : undefined;
         if (!leaf) return false;
 
         const view = leaf.bar;

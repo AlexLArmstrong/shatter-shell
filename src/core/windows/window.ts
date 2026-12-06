@@ -1,5 +1,5 @@
 import type { Rect } from '../geometry/geom.js';
-import type { WindowHandle } from './window_handle.js';
+import type { ShatterWindow } from './shatter_window.js';
 
 /**
  * A window that the extension manages: its state as the extension sees it, and the handle to the
@@ -7,7 +7,7 @@ import type { WindowHandle } from './window_handle.js';
  *
  * @typeParam H The handle, which the extension's GNOME code reaches through to the GNOME window
  */
-export class Window<H extends WindowHandle = WindowHandle> {
+export class Window<H extends ShatterWindow = ShatterWindow> {
     /** Set when the user made this window float, though it would be tiled */
     floating: boolean = false;
 
@@ -22,8 +22,8 @@ export class Window<H extends WindowHandle = WindowHandle> {
 
     constructor(readonly handle: H) {}
 
-    get entity(): number {
-        return this.handle.entity;
+    get id(): number {
+        return this.handle.id;
     }
 
     /**

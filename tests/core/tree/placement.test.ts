@@ -56,7 +56,7 @@ describe('direction_of and swaps', () => {
         assert.equal(direction_of(BOTTOM), Direction.Down);
     });
 
-    test('a branch swaps when the window is on the other side than the direction', () => {
+    test('a fork swaps when the window is on the other side than the direction', () => {
         assert.equal(swaps(true, Direction.Right), true);
         assert.equal(swaps(true, Direction.Down), true);
         assert.equal(swaps(true, Direction.Left), false);
@@ -153,19 +153,19 @@ describe('drop_target', () => {
 
 describe('keyboard_move', () => {
     const move = (change: Partial<Parameters<typeof keyboard_move>[0]> = {}) =>
-        keyboard_move({ onto_monitor: false, target_stacked: false, sibling_branch: null, ...change }).kind;
+        keyboard_move({ onto_monitor: false, target_stacked: false, sibling_fork: null, ...change }).kind;
 
     test('onto a monitor, into its tree', () => {
         assert.equal(move({ onto_monitor: true, target_stacked: true }), 'monitor');
     });
 
     test('onto a stacked window, into its stack', () => {
-        assert.equal(move({ target_stacked: true, sibling_branch: { left_stacked: false } }), 'into_stack');
+        assert.equal(move({ target_stacked: true, sibling_fork: { left_stacked: false } }), 'into_stack');
     });
 
     test('onto its sibling, swapping places, unless the left side is a stack, which it leaves', () => {
-        assert.equal(move({ sibling_branch: { left_stacked: false } }), 'swap_sibling');
-        assert.equal(move({ sibling_branch: { left_stacked: true } }), 'leave_left_stack');
+        assert.equal(move({ sibling_fork: { left_stacked: false } }), 'swap_sibling');
+        assert.equal(move({ sibling_fork: { left_stacked: true } }), 'leave_left_stack');
     });
 
     test('onto any other window, beside it', () => {

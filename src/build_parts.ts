@@ -34,10 +34,10 @@ import { GnomeDrop } from './gnome/tree/gnome_drop.js';
 import { GnomeForest } from './gnome/tree/gnome_forest.js';
 import { GnomeLayout } from './gnome/tree/gnome_layout.js';
 import { GnomeTabBar } from './gnome/tree/gnome_tab_bar.js';
+import { GShatterWindow } from './gnome/windows/g_shatter_window.js';
 import { GnomeFocus } from './gnome/windows/gnome_focus.js';
 import { GnomeGrab } from './gnome/windows/gnome_grab.js';
 import { GnomeWindows } from './gnome/windows/gnome_windows.js';
-import { MutterWindow } from './gnome/windows/mutter_window.js';
 
 /** The parts of the extension that its start and stop drive. The others are only known to these. */
 export interface Parts {
@@ -69,7 +69,7 @@ export function build_parts(conf: Config): Parts {
     const main_loop = new MainLoop();
     const signals: ShellSignals = new Signals();
     const desktop = new MutterDesktop();
-    const windows = new Windows<MutterWindow>();
+    const windows = new Windows<GShatterWindow>();
     const focus_history = new FocusHistory<WindowId, WorkspaceID>((a, b) => a === b);
     const sizes = new LayoutSizes(St.ThemeContext.get_for_stage(global.stage).scale_factor);
     const grab = new Grab();
@@ -108,9 +108,9 @@ export function build_parts(conf: Config): Parts {
         desktop,
         windows,
         focus_history,
-        (entity, meta, app) =>
-            new MutterWindow(
-                entity,
+        (window_id, meta, app) =>
+            new GShatterWindow(
+                window_id,
                 meta,
                 app,
                 settings,

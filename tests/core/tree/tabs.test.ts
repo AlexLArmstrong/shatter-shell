@@ -99,14 +99,14 @@ describe('Tabs', () => {
             for (const window of [1, 2, 3]) assert.equal(leaves_holding(forest, window), 1, `window ${window}`);
             assert.equal(beside, top);
             assert.equal(left, top);
-            // Window 2 is left alone on the left, and window 1 shares a new branch with the stack
+            // Window 2 is left alone on the left, and window 1 shares a new fork with the stack
             assert.equal(top.left.lone_window(), 2);
-            const split = forest.branch_of(1);
+            const split = forest.fork_of(1);
             assert.ok(split && split !== top);
             assert.equal(split.left.lone_window(), 1);
             assert.deepEqual(split.right?.is_leaf() && split.right.inner.entities, [3]);
             assert.equal(split.orientation, Orientation.HORIZONTAL);
-            assert.equal(forest.branch_of(3), split);
+            assert.equal(forest.fork_of(3), split);
         });
 
         test('the lone window of one side of a tree, dropped beside the stack on the other, leaves that side as it was', () => {
@@ -126,7 +126,7 @@ describe('Tabs', () => {
             // The stack and window 1 share the top, and window 4 has the bottom to itself
             assert.equal(top.orientation, Orientation.VERTICAL);
             assert.equal(top.right?.lone_window(), 4);
-            const split = forest.branch_of(1)!;
+            const split = forest.fork_of(1)!;
             assert.equal(split.orientation, Orientation.HORIZONTAL);
             assert.deepEqual(split.left.is_leaf() && split.left.inner.entities, [2, 3]);
             assert.equal(split.right?.lone_window(), 1);
@@ -164,27 +164,27 @@ describe('Tabs', () => {
 
             assert.equal(top.right?.lone_window(), 2);
             assert.equal(top.orientation, Orientation.VERTICAL);
-            assert.equal(forest.branch_of(2), top);
+            assert.equal(forest.fork_of(2), top);
             assert.deepEqual(top.left.is_leaf() && top.left.inner.entities, [1]);
         });
 
-        test('one that leaves a stack beside another window gets a new branch with the stack', () => {
+        test('one that leaves a stack beside another window gets a new fork with the stack', () => {
             const { env } = env_of([1, 2, 3]);
             const forest = new Forest(env);
-            const top = forest.create_toplevel(3, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
+            const top = forest.add_tree(3, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
             forest.attach_window(3, 1, AUTO, false);
             Tabs.create_stack(forest, 1, () => new FakeTabBar());
             forest.attach_window(1, 2, AUTO, true);
 
             assert.equal(Tabs.move_in_stack(forest, top, false, 2, Direction.Up, false), true);
 
-            const split = forest.branch_of(2)!;
+            const split = forest.fork_of(2)!;
             assert.notEqual(split, top);
             assert.equal(forest.parent_of(split), top);
             assert.equal(split.left.lone_window(), 2);
             assert.equal(split.orientation, Orientation.VERTICAL);
-            assert.equal(forest.branch_of(1), split);
-            assert.equal(forest.branch_of(3), top);
+            assert.equal(forest.fork_of(1), split);
+            assert.equal(forest.fork_of(3), top);
         });
 
         test('left and right move its tab, and it leaves at the end, or when told to', () => {

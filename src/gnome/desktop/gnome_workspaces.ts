@@ -8,8 +8,8 @@ import type { MainLoop } from '../common/main_loop.js';
 import type { ShellSignals } from '../common/shell_signals.js';
 import type { GnomeTilingMode } from '../tiler/gnome_tiling_mode.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
+import type { GShatterWindow } from '../windows/g_shatter_window.js';
 import type { GnomeWindows } from '../windows/gnome_windows.js';
-import type { MutterWindow } from '../windows/mutter_window.js';
 import type { GnomeMonitors } from './gnome_monitors.js';
 import type { MutterDesktop } from './mutter_desktop.js';
 
@@ -30,7 +30,7 @@ export class GnomeWorkspaces {
         private readonly main_loop: MainLoop,
         private readonly signals: ShellSignals,
         private readonly desktop: MutterDesktop,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly focus_history: FocusHistory<WindowId, WorkspaceID>,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
@@ -78,12 +78,12 @@ export class GnomeWorkspaces {
 
             this.gnome_windows.on_focused(window);
             window.handle.request_activate(true);
-            this.focus_history.restart_from(window.entity);
+            this.focus_history.restart_from(window.id);
         });
     }
 
     /** The managed windows on a workspace, in mutter's order */
-    private *windows_on(workspace: WorkspaceID): Generator<Window<MutterWindow>> {
+    private *windows_on(workspace: WorkspaceID): Generator<Window<GShatterWindow>> {
         for (const meta of global.workspace_manager.get_workspace_by_index(workspace)?.list_windows() ?? []) {
             const window = this.gnome_windows.get_window(meta);
             if (window) yield window;
@@ -91,13 +91,13 @@ export class GnomeWorkspaces {
     }
 
     /** Handles a window that mutter moved to another workspace, as {@link Windows.workspace_moved} says */
-    on_window_moved(window: Window<MutterWindow>) {
+    on_window_moved(window: Window<GShatterWindow>) {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 
         const move = this.windows.workspace_moved(
             window,
             this.rules,
-            this.gnome_auto_tiling.gnome_forest.forest.is_tiled(window.entity),
+            this.gnome_auto_tiling.gnome_forest.forest.is_tiled(window.id),
         );
 
         if (move.tree === 'settle') {
@@ -123,17 +123,17 @@ export class GnomeWorkspaces {
 
         // Fix phantom apps in dash
         const to_delete = [];
-        for (const [entity, window] of this.windows.entries()) {
+        for (const [window_id, window] of this.windows.entries()) {
             if (window.handle.actor_exists()) continue;
 
             if (this.gnome_auto_tiling.gnome_forest) {
-                this.gnome_auto_tiling.gnome_forest.detach_window(entity);
+                this.gnome_auto_tiling.gnome_forest.detach_window(window_id);
             } else {
-                to_delete.push(entity);
+                to_delete.push(window_id);
             }
         }
 
-        for (const entity of to_delete) this.windows.delete(entity);
+        for (const window_id of to_delete) this.windows.delete(window_id);
     }
 
     /**

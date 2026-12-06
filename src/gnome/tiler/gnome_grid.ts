@@ -6,8 +6,8 @@ import type { LayoutSizes } from '../../core/geometry/layout_sizes.js';
 import type { TilingRules, Window } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MutterDesktop } from '../desktop/mutter_desktop.js';
+import type * as mutter from '../windows/g_shatter_window.js';
 import type { WindowEvents } from '../windows/gnome_windows.js';
-import type * as mutter from '../windows/mutter_window.js';
 
 import { grid_cell, grid_change } from '../../core/geometry/grid.js';
 
@@ -25,14 +25,14 @@ export class GnomeGrid {
     constructor(
         private readonly rules: TilingRules,
         private readonly desktop: MutterDesktop,
-        private readonly windows: Windows<mutter.MutterWindow>,
+        private readonly windows: Windows<mutter.GShatterWindow>,
         private readonly sizes: LayoutSizes,
     ) {}
 
     /** Forgets the windows that close */
     listen(events: Events<WindowEvents>) {
         events.on('destroyed', window => {
-            this.snapped.delete(window.entity);
+            this.snapped.delete(window.id);
         });
     }
 
@@ -43,16 +43,16 @@ export class GnomeGrid {
         }
     }
 
-    snap(win: Window<mutter.MutterWindow>) {
+    snap(win: Window<mutter.GShatterWindow>) {
         const cell = grid_cell(
             this.desktop.work_area(win.handle.monitor_id()),
             this.sizes.column_size,
             this.sizes.row_size,
         );
-        const rect = win.handle.rect();
+        const rect = win.handle.frame();
 
         win.handle.move(grid_change(rect, cell, [0, 0, 0, 0], work_areas()) ?? rect);
 
-        this.snapped.add(win.entity);
+        this.snapped.add(win.id);
     }
 }

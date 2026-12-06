@@ -1,7 +1,7 @@
 /** Where a window goes when it's dropped onto another one, or moved next to it */
 
-import type { Branch } from './branch.js';
 import type { MoveBy, MoveByCursor } from './forest.js';
+import type { Fork } from './fork.js';
 
 import { nearest_side, type Rect, shortest_side, Side } from '../geometry/geom.js';
 import { Orientation } from './orientation.js';
@@ -43,7 +43,7 @@ export function direction_of(placement: MoveByCursor): Direction {
 }
 
 /**
- * Whether a branch's sides swap, so that a window that's on its left, or not, ends up on the side
+ * Whether a fork's sides swap, so that a window that's on its left, or not, ends up on the side
  * of `direction`
  */
 export function swaps(is_left: boolean, direction: Direction): boolean {
@@ -78,7 +78,7 @@ export interface Drop {
     /** Whether the window is in the same stack as the target */
     same_stack: boolean;
     in_stack: boolean;
-    /** Whether the window and the target share a branch */
+    /** Whether the window and the target share a fork */
     sibling: boolean;
     /** Whether the target is alone in its tree */
     lone_tree: boolean;
@@ -133,7 +133,7 @@ export function drop_target<W>({
     tiled: boolean;
     /** The first other tiled window under the pointer */
     under_pointer: W | null;
-    /** The window that shares its branch, when both are leaves of one window */
+    /** The window that shares its fork, when both are leaves of one window */
     sibling: W | null;
     /** Whether the workspace under the pointer has no tiled window yet */
     windowless: boolean;
@@ -155,7 +155,7 @@ export type KeyboardMove =
     | { kind: 'into_stack' }
     /** Swaps places with its sibling, the target */
     | { kind: 'swap_sibling' }
-    /** Leaves the stack that is the left side of the branch it shares with the target */
+    /** Leaves the stack that is the left side of the fork it shares with the target */
     | { kind: 'leave_left_stack' }
     /** Beside the target, on the side it comes from */
     | { kind: 'beside' }
@@ -166,25 +166,25 @@ export type KeyboardMove =
 export function keyboard_move({
     onto_monitor,
     target_stacked,
-    sibling_branch,
+    sibling_fork,
 }: {
     /** Whether it moves onto a monitor rather than a window */
     onto_monitor: boolean;
     target_stacked: boolean;
-    /** The branch that both windows are leaves of, if they are: whether its left side is a stack */
-    sibling_branch: { left_stacked: boolean } | null;
+    /** The fork that both windows are leaves of, if they are: whether its left side is a stack */
+    sibling_fork: { left_stacked: boolean } | null;
 }): KeyboardMove {
     if (onto_monitor) return { kind: 'monitor' };
     if (target_stacked) return { kind: 'into_stack' };
-    if (sibling_branch) return sibling_branch.left_stacked ? { kind: 'leave_left_stack' } : { kind: 'swap_sibling' };
+    if (sibling_fork) return sibling_fork.left_stacked ? { kind: 'leave_left_stack' } : { kind: 'swap_sibling' };
     return { kind: 'beside' };
 }
 
-/** The halves of a branch's area: its left and right halves, or its top and bottom if it's vertical */
-function halves(branch: Branch): [Rect, Rect] {
-    const { x, y, width, height } = branch.area;
+/** The halves of a fork's area: its left and right halves, or its top and bottom if it's vertical */
+function halves(fork: Fork): [Rect, Rect] {
+    const { x, y, width, height } = fork.area;
 
-    return branch.is_horizontal()
+    return fork.is_horizontal()
         ? [
               { x, y, width: width / 2, height },
               { x: x + width / 2, y, width: width / 2, height },
@@ -196,25 +196,25 @@ function halves(branch: Branch): [Rect, Rect] {
 }
 
 /**
- * Orders a branch of a window and one that the keyboard moved beside it, so that the moved window is
+ * Orders a fork of a window and one that the keyboard moved beside it, so that the moved window is
  * on the half nearest to where it came from
  */
-export function place_by_keyboard(branch: Branch, src: Rect) {
+export function place_by_keyboard(fork: Fork, src: Rect) {
     const from: [number, number] = [src.x + src.width / 2, src.y + src.height / 2];
-    const [left, right] = halves(branch);
+    const [left, right] = halves(fork);
 
-    if (shortest_side(from, left) < shortest_side(from, right)) branch.swap_sides();
+    if (shortest_side(from, left) < shortest_side(from, right)) fork.swap_branches();
 }
 
 /**
- * Turns and orders a new branch of a window and a new one beside it: as the pointer dropped the new
+ * Turns and orders a new fork of a window and a new one beside it: as the pointer dropped the new
  * one, or as the keyboard moved it, or else with the new one on the right
  */
-export function place(branch: Branch, place_by: MoveBy) {
+export function place(fork: Fork, place_by: MoveBy) {
     if ('swap' in place_by) {
-        branch.set_orientation(place_by.orientation);
-        if (place_by.swap) branch.swap_sides();
+        fork.set_orientation(place_by.orientation);
+        if (place_by.swap) fork.swap_branches();
     } else if ('src' in place_by) {
-        place_by_keyboard(branch, place_by.src);
+        place_by_keyboard(fork, place_by.src);
     }
 }

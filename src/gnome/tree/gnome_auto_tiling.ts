@@ -8,8 +8,8 @@ import type { Windows } from '../../core/windows/windows.js';
 import type { MainLoop } from '../common/main_loop.js';
 import type { MutterDesktop } from '../desktop/mutter_desktop.js';
 import type { ExtensionSettings } from '../settings/settings.js';
+import type { GShatterWindow, StackLookup } from '../windows/g_shatter_window.js';
 import type { GnomeWindows } from '../windows/gnome_windows.js';
-import type { MutterWindow, StackLookup } from '../windows/mutter_window.js';
 import type { GnomeForest } from './gnome_forest.js';
 
 import { Forest } from '../../core/tree/forest.js';
@@ -28,7 +28,7 @@ export class GnomeAutoTiling implements StackLookup {
         private readonly rules: TilingRules,
         private readonly main_loop: MainLoop,
         private readonly desktop: MutterDesktop,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly startup: Startup,
         private readonly tree_env: TreeEnv,
         private readonly gnome_windows: GnomeWindows,
@@ -68,7 +68,7 @@ export class GnomeAutoTiling implements StackLookup {
      * Tiles a new window that may be tiled, once mutter has drawn it, and focuses it then. It's tiled
      * by the auto-tiler there is by then, if any.
      */
-    private on_created(win: Window<MutterWindow>, actor: Meta.WindowActor, focus: () => void): boolean {
+    private on_created(win: Window<GShatterWindow>, actor: Meta.WindowActor, focus: () => void): boolean {
         if (!this.gnome_forest || win.handle.meta.minimized || !win.is_tilable(this.rules)) return false;
 
         const id = actor.connect('first-frame', () => {

@@ -6,16 +6,16 @@ import type { Migration } from '../../core/desktop/monitor_changes.js';
 import type { Rect } from '../../core/geometry/geom.js';
 import type { LayoutSizes } from '../../core/geometry/layout_sizes.js';
 import type { Movement } from '../../core/geometry/movement.js';
-import type { Branch } from '../../core/tree/branch.js';
 import type { Forest } from '../../core/tree/forest.js';
+import type { Fork } from '../../core/tree/fork.js';
 import type { Layout } from '../../core/tree/node.js';
 import type { Grab } from '../../core/windows/grab.js';
 import type { Window } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { ExtensionSettings } from '../settings/settings.js';
 import type { GnomeOverlay } from '../tiler/gnome_overlay.js';
+import type { GShatterWindow } from '../windows/g_shatter_window.js';
 import type { GnomeWindows } from '../windows/gnome_windows.js';
-import type { MutterWindow } from '../windows/mutter_window.js';
 
 import { resize } from '../../core/tree/resize.js';
 import * as Trees from '../../core/tree/trees.js';
@@ -29,7 +29,7 @@ import { TAB_HEIGHT_UNSCALED } from './gnome_tab_bar.js';
 export class GnomeLayout {
     constructor(
         private readonly settings: ExtensionSettings,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly sizes: LayoutSizes,
         private readonly grab: Grab,
         private readonly tiling_mode: TilingMode,
@@ -46,26 +46,26 @@ export class GnomeLayout {
         });
     }
 
-    /** Works out where the windows of the tree from `branch` go, in `area` */
-    measure(forest: Forest, branch: Branch, area: Rect) {
-        branch.measure(this.layout(forest), area);
+    /** Works out where the windows of the tree from `fork` go, in `area` */
+    measure(forest: Forest, fork: Fork, area: Rect) {
+        fork.measure(this.layout(forest), area);
     }
 
-    /** Lays out the tree from `branch` in `area`, and moves its windows there */
-    tile(forest: Forest, branch: Branch, area: Rect) {
-        this.measure(forest, branch, area);
+    /** Lays out the tree from `fork` in `area`, and moves its windows there */
+    tile(forest: Forest, fork: Fork, area: Rect) {
+        this.measure(forest, fork, area);
         this.arrange(forest);
     }
 
     /** Resizes the tree around a window that the user resized by `movement` to `rect` */
-    resize(forest: Forest, branch: Branch, window: WindowId, movement: Movement, rect: Rect) {
-        resize(forest, this.layout(forest), branch, window, movement, rect);
+    resize(forest: Forest, fork: Fork, window: WindowId, movement: Movement, rect: Rect) {
+        resize(forest, this.layout(forest), fork, window, movement, rect);
     }
 
     /** Moves every window to where the tree put it, and places the tab bars that need it */
     arrange(forest: Forest) {
-        for (const [entity, r] of forest.requested) {
-            const window = this.windows.get(entity);
+        for (const [window_id, r] of forest.requested) {
+            const window = this.windows.get(window_id);
             if (!window) continue;
 
             let on_complete = () => {
@@ -73,9 +73,9 @@ export class GnomeLayout {
             };
 
             if (this.tiling_mode.window !== null) {
-                if (this.tiling_mode.window === entity) {
+                if (this.tiling_mode.window === window_id) {
                     on_complete = () => {
-                        this.overlay.place(window.handle.rect());
+                        this.overlay.place(window.handle.frame());
 
                         if (!window.handle.actor_exists()) return;
                     };
@@ -93,13 +93,13 @@ export class GnomeLayout {
     }
 
     /** Moves the tree of one step of `migrations` to its monitor and workspace, along with its windows */
-    migrate(forest: Forest, migrations: Migrations, step: Migration<Branch, MonitorID>) {
+    migrate(forest: Forest, migrations: Migrations, step: Migration<Fork, MonitorID>) {
         const windows = [];
         for (const leaf of forest.iter(step.tree)) {
             if (!leaf.is_leaf()) continue;
 
-            for (const entity of leaf.inner.entities) {
-                const window = this.windows.get(entity);
+            for (const window_id of leaf.inner.entities) {
+                const window = this.windows.get(window_id);
                 if (window) windows.push(window);
             }
         }
@@ -114,27 +114,27 @@ export class GnomeLayout {
     }
 
     /** Fits a tree to a work area, as {@link Trees.fit} does, and moves its windows there */
-    fit(forest: Forest, branch: Branch) {
-        Trees.fit(forest, this.layout(forest), branch);
+    fit(forest: Forest, fork: Fork) {
+        Trees.fit(forest, this.layout(forest), fork);
 
-        const lone = branch.left.lone_window();
+        const lone = fork.left.lone_window();
         const window = lone === null ? null : this.windows.get(lone);
-        if (window) window.handle.smart_gapped = branch.smart_gapped;
+        if (window) window.handle.smart_gapped = fork.smart_gapped;
 
         this.arrange(forest);
     }
 
     /** Moves a window, ignoring the size changes that this makes */
-    private move(window: Window<MutterWindow>, rect: Rect, on_complete: () => void) {
+    private move(window: Window<GShatterWindow>, rect: Rect, on_complete: () => void) {
         if (!(window.handle.meta instanceof Meta.Window)) {
-            Log.error(`attempting to a window entity in a tree which lacks a Meta.Window`);
+            Log.error(`attempting to a window window_id in a tree which lacks a Meta.Window`);
             return;
         }
 
         const actor = window.handle.meta.get_compositor_private<Meta.WindowActor | null>();
 
         if (!actor) {
-            Log.warn(`Window(${window.entity}) does not have an actor, and therefore cannot be moved`);
+            Log.warn(`Window(${window.id}) does not have an actor, and therefore cannot be moved`);
             return;
         }
 

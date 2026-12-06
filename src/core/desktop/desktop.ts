@@ -1,5 +1,5 @@
 import type { Rect } from '../geometry/geom.js';
-import type { WindowHandle } from '../windows/window_handle.js';
+import type { ShatterWindow } from '../windows/shatter_window.js';
 
 import { monitorID, workspaceID } from '../common/ids.js';
 
@@ -30,7 +30,7 @@ export function here(desktop: Desktop): MonitorWorkspaceID {
 }
 
 /** The monitor and workspace where the display server has a window now */
-export function place_of(window: WindowHandle): MonitorWorkspaceID {
+export function place_of(window: ShatterWindow): MonitorWorkspaceID {
     return known([window.monitor_id(), window.workspace_id()]);
 }
 
@@ -44,7 +44,7 @@ export function place_of(window: WindowHandle): MonitorWorkspaceID {
  */
 export function placement(
     tree: { monitor: MonitorID; workspace: WorkspaceID } | null,
-    window: WindowHandle,
+    window: ShatterWindow,
 ): MonitorWorkspaceID {
     return tree ? [tree.monitor, tree.workspace] : place_of(window);
 }

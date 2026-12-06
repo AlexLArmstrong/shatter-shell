@@ -1,6 +1,6 @@
 import type { FocusHistory } from './focus_history.js';
+import type { ShatterWindow } from './shatter_window.js';
 import type { TilingRules } from './window.js';
-import type { WindowHandle } from './window_handle.js';
 
 import { Err, Ok, type Result } from '../common/result.js';
 import {
@@ -31,7 +31,7 @@ export interface Unmanaged {
 }
 
 /** What a change of focus means */
-export type FocusChange<H extends WindowHandle> =
+export type FocusChange<H extends ShatterWindow> =
     /** A managed window got the focus */
     | { kind: 'focused'; window: Window<H> }
     /**
@@ -66,7 +66,7 @@ const TOWARD: Record<Direction, [beyond: (a: Rect, b: Rect) => boolean, distance
  *
  * @typeParam H The windows' handle, which the extension's GNOME code reaches through
  */
-export class Windows<H extends WindowHandle = WindowHandle> {
+export class Windows<H extends ShatterWindow = ShatterWindow> {
     private readonly all = new Map<number, Window<H>>();
 
     /** Whether windows of this kind are managed: normal windows and dialogs */
@@ -95,7 +95,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
     }
 
     add(window: Window<H>) {
-        this.all.set(window.entity, window);
+        this.all.set(window.id, window);
     }
 
     delete(id: number): boolean {
@@ -136,7 +136,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         if (previous.handle.name() === focused.handle.name()) return 'none';
         if (previous.handle.workspace_id() !== focused.handle.workspace_id()) return 'none';
 
-        if (contains_rect(previous.handle.rect(), focused.handle.rect())) {
+        if (contains_rect(previous.handle.frame(), focused.handle.frame())) {
             return previous.handle.is_maximized() ? 'unmaximize' : 'none';
         }
 
@@ -173,7 +173,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
 
         if (focused instanceof Window) {
             // Focusing the focused window again, or a minimized one, isn't a change
-            if (history.is_current(focused.entity) || focused.handle.is_minimized()) return { kind: 'none' };
+            if (history.is_current(focused.id) || focused.handle.is_minimized()) return { kind: 'none' };
             return { kind: 'focused', window: focused };
         }
 
@@ -189,7 +189,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         rules: TilingRules,
         tiled: (window: number) => boolean,
     ): Result<Window<H>, string> {
-        const previous = history.previous_to(window.entity);
+        const previous = history.previous_to(window.id);
         if (previous === null) return Err('no window has been previously focused');
 
         const onto = this.get(previous);
@@ -197,7 +197,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
         if (onto === window) return Err('tiled window and attach window are the same window');
         if (!onto.is_tilable(rules)) return Err('focused window is not tilable');
         if (onto.handle.is_minimized()) return Err('previous window was minimized');
-        if (!tiled(onto.entity)) return Err('focused window is not attached');
+        if (!tiled(onto.id)) return Err('focused window is not attached');
 
         const same_place =
             onto.handle.monitor_id() === window.handle.monitor_id()
@@ -244,7 +244,7 @@ export class Windows<H extends WindowHandle = WindowHandle> {
     /** The windows to tile and to untile after the rules changed, such as the floating exceptions */
     *rule_changes(rules: TilingRules, tiled: (window: number) => boolean): Generator<[Window<H>, 'tile' | 'untile']> {
         for (const window of this.all.values()) {
-            const is_tiled = tiled(window.entity);
+            const is_tiled = tiled(window.id);
             if (window.is_tilable(rules)) {
                 if (!is_tiled) yield [window, 'tile'];
             } else if (is_tiled) {
@@ -262,13 +262,13 @@ export class Windows<H extends WindowHandle = WindowHandle> {
 
     /** The window nearest to `focused` in a direction, the first of them on a tie */
     nearest_toward(focused: Window<H>, direction: Direction, candidates: Iterable<Window<H>>): Window<H> | null {
-        const from = focused.handle.rect();
+        const from = focused.handle.frame();
         const [beyond, distance] = TOWARD[direction];
 
         let nearest: Window<H> | null = null;
         let nearest_distance = Infinity;
         for (const window of candidates) {
-            const rect = window.handle.rect();
+            const rect = window.handle.frame();
             if (window.handle.is_minimized() || !beyond(rect, from)) continue;
 
             const d = distance(rect, from);

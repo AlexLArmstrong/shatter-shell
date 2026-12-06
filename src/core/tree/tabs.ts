@@ -3,8 +3,8 @@
  * away, and moving windows into and out of the stacks that they make
  */
 
-import type { Branch } from './branch.js';
 import type { Forest } from './forest.js';
+import type { Fork } from './fork.js';
 import type { TabBar } from './node.js';
 
 import { stack_move_left, stack_move_right, stack_remove } from './leaf.js';
@@ -14,7 +14,7 @@ import { Direction } from './placement.js';
 import * as Trees from './trees.js';
 
 /** Gives a leaf tabs, along with the tab bar that draws them, so that it can hold more windows */
-export function add_tabs(leaf: node.Leaf, make_bar: (leaf: node.Leaf) => TabBar) {
+export function add_tabs(leaf: node.NodeLeaf, make_bar: (leaf: node.NodeLeaf) => TabBar) {
     if (leaf.tabbed) return;
 
     leaf.tabbed = true;
@@ -22,7 +22,7 @@ export function add_tabs(leaf: node.Leaf, make_bar: (leaf: node.Leaf) => TabBar)
 }
 
 /** Takes the tabs from a leaf of one window, which releases the window */
-export function remove_tabs(leaf: node.Leaf) {
+export function remove_tabs(leaf: node.NodeLeaf) {
     leaf.bar?.destroy();
 
     leaf.tabbed = false;
@@ -30,62 +30,62 @@ export function remove_tabs(leaf: node.Leaf) {
 }
 
 /**
- * Toggles the tabs of the leaf of `branch` that holds `window`. A leaf of one window without tabs
- * gets them when `toggled`. A stack of only this window loses them, and a top branch that is left
- * with its one leaf gives it to its parent. Returns the branch to lay out again, or null if nothing
+ * Toggles the tabs of the leaf of `fork` that holds `window`. A leaf of one window without tabs
+ * gets them when `toggled`. A stack of only this window loses them, and a top fork that is left
+ * with its one leaf gives it to its parent. Returns the fork to lay out again, or null if nothing
  * changed.
  */
 export function unstack(
     forest: Forest,
-    branch: Branch,
+    fork: Fork,
     window: WindowId,
     toggled: boolean,
-    make_bar: (leaf: node.Leaf) => TabBar,
-): Branch | null {
-    if (toggled && branch.left.is_window(window)) {
-        add_tabs(branch.left.inner, make_bar);
-    } else if (branch.left.is_in_stack(window)) {
+    make_bar: (leaf: node.NodeLeaf) => TabBar,
+): Fork | null {
+    if (toggled && fork.left.is_window(window)) {
+        add_tabs(fork.left.inner, make_bar);
+    } else if (fork.left.is_in_stack(window)) {
         // Only a stack of one window loses its tabs
-        if (branch.left.inner.entities.length !== 1) return null;
+        if (fork.left.inner.entities.length !== 1) return null;
 
-        remove_tabs(branch.left.inner);
-        if (!branch.right) forest.reassign_to_parent(branch, branch.left);
-    } else if (toggled && branch.right && branch.right.is_window(window)) {
-        add_tabs(branch.right.inner, make_bar);
-    } else if (branch.right && branch.right.is_in_stack(window)) {
-        if (branch.right.inner.entities.length !== 1) return null;
+        remove_tabs(fork.left.inner);
+        if (!fork.right) forest.reassign_to_parent(fork, fork.left);
+    } else if (toggled && fork.right && fork.right.is_window(window)) {
+        add_tabs(fork.right.inner, make_bar);
+    } else if (fork.right && fork.right.is_in_stack(window)) {
+        if (fork.right.inner.entities.length !== 1) return null;
 
-        remove_tabs(branch.right.inner);
+        remove_tabs(fork.right.inner);
     } else {
         return null;
     }
 
-    // The branch may have given its leaf to its parent
-    return forest.branch_of(window);
+    // The fork may have given its leaf to its parent
+    return forest.fork_of(window);
 }
 
-/** Gives the leaf of a window tabs, if it has none yet, and returns the branch to lay out again */
-export function create_stack(forest: Forest, window: WindowId, make_bar: (leaf: node.Leaf) => TabBar): Branch | null {
-    const branch = forest.branch_of(window);
-    if (!branch) return null;
+/** Gives the leaf of a window tabs, if it has none yet, and returns the fork to lay out again */
+export function create_stack(forest: Forest, window: WindowId, make_bar: (leaf: node.NodeLeaf) => TabBar): Fork | null {
+    const fork = forest.fork_of(window);
+    if (!fork) return null;
 
-    const leaf = branch.left.is_window(window) ? branch.left : branch.right?.is_window(window) ? branch.right : null;
+    const leaf = fork.left.is_window(window) ? fork.left : fork.right?.is_window(window) ? fork.right : null;
     if (!leaf) return null;
 
     add_tabs(leaf.inner, make_bar);
-    return branch;
+    return fork;
 }
 
 /**
  * Puts a window that isn't tiled beside a stack, on the side of `direction`, and turns them to line
- * up that way: into a new branch with the stack, or into the branch's empty side. A window that is
+ * up that way: into a new fork with the stack, or into the fork's empty side. A window that is
  * tiled already is refused, since it would then be in two leaves. Says whether it was put there.
  *
- * @param is_left Whether the stack is the branch's left side
+ * @param is_left Whether the stack is the fork's left side
  */
 export function put_beside_stack(
     forest: Forest,
-    branch: Branch,
+    fork: Fork,
     is_left: boolean,
     window: WindowId,
     direction: Direction,
@@ -100,24 +100,24 @@ export function put_beside_stack(
     const after = direction === Direction.Right || direction === Direction.Down;
     const leaf = node.Node.window(window);
 
-    if (branch.right) {
-        const stack = is_left ? branch.left : branch.right;
+    if (fork.right) {
+        const stack = is_left ? fork.left : fork.right;
         const [left, right] = after ? [stack, leaf] : [leaf, stack];
-        const split = forest.create_branch(left, right, branch.area, branch.root);
+        const split = forest.create_fork(left, right, fork.area, fork.tree);
         if (is_left) {
-            branch.left = node.Node.branch(split);
+            fork.left = node.Node.fork(split);
         } else {
-            branch.right = node.Node.branch(split);
+            fork.right = node.Node.fork(split);
         }
         split.set_orientation(orientation);
     } else {
         if (after) {
-            branch.right = leaf;
+            fork.right = leaf;
         } else {
-            branch.right = branch.left;
-            branch.left = leaf;
+            fork.right = fork.left;
+            fork.left = leaf;
         }
-        branch.set_orientation(orientation);
+        fork.set_orientation(orientation);
     }
 
     return true;
@@ -125,15 +125,15 @@ export function put_beside_stack(
 
 /** What {@link move_beside_stack} changed */
 export interface MovedBesideStack {
-    /** The branch that the window left, if it's still in the tree */
-    left: Branch | null;
-    /** The branch of the stack that the window is beside now, or null if the stack had gone, which leaves the window untiled */
-    beside: Branch | null;
+    /** The fork that the window left, if it's still in the tree */
+    left: Fork | null;
+    /** The fork of the stack that the window is beside now, or null if the stack had gone, which leaves the window untiled */
+    beside: Fork | null;
 }
 
 /**
  * Moves a tiled window from its place to beside the stack of `target`, on the side of `direction`,
- * as dropping it on the stack's edge does. It leaves its place first, which may change the branch
+ * as dropping it on the stack's edge does. It leaves its place first, which may change the fork
  * that holds the stack, so the stack is found after that.
  */
 export function move_beside_stack(
@@ -142,17 +142,17 @@ export function move_beside_stack(
     target: WindowId,
     direction: Direction,
 ): MovedBesideStack {
-    const from = forest.branch_of(window);
+    const from = forest.fork_of(window);
     const reflow = from ? Trees.detach(forest, from, window, false) : null;
     const left = reflow && !reflow.detached ? reflow : null;
 
     const found = window === target ? null : forest.stack_of(target);
     if (!found) return { left, beside: null };
 
-    const [branch, , is_left] = found;
-    Trees.unsmart(forest, branch);
-    put_beside_stack(forest, branch, is_left, window, direction);
-    return { left, beside: branch };
+    const [fork, , is_left] = found;
+    Trees.unsmart(forest, fork);
+    put_beside_stack(forest, fork, is_left, window, direction);
+    return { left, beside: fork };
 }
 
 /**
@@ -162,13 +162,13 @@ export function move_beside_stack(
  */
 export function move_in_stack(
     forest: Forest,
-    branch: Branch,
+    fork: Fork,
     is_left: boolean,
     window: WindowId,
     direction: Direction,
     leave: boolean,
 ): boolean {
-    const side = is_left ? branch.left : branch.right;
+    const side = is_left ? fork.left : fork.right;
     if (!side?.is_leaf()) return false;
 
     const leaf = side.inner;
@@ -183,6 +183,6 @@ export function move_in_stack(
         left_stack = !stack_move_right(leaf, window);
     }
 
-    if (left_stack) put_beside_stack(forest, branch, is_left, window, direction);
+    if (left_stack) put_beside_stack(forest, fork, is_left, window, direction);
     return left_stack;
 }

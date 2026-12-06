@@ -7,8 +7,8 @@ import type { ShellSignals } from '../common/shell_signals.js';
 import type { GnomeGrid } from '../tiler/gnome_grid.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 import type { GnomeLayout } from '../tree/gnome_layout.js';
+import type { GShatterWindow } from '../windows/g_shatter_window.js';
 import type { GnomeWindows } from '../windows/gnome_windows.js';
-import type { MutterWindow } from '../windows/mutter_window.js';
 import type { ExtensionSettings } from './settings.js';
 
 import * as Trees from '../../core/tree/trees.js';
@@ -22,7 +22,7 @@ export class GnomeSizes {
     constructor(
         private readonly settings: ExtensionSettings,
         private readonly signals: ShellSignals,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly sizes: LayoutSizes,
         private readonly gnome_windows: GnomeWindows,
         private readonly gnome_layout: GnomeLayout,
@@ -70,8 +70,8 @@ export class GnomeSizes {
     private on_smart_gaps() {
         if (this.gnome_auto_tiling.gnome_forest) {
             const forest = this.gnome_auto_tiling.gnome_forest.forest;
-            for (const branch of Array.from(Trees.lone_trees(forest))) {
-                this.gnome_layout.fit(forest, branch);
+            for (const fork of Array.from(Trees.lone_trees(forest))) {
+                this.gnome_layout.fit(forest, fork);
             }
         }
 
@@ -96,8 +96,8 @@ export class GnomeSizes {
             return;
         }
 
-        for (const branch of this.gnome_auto_tiling.gnome_forest.forest.toplevels())
-            this.gnome_auto_tiling.gnome_forest.tile(branch, branch.area);
+        for (const fork of this.gnome_auto_tiling.gnome_forest.forest.toplevels())
+            this.gnome_auto_tiling.gnome_forest.tile(fork, fork.area);
     }
 
     /** Moves every tree `change` pixels further in from its monitor's edges, and lays it out again */
@@ -113,8 +113,8 @@ export class GnomeSizes {
 
     /** Snaps the windows that are snapped to the grid to it again */
     private snap_again() {
-        for (const entity of this.gnome_grid.snapped) {
-            const window = this.windows.get(entity);
+        for (const window_id of this.gnome_grid.snapped) {
+            const window = this.windows.get(window_id);
             if (window) this.gnome_grid.snap(window);
         }
     }

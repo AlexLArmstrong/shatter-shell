@@ -17,9 +17,9 @@ import type { GnomeOverlay } from '../tiler/gnome_overlay.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 import type { GnomeDrop } from '../tree/gnome_drop.js';
 import type { GnomeLayout } from '../tree/gnome_layout.js';
+import type { GShatterWindow } from './g_shatter_window.js';
 import type { GnomeFocus } from './gnome_focus.js';
 import type { GnomeWindows } from './gnome_windows.js';
-import type { MutterWindow } from './mutter_window.js';
 
 import { here, placement } from '../../core/desktop/desktop.js';
 import * as geom from '../../core/geometry/geom.js';
@@ -46,7 +46,7 @@ export class GnomeGrab {
         private readonly main_loop: MainLoop,
         private readonly signals: ShellSignals,
         private readonly desktop: MutterDesktop,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly sizes: LayoutSizes,
         private readonly overlay: GnomeOverlay,
         private readonly gnome_windows: GnomeWindows,
@@ -146,34 +146,34 @@ export class GnomeGrab {
     }
 
     /** Shows where the dragged window would go, while it's still being dragged */
-    private preview(win: Window<MutterWindow>, workspace: WorkspaceID): boolean {
+    private preview(win: Window<GShatterWindow>, workspace: WorkspaceID): boolean {
         this.overlay.hide();
 
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
-        if (!gnome_forest || this.grab.window !== win.entity) {
+        if (!gnome_forest || this.grab.window !== win.id) {
             this.preview_timer = null;
             return GLib.SOURCE_REMOVE;
         }
 
         const [cursor, monitor] = this.desktop.pointer();
 
-        // The tiled window under the pointer, or else the window's sibling in its branch
-        let attach_to: Window<MutterWindow> | null = null;
+        // The tiled window under the pointer, or else the window's sibling in its fork
+        let attach_to: Window<GShatterWindow> | null = null;
         for (const found of this.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
-            if (found !== win && gnome_forest.forest.is_tiled(found.entity)) {
+            if (found !== win && gnome_forest.forest.is_tiled(found.id)) {
                 attach_to = found;
                 break;
             }
         }
 
-        const branch = gnome_forest.forest.branch_of(win.entity);
-        if (!branch) return GLib.SOURCE_CONTINUE;
+        const fork = gnome_forest.forest.fork_of(win.id);
+        if (!fork) return GLib.SOURCE_CONTINUE;
 
         if (attach_to === null) {
-            const left = branch.left.lone_window();
-            const right = branch.right?.lone_window() ?? null;
+            const left = fork.left.lone_window();
+            const right = fork.right?.lone_window() ?? null;
             if (left !== null && right !== null) {
-                attach_to = this.windows.get(left === win.entity ? right : left) ?? null;
+                attach_to = this.windows.get(left === win.id ? right : left) ?? null;
             }
         }
 
@@ -184,9 +184,9 @@ export class GnomeGrab {
 
         const target: Target | null = attach_to && {
             frame: attach_to.handle.meta.get_frame_rect(),
-            sibling: gnome_forest.forest.siblings(win.entity, attach_to.entity) !== null,
-            branch_area: branch.area,
-            in_stack: gnome_forest.forest.stack_of(win.entity) !== null,
+            sibling: gnome_forest.forest.siblings(win.id, attach_to.id) !== null,
+            fork_area: fork.area,
+            in_stack: gnome_forest.forest.stack_of(win.id) !== null,
         };
 
         const area = this.grab.overlay_for(
@@ -217,23 +217,20 @@ export class GnomeGrab {
     }
 
     /** Carries out what dropping the window means */
-    private drop(win: Window<MutterWindow>, op?: number) {
+    private drop(win: Window<GShatterWindow>, op?: number) {
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
 
         this.gnome_windows.size_signals_unblock(win);
 
         const pointer = lib.cursor_rect();
-        const monitor = placement(
-            this.gnome_auto_tiling.gnome_forest?.forest.branch_of(win.entity) ?? null,
-            win.handle,
-        )[0];
+        const monitor = placement(this.gnome_auto_tiling.gnome_forest?.forest.fork_of(win.id) ?? null, win.handle)[0];
 
         const outcome = this.grab.end(win.handle, {
             kind: op === undefined ? GrabKind.Overview : lib.is_resize_op(op) ? GrabKind.Resize : GrabKind.Move,
             minimized: win.handle.meta.minimized,
             maximized: win.handle.is_maximized(),
             tiling: gnome_forest !== null,
-            tiled: gnome_forest?.forest.is_tiled(win.entity) ?? false,
+            tiled: gnome_forest?.forest.is_tiled(win.id) ?? false,
             other_monitor: monitor !== win.handle.monitor_id(),
             pointer_in_work_area: win.handle.meta.get_work_area_for_monitor(monitor).contains_rect(pointer),
             pointer: [pointer.x, pointer.y],
@@ -244,13 +241,13 @@ export class GnomeGrab {
             case 'none':
                 break;
             case 'not_grabbed':
-                Log.error(`grabbed entity is not the same as the one that was dropped`);
+                Log.error(`grabbed window_id is not the same as the one that was dropped`);
                 break;
             case 'minimized':
                 this.gnome_windows.on_minimize(win);
                 break;
             case 'reflow':
-                gnome_forest?.reflow(win.entity);
+                gnome_forest?.reflow(win.id);
                 break;
             case 'drop':
                 if (gnome_forest) this.gnome_drop.on_drop(gnome_forest, win, outcome.other_monitor);
@@ -265,27 +262,27 @@ export class GnomeGrab {
     }
 
     /** Resizes the window's tree, as the window was resized by `movement` */
-    private resize(win: Window<MutterWindow>, movement: Movement) {
+    private resize(win: Window<GShatterWindow>, movement: Movement) {
         const gnome_forest = this.gnome_auto_tiling.gnome_forest;
         if (!gnome_forest) return;
 
-        const branch = gnome_forest.forest.branch_of(win.entity);
-        if (!branch) {
-            Log.error(`no branch entity found`);
+        const fork = gnome_forest.forest.fork_of(win.id);
+        if (!fork) {
+            Log.error(`no fork window_id found`);
             return;
         }
 
-        const crect = win.handle.rect();
-        if (gnome_forest.forest.stack_of(win.entity) !== null) {
+        const crect = win.handle.frame();
+        if (gnome_forest.forest.stack_of(win.id) !== null) {
             const tab_dimension = this.sizes.scale * stack.TAB_HEIGHT_UNSCALED;
             crect.height += tab_dimension;
             crect.y -= tab_dimension;
         }
 
-        const top_level = gnome_forest.forest.find_toplevel(here(this.desktop));
+        const top_level = gnome_forest.forest.find_tree(here(this.desktop));
         if (top_level) geom.clamp(crect, top_level.area);
 
-        const valid = movement_is_valid(movement, win.handle.rect(), side => {
+        const valid = movement_is_valid(movement, win.handle.frame(), side => {
             const neighbour = this.gnome_focus.toward(
                 side === geom.Side.TOP
                     ? Direction.Up
@@ -296,14 +293,14 @@ export class GnomeGrab {
                         : Direction.Left,
                 win,
             );
-            return neighbour?.handle.rect() ?? null;
+            return neighbour?.handle.frame() ?? null;
         });
 
         if (valid) {
-            this.gnome_layout.resize(gnome_forest.forest, branch, win.entity, movement, crect);
+            this.gnome_layout.resize(gnome_forest.forest, fork, win.id, movement, crect);
             this.gnome_layout.arrange(gnome_forest.forest);
         } else {
-            this.gnome_layout.tile(gnome_forest.forest, branch, branch.area);
+            this.gnome_layout.tile(gnome_forest.forest, fork, fork.area);
         }
     }
 }

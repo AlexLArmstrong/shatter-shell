@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { Node, type Leaf } from '../../../src/core/tree/node.js';
+import { Node, type NodeLeaf } from '../../../src/core/tree/node.js';
 
 /** A tabbed leaf of these windows, with the first one active */
-function stack_of(...windows: Array<number>): Leaf {
+function stack_of(...windows: Array<number>): NodeLeaf {
     const leaf = Node.window(windows[0]!).inner;
     leaf.tabbed = true;
     leaf.entities = [...windows];

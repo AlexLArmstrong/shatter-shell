@@ -7,12 +7,12 @@ import type { Rect } from '../geometry/geom.js';
  *
  * Monitors and workspaces are plain indices here, so that tests can use numbers.
  */
-export interface WindowHandle {
+export interface ShatterWindow {
     /** The window's id, which is never reused */
-    readonly entity: number;
+    readonly id: number;
 
     /** The window's frame */
-    rect(): Rect;
+    frame(): Rect;
 
     /** The index of the monitor that the window is on */
     monitor_id(): number;

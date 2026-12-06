@@ -5,14 +5,14 @@ import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
 import type { Migration, MonitorInfo } from '../../core/desktop/monitor_changes.js';
 import type { Monitors } from '../../core/desktop/monitors.js';
-import type { Branch } from '../../core/tree/branch.js';
+import type { Fork } from '../../core/tree/fork.js';
 import type { Windows } from '../../core/windows/windows.js';
 import type { MainLoop } from '../common/main_loop.js';
 import type { ShellSignals } from '../common/shell_signals.js';
 import type { ExtensionSettings } from '../settings/settings.js';
 import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 import type { GnomeLayout } from '../tree/gnome_layout.js';
-import type { MutterWindow } from '../windows/mutter_window.js';
+import type { GShatterWindow } from '../windows/g_shatter_window.js';
 import type { MutterDesktop } from './mutter_desktop.js';
 
 import { placement } from '../../core/desktop/desktop.js';
@@ -23,7 +23,7 @@ import * as lib from '../common/lib.js';
 
 const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 
-type TreeMigration = Migration<Branch, MonitorID, Mtk.Rectangle>;
+type TreeMigration = Migration<Fork, MonitorID, Mtk.Rectangle>;
 
 /**
  * The GNOME side of the monitors: it reads them from mutter when they or their work areas change, and
@@ -48,7 +48,7 @@ export class GnomeMonitors {
         private readonly main_loop: MainLoop,
         private readonly signals: ShellSignals,
         private readonly desktop: MutterDesktop,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly gnome_layout: GnomeLayout,
         private readonly gnome_auto_tiling: GnomeAutoTiling,
         private readonly monitors: Monitors<MonitorID, Mtk.Rectangle>,
@@ -139,8 +139,8 @@ export class GnomeMonitors {
         if (!this.gnome_auto_tiling.gnome_forest) return;
 
         const forest = this.gnome_auto_tiling.gnome_forest.forest;
-        for (const branch of forest.toplevels()) {
-            this.gnome_layout.fit(forest, branch);
+        for (const fork of forest.toplevels()) {
+            this.gnome_layout.fit(forest, fork);
         }
     }
 
@@ -179,11 +179,11 @@ export class GnomeMonitors {
 
     /** Each tiled window's monitor before, which is its tree's, and now */
     private *placements(): Generator<[MonitorID, MonitorID]> {
-        for (const [entity, w] of this.windows.entries()) {
-            if (!w.handle.actor_exists() || !this.gnome_auto_tiling.gnome_forest?.forest.is_tiled(entity)) continue;
+        for (const [window_id, w] of this.windows.entries()) {
+            if (!w.handle.actor_exists() || !this.gnome_auto_tiling.gnome_forest?.forest.is_tiled(window_id)) continue;
 
             yield [
-                placement(this.gnome_auto_tiling.gnome_forest?.forest.branch_of(w.entity) ?? null, w.handle)[0],
+                placement(this.gnome_auto_tiling.gnome_forest?.forest.fork_of(w.id) ?? null, w.handle)[0],
                 w.handle.monitor_id(),
             ];
         }

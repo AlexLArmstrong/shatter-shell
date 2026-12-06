@@ -5,7 +5,7 @@ import St from 'gi://St';
 
 import type { Window } from '../../core/windows/window.js';
 import type * as Settings from '../settings/settings.js';
-import type { MutterWindow } from '../windows/mutter_window.js';
+import type { GShatterWindow } from '../windows/g_shatter_window.js';
 
 import { TAB_HEIGHT_UNSCALED } from './gnome_tab_bar.js';
 
@@ -25,7 +25,7 @@ export const TabButton = GObject.registerClass(
         declare _title: St.Label;
         declare _settings: Settings.ExtensionSettings;
 
-        override _init(window: Window<MutterWindow>, settings: Settings.ExtensionSettings) {
+        override _init(window: Window<GShatterWindow>, settings: Settings.ExtensionSettings) {
             this._settings = settings;
 
             const icon = window.handle.icon(Math.floor(TAB_HEIGHT_UNSCALED * 0.4));

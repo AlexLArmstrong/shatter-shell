@@ -62,7 +62,7 @@ export function forest_with_one(windows: Array<number> = [1, 2, 3, 4], focused: 
     const attached: Array<number> = [];
     const detached: Array<number> = [];
     forest.connect_on_attach(w => attached.push(w)).connect_on_detach(w => detached.push(w));
-    const top = forest.create_toplevel(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
+    const top = forest.add_tree(1, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)]);
     return { forest, top, attached, detached, warnings };
 }
 

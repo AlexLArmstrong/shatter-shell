@@ -1,8 +1,8 @@
 import type { Rect } from '../../src/core/geometry/geom.js';
-import type { SizeLimits, WindowHandle } from '../../src/core/windows/window_handle.js';
+import type { SizeLimits, ShatterWindow } from '../../src/core/windows/shatter_window.js';
 
 /** A window for tests: a normal, resizable window of class 'App', whose fields a test can change */
-export class FakeWindow implements WindowHandle {
+export class FakeWindow implements ShatterWindow {
     app_name = 'App';
     window_title = 'Title';
     window_class: string | null = 'App';
@@ -17,11 +17,11 @@ export class FakeWindow implements WindowHandle {
     workspace = 0;
 
     constructor(
-        readonly entity: number,
+        readonly id: number,
         public frame: Rect = { x: 0, y: 0, width: 100, height: 100 },
     ) {}
 
-    rect(): Rect {
+    frame(): Rect {
         return { ...this.frame };
     }
 

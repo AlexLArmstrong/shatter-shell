@@ -1,7 +1,7 @@
 import Mtk from 'gi://Mtk';
 
 import type { Desktop } from '../../core/desktop/desktop.js';
-import type { WorkspaceList } from '../../core/tree/root.js';
+import type { WorkspaceList } from '../../core/tree/tree.js';
 
 import { monitorID, workspaceID } from '../../core/common/ids.js';
 import { cursor_rect } from '../common/lib.js';

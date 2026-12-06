@@ -1,8 +1,8 @@
 import type { Rect } from '../../core/geometry/geom.js';
-import type { Branch } from '../../core/tree/branch.js';
-import type { Leaf } from '../../core/tree/node.js';
+import type { Fork } from '../../core/tree/fork.js';
+import type { NodeLeaf } from '../../core/tree/node.js';
+import type { SizeLimits, ShatterWindow } from '../../core/windows/shatter_window.js';
 import type { Window } from '../../core/windows/window.js';
-import type { SizeLimits, WindowHandle } from '../../core/windows/window_handle.js';
 
 import { WindowKind } from '../../core/windows/windows.js';
 import * as lib from '../common/lib.js';
@@ -54,8 +54,8 @@ export interface StackLookup {
     tabs_of(window: WindowId): { tab_height: number; hides: boolean } | null;
 }
 
-export class MutterWindow implements WindowHandle {
-    entity: WindowId;
+export class GShatterWindow implements ShatterWindow {
+    id: WindowId;
 
     /** The name of the window's app */
     private readonly name_: string;
@@ -69,10 +69,10 @@ export class MutterWindow implements WindowHandle {
     grab: boolean = false;
     activate_after_move: boolean = false;
     /**
-     * Where the window was tiled before it was minimized: its branch and whether it was on the left, or
+     * Where the window was tiled before it was minimized: its fork and whether it was on the left, or
      * the stack it was in
      */
-    was_attached_to?: [Branch, boolean | Leaf];
+    was_attached_to?: [Fork, boolean | NodeLeaf];
     destroying: boolean = false;
 
     smart_gapped: boolean = false;
@@ -84,11 +84,11 @@ export class MutterWindow implements WindowHandle {
     readonly visibility: GnomeVisibility;
 
     constructor(
-        entity: WindowId,
+        window_id: WindowId,
         window: Meta.Window,
         window_app: Shell.App,
         private readonly settings: ExtensionSettings,
-        private readonly windows: Windows<MutterWindow>,
+        private readonly windows: Windows<GShatterWindow>,
         private readonly main_loop: MainLoop,
         overlay: GnomeOverlay,
         private readonly gnome_windows: GnomeWindows,
@@ -97,12 +97,12 @@ export class MutterWindow implements WindowHandle {
         this.window_app = window_app;
         this.name_ = window_app.get_name().replace(/&/g, '&amp;');
 
-        this.entity = entity;
+        this.id = window_id;
         this.meta = window;
 
         this.bind_window_events();
         this.border = new GnomeBorder(this, settings, overlay, gnome_windows, stacks);
-        this.visibility = new GnomeVisibility(window, entity, stacks);
+        this.visibility = new GnomeVisibility(window, window_id, stacks);
     }
 
     /** Activates a window, and moves the mouse pointer. */
@@ -251,22 +251,22 @@ export class MutterWindow implements WindowHandle {
         }
     }
 
-    /** This window's entity, which the extension keeps once the window is created */
-    private managed(): Window<MutterWindow> | undefined {
-        return this.windows.get(this.entity);
+    /** This window's window_id, which the extension keeps once the window is created */
+    private managed(): Window<GShatterWindow> | undefined {
+        return this.windows.get(this.id);
     }
 
     name(): string {
         return this.name_;
     }
 
-    rect(): Mtk.Rectangle {
+    frame(): Mtk.Rectangle {
         return this.meta.get_frame_rect();
     }
 
-    swap(other: MutterWindow): void {
-        const ar = this.rect().copy();
-        const br = other.rect().copy();
+    swap(other: GShatterWindow): void {
+        const ar = this.frame().copy();
+        const br = other.frame().copy();
 
         other.move(ar);
         this.move(br, () => place_pointer_on(this.settings, this.meta));
