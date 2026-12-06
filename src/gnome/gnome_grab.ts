@@ -16,6 +16,7 @@ import type { GnomeForest } from './gnome_forest.js';
 import * as geom from '../core/geom.js';
 import { GrabKind } from '../core/grab.js';
 import { Movement, movement_is_valid } from '../core/movement.js';
+import { resize } from '../core/resize.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import { TAB_HEIGHT_UNSCALED } from '../stack_tab_bar.js';
@@ -209,7 +210,7 @@ export class GnomeGrab {
 
         const neighbour_rect = (side: EdgeSide) => ext.focus_selector.toward(ext, side, win)?.frame() ?? null;
         if (movement_is_valid(movement, win.frame(), neighbour_rect)) {
-            forest.resize(ext.gnome_layout.layout(), win, movement, crect);
+            resize(ext.gnome_layout.layout(), win, movement, crect);
         } else {
             at.tile(fork, fork.area);
         }

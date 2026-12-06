@@ -17,6 +17,7 @@ import { LayoutSizes } from '../src/core/layout_sizes.js';
 import { Movement } from '../src/core/movement.js';
 import { NodeKind } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
+import { resize } from '../src/core/resize.js';
 
 /** A workspace whose index only the WorkspaceList may know */
 const workspace = (): Workspace => ({
@@ -241,7 +242,7 @@ describe('Forest', () => {
         const { forest, top, win, moved } = forest_with_one();
         forest.attach_window(win(1), win(2), AUTO, false);
 
-        forest.resize(layout_of(), win(1), Movement.GROW | Movement.RIGHT, at(0, 0, 600, 500));
+        resize(layout_of(), win(1), Movement.GROW | Movement.RIGHT, at(0, 0, 600, 500));
 
         assert.equal(top.length_left, 600);
         assert.equal(moved.get(1)?.width, 608);
@@ -257,34 +258,34 @@ describe('Forest', () => {
         }
 
         test('the right window grown to the left moves the split to its left edge', () => {
-            const { forest, top, w, layout } = two();
-            forest.resize(layout, w.get(2)!, Movement.GROW | Movement.LEFT, at(300, 0, 700, 500));
+            const { top, w, layout } = two();
+            resize(layout, w.get(2)!, Movement.GROW | Movement.LEFT, at(300, 0, 700, 500));
             assert.equal(top.length_left, 300);
         });
 
         test('the left window shrunk from the right moves the split to its right edge', () => {
-            const { forest, top, w, layout } = two();
-            forest.resize(layout, w.get(1)!, Movement.SHRINK | Movement.LEFT, at(0, 0, 300, 500));
+            const { top, w, layout } = two();
+            resize(layout, w.get(1)!, Movement.SHRINK | Movement.LEFT, at(0, 0, 300, 500));
             assert.equal(top.length_left, 300);
         });
 
         test('the right window shrunk from the left moves the split to its left edge', () => {
-            const { forest, top, w, layout } = two();
-            forest.resize(layout, w.get(2)!, Movement.SHRINK | Movement.RIGHT, at(700, 0, 300, 500));
+            const { top, w, layout } = two();
+            resize(layout, w.get(2)!, Movement.SHRINK | Movement.RIGHT, at(700, 0, 300, 500));
             assert.equal(top.length_left, 700);
         });
 
         test('the upper window grown down moves the split of a vertical fork', () => {
-            const { forest, top, w, moved, layout } = two(true);
+            const { top, w, moved, layout } = two(true);
             assert.equal(top.orientation, Orientation.VERTICAL);
-            forest.resize(layout, w.get(1)!, Movement.GROW | Movement.DOWN, at(0, 0, 500, 700));
+            resize(layout, w.get(1)!, Movement.GROW | Movement.DOWN, at(0, 0, 500, 700));
             assert.equal(top.length_left, 700);
             assert.equal(moved.get(2)?.y, 704);
         });
 
         test('a window grown across the only fork of its tree changes no split', () => {
-            const { forest, top, w, moved, layout } = two();
-            forest.resize(layout, w.get(1)!, Movement.GROW | Movement.DOWN, at(0, 0, 500, 600));
+            const { top, w, moved, layout } = two();
+            resize(layout, w.get(1)!, Movement.GROW | Movement.DOWN, at(0, 0, 500, 600));
             assert.equal(top.length_left, 500);
             assert.deepEqual(moved.get(1), at(0, 0, 500, 500));
         });
@@ -295,7 +296,7 @@ describe('Forest', () => {
             const inner = fork_of(w.get(3)!)!;
             assert.equal(inner.parent, top);
 
-            forest.resize(layout, w.get(3)!, Movement.GROW | Movement.LEFT, at(300, 250, 700, 250));
+            resize(layout, w.get(3)!, Movement.GROW | Movement.LEFT, at(300, 250, 700, 250));
 
             assert.equal(top.length_left, 300);
             assert.equal(inner.length_left, 250);
