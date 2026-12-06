@@ -4,7 +4,6 @@ import type { GnomeAutoTiling } from '../tree/gnome_auto_tiling.js';
 import type { GShatterWindow } from './g_shatter_window.js';
 import type { GnomeWindows } from './gnome_windows.js';
 
-import { tab_beside } from '../../core/tree/leaf.js';
 import { Direction } from '../../core/tree/placement.js';
 
 /**
@@ -44,17 +43,19 @@ export class GnomeFocus {
         if (!this.gnome_auto_tiling.gnome_forest) return false;
 
         const focused = this.gnome_windows.get_focused_window();
-        const leaf = focused ? this.gnome_auto_tiling.gnome_forest.forest.stack_of(focused.id)?.[1].inner : undefined;
+        const leaf = focused
+            ? this.gnome_auto_tiling.gnome_forest.forest.stack_of(focused.handle)?.[1].inner
+            : undefined;
         if (!leaf) return false;
 
         const view = leaf.bar;
         if (!view) return false;
 
-        const next = tab_beside(leaf, to_right);
+        const next = leaf.tab_beside(to_right);
         if (next === null) return false;
 
-        view.activate(next);
-        const window = this.windows.get(next);
+        view.activate(next.id);
+        const window = this.windows.get(next.id);
         if (!window) return false;
 
         window.handle.request_activate();

@@ -3,6 +3,7 @@
  * other way
  */
 
+import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
 import type { Layout } from './node.js';
@@ -16,22 +17,19 @@ import * as Node from './node.js';
  */
 export function swap_windows(
     forest: Forest,
-    a: WindowId,
-    b: WindowId,
-): { windows: [WindowId, WindowId]; forks: [Fork, Fork] } | null {
+    a: ShatterWindow,
+    b: ShatterWindow,
+): { windows: [ShatterWindow, ShatterWindow]; forks: [Fork, Fork] } | null {
     const a_fork = forest.fork_of(a);
     const b_fork = forest.fork_of(b);
     if (!a_fork || !b_fork) return null;
 
-    const shown = (window: WindowId) => {
-        const leaf = forest.leaves.get(window);
-        return leaf?.tabbed ? leaf.active : window;
-    };
+    const shown = (window: ShatterWindow) => (window.leaf?.tabbed ? window.leaf.active : window);
     a = shown(a);
     b = shown(b);
 
-    const a_fn = a_fork.replace_window(a, b);
-    const b_fn = b_fork.replace_window(b, a);
+    const a_fn = a_fork.replace_window(a.id, b);
+    const b_fn = b_fork.replace_window(b.id, a);
     if (a_fn) a_fn();
     if (b_fn) b_fn();
 
@@ -45,7 +43,7 @@ export function swap_windows(
 export function toggle_orientation(
     forest: Forest,
     layout: Layout,
-    window: WindowId,
+    window: ShatterWindow,
     maximized: boolean,
 ): Result<void, string> {
     if (maximized) return Err('cannot toggle maximized window');

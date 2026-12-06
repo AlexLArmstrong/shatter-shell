@@ -175,7 +175,7 @@ export class GnomeBorder {
         if (border) {
             const borderSize = this.window.is_max_screen() || this.window.is_snap_edge() ? 0 : this.size;
 
-            const tabs = this.stacks.tabs_of(this.window.id);
+            const tabs = this.stacks.tabs_of(this.window);
             let dimensions: [number, number, number, number] | null = null;
 
             if (tabs) {

@@ -2,6 +2,7 @@ import Meta from 'gi://Meta';
 
 import type { Startup } from '../../core/common/startup.js';
 import type { TreeEnv } from '../../core/tree/forest.js';
+import type { ShatterWindow } from '../../core/windows/shatter_window.js';
 import type { Window } from '../../core/windows/window.js';
 import type { TilingRules } from '../../core/windows/window.js';
 import type { Windows } from '../../core/windows/windows.js';
@@ -35,7 +36,7 @@ export class GnomeAutoTiling implements StackLookup {
         private readonly make_gnome_forest: (forest: Forest) => GnomeForest,
     ) {}
 
-    tabs_of(window: WindowId): { tab_height: number; hides: boolean } | null {
+    tabs_of(window: ShatterWindow): { tab_height: number; hides: boolean } | null {
         const forest = this.gnome_forest?.forest;
         const leaf = forest?.stack_of(window)?.[1].inner;
         const bar = leaf?.bar;
@@ -80,17 +81,17 @@ export class GnomeAutoTiling implements StackLookup {
     }
 
     /** Remembers where a window was before it was first tiled, to put it back there when it's untiled */
-    private on_tile_attach(window: WindowId) {
-        const w = this.windows.get(window);
+    private on_tile_attach(window: ShatterWindow) {
+        const w = this.windows.get(window.id);
         if (w && w.prev_rect === null) {
             w.prev_rect = w.handle.meta.get_frame_rect();
         }
     }
 
     /** Puts an untiled window back where it was before it was tiled, if the settings ask for it */
-    private on_tile_detach(win: WindowId) {
+    private on_tile_detach(win: ShatterWindow) {
         if (!this.settings.get_untile_reset_windows()) return;
-        const window = this.windows.get(win);
+        const window = this.windows.get(win.id);
         if (window?.prev_rect) {
             this.gnome_windows.move_later(window, window.prev_rect);
             window.prev_rect = null;

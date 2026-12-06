@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 
+import type { ShatterWindow } from '../../core/windows/shatter_window.js';
 import type { StackLookup } from './g_shatter_window.js';
 
 /** How long a window takes to fade in or out, in milliseconds */
@@ -26,7 +27,7 @@ export class GnomeVisibility {
 
     constructor(
         private readonly meta: Meta.Window,
-        private readonly window_id: WindowId,
+        private readonly window: ShatterWindow,
         private readonly stacks: StackLookup,
     ) {}
 
@@ -36,7 +37,7 @@ export class GnomeVisibility {
 
     /** Whether the window is an inactive tab of a stack, which hides it, as {@link StackLookup} says */
     hidden_by_stack(): boolean {
-        return this.stacks.tabs_of(this.window_id)?.hides ?? false;
+        return this.stacks.tabs_of(this.window)?.hides ?? false;
     }
 
     /**

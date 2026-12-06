@@ -185,7 +185,7 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
         window: Window<H>,
         history: FocusHistory<number>,
         rules: TilingRules,
-        tiled: (window: number) => boolean,
+        tiled: (window: H) => boolean,
     ): Result<Window<H>, string> {
         const previous = history.previous_to(window.id);
         if (previous === null) return Err('no window has been previously focused');
@@ -195,7 +195,7 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
         if (onto === window) return Err('tiled window and attach window are the same window');
         if (!onto.is_tilable(rules)) return Err('focused window is not tilable');
         if (onto.handle.is_minimized()) return Err('previous window was minimized');
-        if (!tiled(onto.id)) return Err('focused window is not attached');
+        if (!tiled(onto.handle)) return Err('focused window is not attached');
 
         const same_place =
             onto.handle.monitor_id() === window.handle.monitor_id()
@@ -240,9 +240,9 @@ export class Windows<H extends ShatterWindow = ShatterWindow> {
     }
 
     /** The windows to tile and to untile after the rules changed, such as the floating exceptions */
-    *rule_changes(rules: TilingRules, tiled: (window: number) => boolean): Generator<[Window<H>, 'tile' | 'untile']> {
+    *rule_changes(rules: TilingRules, tiled: (window: H) => boolean): Generator<[Window<H>, 'tile' | 'untile']> {
         for (const window of this.all.values()) {
-            const is_tiled = tiled(window.id);
+            const is_tiled = tiled(window.handle);
             if (window.is_tilable(rules)) {
                 if (!is_tiled) yield [window, 'tile'];
             } else if (is_tiled) {

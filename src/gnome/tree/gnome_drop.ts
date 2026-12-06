@@ -30,36 +30,36 @@ export class GnomeDrop {
 
         let under_pointer: Window<GShatterWindow> | null = null;
         for (const found of this.gnome_windows.windows_at_pointer(cursor, monitor, workspace)) {
-            if (found !== win && gnome_forest.forest.is_tiled(found.id)) {
+            if (found !== win && gnome_forest.forest.is_tiled(found.handle)) {
                 under_pointer = found;
                 break;
             }
         }
 
-        const sibling = gnome_forest.forest.sibling_of(win.id);
+        const sibling = gnome_forest.forest.sibling_of(win.handle);
         const { target, retile } = drop_target({
             via_overview: via_overview && !win.handle.frame().contains_rect(cursor),
-            tiled: gnome_forest.forest.is_tiled(win.id),
+            tiled: gnome_forest.forest.is_tiled(win.handle),
             under_pointer,
-            sibling: sibling === null ? null : (this.windows.get(sibling) ?? null),
+            sibling: sibling === null ? null : (this.windows.get(sibling.id) ?? null),
             windowless: gnome_forest.largest_on_workspace(monitor, workspace) === null,
         });
 
-        const fork = gnome_forest.forest.fork_of(win.id);
+        const fork = gnome_forest.forest.fork_of(win.handle);
         if (retile && fork) gnome_forest.tile(fork, fork.area);
 
         switch (target.kind) {
             case 'none':
                 return;
             case 'new_tree':
-                gnome_forest.detach_window(win.id);
+                gnome_forest.detach_window(win.handle);
                 gnome_forest.attach_to_monitor(win, [monitor, workspace]);
                 return;
             case 'onto':
                 this.place_or_stack(gnome_forest, win, target.window, cursor);
                 return;
             case 'workspace': {
-                gnome_forest.detach_window(win.id);
+                gnome_forest.detach_window(win.handle);
                 const onto = gnome_forest.largest_on_workspace(monitor, workspace);
                 if (onto) {
                     gnome_forest.attach_to_window(onto, win, { auto: 0 });
@@ -78,16 +78,16 @@ export class GnomeDrop {
         attach_to: Window<GShatterWindow>,
         cursor: Mtk.Rectangle,
     ): boolean {
-        const fork = gnome_forest.forest.fork_of(attach_to.id);
+        const fork = gnome_forest.forest.fork_of(attach_to.handle);
         if (!fork) return true;
 
-        const sibling = gnome_forest.forest.siblings(win.id, attach_to.id) !== null;
-        const win_stack = gnome_forest.forest.stack_of(win.id)?.[1].inner ?? null;
+        const sibling = gnome_forest.forest.siblings(win.handle, attach_to.handle) !== null;
+        const win_stack = gnome_forest.forest.stack_of(win.handle)?.[1].inner ?? null;
 
         // Beside its sibling, a window that isn't stacked takes a side of their fork
         const area: Mtk.Rectangle = win_stack === null && sibling ? fork.area : attach_to.handle.meta.get_frame_rect();
         const placement = drop_placement(area, [cursor.x, cursor.y], this.settings.get_stacking_with_mouse());
-        const stack = gnome_forest.forest.stack_of(attach_to.id);
+        const stack = gnome_forest.forest.stack_of(attach_to.handle);
 
         const action = drop_action({
             placement,
@@ -109,13 +109,13 @@ export class GnomeDrop {
                 if (stack) gnome_forest.move_from_stack(stack, win, action.direction, true);
                 return true;
             case 'move_alongside_stack':
-                gnome_forest.move_alongside_stack(attach_to.id, win, action.direction);
+                gnome_forest.move_alongside_stack(attach_to.handle, win, action.direction);
                 return true;
             case 'swap':
                 turn(action.placement, action.direction);
                 return true;
             case 'attach_and_swap':
-                gnome_forest.detach_window(win.id);
+                gnome_forest.detach_window(win.handle);
                 gnome_forest.attach_to_window(attach_to, win, action.placement);
                 turn(action.placement, action.direction);
                 return true;
@@ -124,10 +124,10 @@ export class GnomeDrop {
                 return true;
             case 'stack':
                 if (stack === null) gnome_forest.create_stack(attach_to);
-                gnome_forest.detach_window(win.id);
+                gnome_forest.detach_window(win.handle);
                 return gnome_forest.attach_to_window(attach_to, win, { auto: 0 });
             case 'attach':
-                gnome_forest.detach_window(win.id);
+                gnome_forest.detach_window(win.handle);
                 return gnome_forest.attach_to_window(attach_to, win, action.placement);
         }
     }

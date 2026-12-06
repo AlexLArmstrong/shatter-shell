@@ -129,7 +129,7 @@ export class GnomeExceptions {
             if (change === 'tile') {
                 gnome_forest.auto_tile(window, this.startup.starting);
             } else {
-                gnome_forest.detach_window(window.id);
+                gnome_forest.detach_window(window.handle);
             }
         }
     }

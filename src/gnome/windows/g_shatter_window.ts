@@ -50,7 +50,7 @@ export interface StackLookup {
      * whenever it's asked, so that a window that has left its stack, by whatever way, is never kept
      * hidden.
      */
-    tabs_of(window: WindowId): { tab_height: number; hides: boolean } | null;
+    tabs_of(window: ShatterWindow): { tab_height: number; hides: boolean } | null;
 }
 
 export class GShatterWindow implements ShatterWindow {
@@ -65,6 +65,7 @@ export class GShatterWindow implements ShatterWindow {
     tilable_signals: Array<SignalID> = [];
 
     meta: Meta.Window;
+    leaf: NodeLeaf | null = null;
     grab: boolean = false;
     activate_after_move: boolean = false;
     /**
@@ -101,7 +102,7 @@ export class GShatterWindow implements ShatterWindow {
 
         this.bind_window_events();
         this.border = new GnomeBorder(this, settings, overlay, gnome_windows, stacks);
-        this.visibility = new GnomeVisibility(window, window_id, stacks);
+        this.visibility = new GnomeVisibility(window, this, stacks);
     }
 
     /** Activates a window, and moves the mouse pointer. */

@@ -1,11 +1,11 @@
 import Mtk from 'gi://Mtk';
 
 import type { LayoutSizes } from '../geometry/layout_sizes.js';
+import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Layout, Node, NodeLeaf } from './node.js';
 import type { Tree } from './tree.js';
 
 import { workspaceID } from '../common/ids.js';
-import { stack_replace } from './leaf.js';
 import * as node from './node.js';
 import { Orientation } from './orientation.js';
 
@@ -30,12 +30,6 @@ export class Fork {
      * dropped. Only the fork that takes or drops this one sets it.
      */
     parent: Fork | null = null;
-    /**
-     * The leaf of every tiled window, shared by all the forks of a forest. A fork records the windows
-     * of each leaf it takes and forgets those of each leaf it drops, and the functions of leaf.ts record
-     * the windows that join or leave a leaf.
-     */
-    readonly leaves: Map<WindowId, NodeLeaf>;
     area: Mtk.Rectangle;
     /** A number that tells forks apart in logs */
     readonly id: number = next_fork_id++;
@@ -60,16 +54,8 @@ export class Fork {
     /** Tracks toggle count so that we may swap sides when toggled twice */
     private n_toggled: number = 0;
 
-    constructor(
-        left: Node,
-        right: Node | null,
-        area: Mtk.Rectangle,
-        root: Tree,
-        leaves: Map<WindowId, NodeLeaf>,
-        orientation = Orientation.HORIZONTAL,
-    ) {
+    constructor(left: Node, right: Node | null, area: Mtk.Rectangle, root: Tree, orientation = Orientation.HORIZONTAL) {
         this.area = area;
-        this.leaves = leaves;
         this.left = left;
         this.right = right;
         this.tree = root;
@@ -116,7 +102,7 @@ export class Fork {
             inner.fork.parent = this;
         } else {
             inner.parent = this;
-            for (const window of inner.entities) this.leaves.set(window, inner);
+            for (const window of inner.windows) this.hold_window(inner, window);
         }
     }
 
@@ -133,10 +119,16 @@ export class Fork {
             if (inner.fork.parent === this) inner.fork.parent = null;
         } else if (inner.parent === this) {
             inner.parent = null;
-            for (const window of inner.entities) {
-                if (this.leaves.get(window) === inner) this.leaves.delete(window);
-            }
+            for (const window of inner.windows) this.let_go_window(inner, window);
         }
+    }
+
+    hold_window(leaf: NodeLeaf, window: ShatterWindow) {
+        window.leaf = leaf;
+    }
+
+    let_go_window(leaf: NodeLeaf, window: ShatterWindow) {
+        if (window.leaf === leaf) window.leaf = null;
     }
 
     /** Leaves the tree, letting go of its sides, which a fork that took them keeps */
@@ -216,12 +208,12 @@ export class Fork {
     }
 
     /** Puts window `b` where `a` is in a leaf of this fork, once the returned function is called */
-    replace_window(a: WindowId, b: WindowId): (() => void) | null {
+    replace_window(a: WindowId, b: ShatterWindow): (() => void) | null {
         const side = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
         if (!side?.is_leaf()) return null;
 
         const leaf = side.inner;
-        return () => stack_replace(leaf, a, b);
+        return () => leaf.replace(a, b);
     }
 
     set_area(area: Mtk.Rectangle): Mtk.Rectangle {

@@ -3,11 +3,11 @@
  * away, and moving windows into and out of the stacks that they make
  */
 
+import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Forest } from './forest.js';
 import type { Fork } from './fork.js';
 import type { TabBar } from './node.js';
 
-import { stack_move_left, stack_move_right, stack_remove } from './leaf.js';
 import * as node from './node.js';
 import { Orientation } from './orientation.js';
 import { Direction } from './placement.js';
@@ -38,22 +38,22 @@ export function remove_tabs(leaf: node.NodeLeaf) {
 export function unstack(
     forest: Forest,
     fork: Fork,
-    window: WindowId,
+    window: ShatterWindow,
     toggled: boolean,
     make_bar: (leaf: node.NodeLeaf) => TabBar,
 ): Fork | null {
-    if (toggled && fork.left.is_window(window)) {
+    if (toggled && fork.left.is_window(window.id)) {
         add_tabs(fork.left.inner, make_bar);
-    } else if (fork.left.is_in_stack(window)) {
+    } else if (fork.left.is_in_stack(window.id)) {
         // Only a stack of one window loses its tabs
-        if (fork.left.inner.entities.length !== 1) return null;
+        if (fork.left.inner.windows.length !== 1) return null;
 
         remove_tabs(fork.left.inner);
         if (!fork.right) forest.reassign_to_parent(fork, fork.left);
-    } else if (toggled && fork.right && fork.right.is_window(window)) {
+    } else if (toggled && fork.right && fork.right.is_window(window.id)) {
         add_tabs(fork.right.inner, make_bar);
-    } else if (fork.right && fork.right.is_in_stack(window)) {
-        if (fork.right.inner.entities.length !== 1) return null;
+    } else if (fork.right && fork.right.is_in_stack(window.id)) {
+        if (fork.right.inner.windows.length !== 1) return null;
 
         remove_tabs(fork.right.inner);
     } else {
@@ -65,11 +65,15 @@ export function unstack(
 }
 
 /** Gives the leaf of a window tabs, if it has none yet, and returns the fork to lay out again */
-export function create_stack(forest: Forest, window: WindowId, make_bar: (leaf: node.NodeLeaf) => TabBar): Fork | null {
+export function create_stack(
+    forest: Forest,
+    window: ShatterWindow,
+    make_bar: (leaf: node.NodeLeaf) => TabBar,
+): Fork | null {
     const fork = forest.fork_of(window);
     if (!fork) return null;
 
-    const leaf = fork.left.is_window(window) ? fork.left : fork.right?.is_window(window) ? fork.right : null;
+    const leaf = fork.left.is_window(window.id) ? fork.left : fork.right?.is_window(window.id) ? fork.right : null;
     if (!leaf) return null;
 
     add_tabs(leaf.inner, make_bar);
@@ -87,11 +91,11 @@ export function put_beside_stack(
     forest: Forest,
     fork: Fork,
     is_left: boolean,
-    window: WindowId,
+    window: ShatterWindow,
     direction: Direction,
 ): boolean {
     if (forest.is_tiled(window)) {
-        forest.env.warn(`window ${window} is tiled already, so it can't be put beside a stack`);
+        forest.env.warn(`window ${window.id} is tiled already, so it can't be put beside a stack`);
         return false;
     }
 
@@ -138,8 +142,8 @@ export interface MovedBesideStack {
  */
 export function move_beside_stack(
     forest: Forest,
-    window: WindowId,
-    target: WindowId,
+    window: ShatterWindow,
+    target: ShatterWindow,
     direction: Direction,
 ): MovedBesideStack {
     const from = forest.fork_of(window);
@@ -164,7 +168,7 @@ export function move_in_stack(
     forest: Forest,
     fork: Fork,
     is_left: boolean,
-    window: WindowId,
+    window: ShatterWindow,
     direction: Direction,
     leave: boolean,
 ): boolean {
@@ -175,12 +179,12 @@ export function move_in_stack(
 
     let left_stack: boolean;
     if (leave || direction === Direction.Up || direction === Direction.Down) {
-        stack_remove(leaf, window);
+        leaf.remove(window.id);
         left_stack = true;
     } else if (direction === Direction.Left) {
-        left_stack = !stack_move_left(leaf, window);
+        left_stack = !leaf.move_left(window.id);
     } else {
-        left_stack = !stack_move_right(leaf, window);
+        left_stack = !leaf.move_right(window.id);
     }
 
     if (left_stack) put_beside_stack(forest, fork, is_left, window, direction);

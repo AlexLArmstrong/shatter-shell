@@ -97,7 +97,7 @@ export class GnomeWorkspaces {
         const move = this.windows.workspace_moved(
             window,
             this.rules,
-            this.gnome_auto_tiling.gnome_forest.forest.is_tiled(window.id),
+            this.gnome_auto_tiling.gnome_forest.forest.is_tiled(window.handle),
         );
 
         if (move.tree === 'settle') {
@@ -127,7 +127,7 @@ export class GnomeWorkspaces {
             if (window.handle.actor_exists()) continue;
 
             if (this.gnome_auto_tiling.gnome_forest) {
-                this.gnome_auto_tiling.gnome_forest.detach_window(window_id);
+                this.gnome_auto_tiling.gnome_forest.detach_window(window.handle);
             } else {
                 to_delete.push(window_id);
             }

@@ -14,7 +14,6 @@ import type * as Settings from '../settings/settings.js';
 import type { GShatterWindow } from '../windows/g_shatter_window.js';
 import type { GnomeWindows } from '../windows/gnome_windows.js';
 
-import { stack_activate } from '../../core/tree/leaf.js';
 import { TabActive, TabButton } from './tab_button.js';
 
 export const TAB_HEIGHT_UNSCALED = 43 as const;
@@ -111,11 +110,11 @@ export class GnomeTabBar implements TabBar {
     }
 
     get active(): WindowId {
-        return this.node.active;
+        return this.node.active.id;
     }
 
     get prev_active(): WindowId | null {
-        return this.node.prev_active;
+        return this.node.prev_active?.id ?? null;
     }
 
     get active_id(): number {
@@ -135,8 +134,8 @@ export class GnomeTabBar implements TabBar {
         if (!this.widgets) return;
 
         const windows: Array<Window<GShatterWindow>> = [];
-        for (const window_id of this.node.entities) {
-            const window = this.windows.get(window_id);
+        for (const handle of this.node.windows) {
+            const window = this.windows.get(handle.id);
             if (window) windows.push(window);
         }
 
@@ -204,7 +203,7 @@ export class GnomeTabBar implements TabBar {
 
     /** Shows this window of the stack, by changing the leaf */
     activate(window_id: WindowId) {
-        stack_activate(this.node, window_id);
+        this.node.activate(window_id);
     }
 
     /**

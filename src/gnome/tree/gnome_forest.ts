@@ -3,6 +3,7 @@ import Mtk from 'gi://Mtk';
 
 import type { Forest, MoveBy } from '../../core/tree/forest.js';
 import type { Fork } from '../../core/tree/fork.js';
+import type { ShatterWindow } from '../../core/windows/shatter_window.js';
 import type { Window } from '../../core/windows/window.js';
 import type { GShatterWindow } from '../windows/g_shatter_window.js';
 
@@ -12,8 +13,8 @@ import * as node from '../../core/tree/node.js';
 import { Direction } from '../../core/tree/placement.js';
 import { GnomeTabBar } from './gnome_tab_bar.js';
 
-type TreeState = WorkspaceEvents.TreeState<Fork, WindowId, Meta.Workspace>;
-type WindowState = WorkspaceEvents.WindowState<WindowId, Meta.Workspace>;
+type TreeState = WorkspaceEvents.TreeState<Fork, GShatterWindow, Meta.Workspace>;
+type WindowState = WorkspaceEvents.WindowState<GShatterWindow, Meta.Workspace>;
 import type { Startup } from '../../core/common/startup.js';
 import type { FocusHistory } from '../../core/windows/focus_history.js';
 import type { TilingRules } from '../../core/windows/window.js';
@@ -25,7 +26,6 @@ import type { GnomeWindows } from '../windows/gnome_windows.js';
 import type { GnomeLayout } from './gnome_layout.js';
 
 import { place_of, placement } from '../../core/desktop/desktop.js';
-import { stack_insert } from '../../core/tree/leaf.js';
 import * as Rearrange from '../../core/tree/rearrange.js';
 import * as Tabs from '../../core/tree/tabs.js';
 import * as Trees from '../../core/tree/trees.js';
@@ -56,16 +56,16 @@ export class GnomeForest {
 
     /** Lays the tree out again around a window that the user resized, unless it fills its monitor */
     on_resized(win: Window<GShatterWindow>) {
-        if (!win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) this.reflow(win.id);
+        if (!win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) this.reflow(win.handle);
     }
 
     /** Hides the tab bar of a tiled window that went fullscreen, and shows it again when it's back */
     on_fullscreened(win: Window<GShatterWindow>) {
-        if (!this.forest.is_tiled(win.id)) return;
+        if (!this.forest.is_tiled(win.handle)) return;
 
         const fullscreen = win.handle.meta.is_fullscreen();
-        if (!fullscreen) this.reflow(win.id);
-        const bar = this.forest.bar_of(win.id);
+        if (!fullscreen) this.reflow(win.handle);
+        const bar = this.forest.bar_of(win.handle);
         if (bar instanceof GnomeTabBar) bar.set_visible(!fullscreen);
     }
 
@@ -75,16 +75,16 @@ export class GnomeForest {
             const actor = win.handle.meta.get_compositor_private<Meta.WindowActor | null>();
             if (actor) global.window_group.set_child_above_sibling(actor, null);
 
-            const [monitor, workspace] = placement(this.forest.fork_of(win.id), win.handle);
+            const [monitor, workspace] = placement(this.forest.fork_of(win.handle), win.handle);
             if (monitor !== win.handle.monitor_id() || workspace !== win.handle.workspace_id()) {
-                this.detach_window(win.id, false);
+                this.detach_window(win.handle, false);
             }
         } else {
             // Retile on unmaximize after waiting for other events to complete, such as animations
             this.main_loop.later(() => {
                 if (this.destroyed) return;
 
-                const fork = this.forest.fork_of(win.id);
+                const fork = this.forest.fork_of(win.handle);
                 if (fork) this.tile(fork, fork.area);
             });
         }
@@ -93,13 +93,13 @@ export class GnomeForest {
     /** Untiles a window as it's minimized, and tiles it where it was again when it's shown, if it can */
     on_minimized(win: Window<GShatterWindow>) {
         if (win.handle.meta.minimized) {
-            const fork = this.forest.fork_of(win.id);
+            const fork = this.forest.fork_of(win.handle);
             if (!fork) return;
 
-            const attachment = this.forest.stack_of(win.id)?.[1].inner ?? fork.left.is_window(win.id);
+            const attachment = this.forest.stack_of(win.handle)?.[1].inner ?? fork.left.is_window(win.id);
             win.handle.was_attached_to = [fork, attachment];
             // Keep the stack alive so that the window can return to it when restored
-            this.detach_window(win.id, true, false);
+            this.detach_window(win.handle, true, false);
             return;
         }
 
@@ -112,7 +112,7 @@ export class GnomeForest {
             if (typeof attachment === 'boolean') {
                 // The fork may have left the tree while the window was minimized
                 if (!fork.detached) {
-                    Trees.attach_fork(this.forest, fork, win.id, attachment);
+                    Trees.attach_fork(this.forest, fork, win.handle, attachment);
                     this.tile(fork, fork.area);
                     return;
                 }
@@ -121,8 +121,8 @@ export class GnomeForest {
                 const parent = attachment.parent;
                 const bar = attachment.bar;
                 if (parent && attachment.tabbed && bar) {
-                    this.forest.on_attach(win.id);
-                    stack_insert(attachment, win.id, true);
+                    this.forest.on_attach(win.handle);
+                    attachment.insert(win.handle, true);
                     bar.activate(win.id);
                     this.tile(parent, parent.area);
                     return;
@@ -134,7 +134,7 @@ export class GnomeForest {
     }
 
     on_focused(win: Window<GShatterWindow>) {
-        this.forest.bar_of(win.id)?.activate(win.id);
+        this.forest.bar_of(win.handle)?.activate(win.id);
 
         for (const other of this.windows.to_unmaximize(win, this.rules)) other.handle.meta.unmaximize();
 
@@ -142,17 +142,22 @@ export class GnomeForest {
         if (!win.is_tilable(this.rules) || previous === null) return;
 
         const prev = this.windows.get(previous);
-        if (!prev || !this.forest.is_tiled(previous)) return;
+        if (!prev || !this.forest.is_tiled(prev.handle)) return;
 
         switch (
-            this.windows.previous_focus(win, prev, prev.handle.actor_exists(), this.forest.stack_of(previous) !== null)
+            this.windows.previous_focus(
+                win,
+                prev,
+                prev.handle.actor_exists(),
+                this.forest.stack_of(prev.handle) !== null,
+            )
         ) {
             case 'unmaximize':
                 prev.handle.meta.unmaximize();
                 break;
             case 'unmaximize_and_restack':
                 prev.handle.meta.unmaximize();
-                const bar = this.forest.bar_of(previous);
+                const bar = this.forest.bar_of(prev.handle);
                 if (bar instanceof GnomeTabBar) bar.restack();
                 break;
         }
@@ -160,22 +165,22 @@ export class GnomeForest {
 
     /** Focuses the window that takes a closed one's place, and lets the closed one leave the tree */
     on_destroyed(window: Window<GShatterWindow>) {
-        const win = window.id;
+        const win = window.handle;
         const stack = this.forest.stack_of(win)?.[1].inner ?? null;
 
         this.detach_window(win);
 
         if (stack !== null) {
             // The stack no longer holds the closed window
-            const remaining = stack.entities[0] ?? null;
+            const remaining = stack.windows[0]?.id ?? null;
+            const current =
+                this.focus_history.current === null ? undefined : this.windows.get(this.focus_history.current);
             const next = this.windows.focus_after_stack_close(
-                win,
+                win.id,
                 stack,
                 this.focus_history.current,
-                this.focus_history.current === null
-                    ? null
-                    : (this.forest.stack_of(this.focus_history.current)?.[1].inner ?? null),
-                stack.bar ? stack.active : null,
+                current ? (this.forest.stack_of(current.handle)?.[1].inner ?? null) : null,
+                stack.bar ? stack.active.id : null,
                 remaining,
             );
 
@@ -192,14 +197,14 @@ export class GnomeForest {
             if (!win.handle.meta.minimized) this.auto_tile(win, this.startup.starting);
         } else if (!win.handle.is_maximized() && !win.handle.meta.is_fullscreen()) {
             // A maximized or fullscreen window keeps its place in the tree for when it's back
-            this.detach_window(win.id);
+            this.detach_window(win.handle);
         }
     }
 
     /** The size of a window, by which the largest window of a tree is found, or null if it may not be tiled */
-    private size_of(): (window: WindowId) => number | null {
-        return window_id => {
-            const window = this.windows.get(window_id);
+    private size_of(): (window: ShatterWindow) => number | null {
+        return handle => {
+            const window = this.windows.get(handle.id);
             if (!window?.is_tilable(this.rules)) return null;
 
             const rect = window.handle.frame();
@@ -208,17 +213,17 @@ export class GnomeForest {
     }
 
     /** Swaps two windows in the tree, as the keyboard swapped them */
-    attach_swap(a: WindowId, b: WindowId) {
+    attach_swap(a: GShatterWindow, b: GShatterWindow) {
         const swapped = Rearrange.swap_windows(this.forest, a, b);
         if (!swapped) return;
 
-        for (const window_id of swapped.windows) this.windows.get(window_id)?.handle.visibility.show_now();
+        for (const window of swapped.windows) this.windows.get(window.id)?.handle.visibility.show_now();
         for (const fork of swapped.forks) this.tile(fork, fork.area);
     }
 
     /** Starts a tree of `win` on a monitor and workspace */
     attach_to_monitor(win: Window<GShatterWindow>, workspace_id: MonitorWorkspaceID) {
-        const fork = Trees.add_tree(this.forest, win.id, workspace_id);
+        const fork = Trees.add_tree(this.forest, win.handle, workspace_id);
         win.handle.smart_gapped = fork.smart_gapped;
 
         this.tile(fork, fork.area.copy());
@@ -230,7 +235,7 @@ export class GnomeForest {
         move_by: MoveBy,
         stack_from_left: boolean = true,
     ): boolean {
-        const attached = Trees.attach_window(this.forest, attachee.id, attacher.id, move_by, stack_from_left);
+        const attached = Trees.attach_window(this.forest, attachee.handle, attacher.handle, move_by, stack_from_left);
 
         if (attached) {
             const fork = attached;
@@ -244,7 +249,7 @@ export class GnomeForest {
     /** Tiles a window on a monitor and workspace, where {@link Trees.tile_target} says */
     attach_to_workspace(win: Window<GShatterWindow>, id: MonitorWorkspaceID) {
         const target = Trees.tile_target(this.forest, id, this.size_of());
-        const onto = target.onto === null ? undefined : this.windows.get(target.onto);
+        const onto = target.onto === null ? undefined : this.windows.get(target.onto.id);
         if (onto && this.attach_to_window(onto, win, { auto: 0 })) return;
 
         this.attach_to_monitor(win, target.id);
@@ -253,7 +258,7 @@ export class GnomeForest {
     /** Tiles a window beside the one focused before it, or else where the workspace's tree takes it */
     auto_tile(win: Window<GShatterWindow>, ignore_focus: boolean = false) {
         const result = this.fetch_mode(win, ignore_focus);
-        this.detach_window(win.id);
+        this.detach_window(win.handle);
         if (!result.ok) {
             Log.debug(`attach to workspace: ${result.why}`);
             this.attach_to_workspace(win, place_of(win.handle));
@@ -273,8 +278,8 @@ export class GnomeForest {
 
     /** Brings every tree up to date with what happened to the workspaces. Running it again changes nothing. */
     handle_workspace_changes() {
-        Trees.settle(this.forest, this.workspace_snapshot(), window_id => {
-            const window = this.windows.get(window_id);
+        Trees.settle(this.forest, this.workspace_snapshot(), handle => {
+            const window = this.windows.get(handle.id);
             if (window) this.retile_on_its_workspace(window);
         });
     }
@@ -297,12 +302,12 @@ export class GnomeForest {
             for (const side of this.forest.iter(fork)) {
                 if (!side.is_leaf()) continue;
 
-                for (const window_id of side.inner.entities) {
-                    const window = this.windows.get(window_id);
+                for (const handle of side.inner.windows) {
+                    const window = this.windows.get(handle.id);
                     if (!window?.handle.actor_exists() || window.handle.meta.is_on_all_workspaces()) continue;
 
                     const workspace = window.handle.meta.get_workspace();
-                    windows.push({ window: window_id, workspace, index: indices.get(workspace) ?? -1 });
+                    windows.push({ window: window.handle, workspace, index: indices.get(workspace) ?? -1 });
                 }
             }
 
@@ -315,10 +320,10 @@ export class GnomeForest {
     /** Takes a window out of its tree, and tiles it on the workspace where mutter has it now */
     private retile_on_its_workspace(window: Window<GShatterWindow>) {
         if (window.is_tilable(this.rules)) {
-            this.detach_window(window.id, false);
+            this.detach_window(window.handle, false);
             this.attach_to_workspace(window, place_of(window.handle));
         } else {
-            this.detach_window(window.id);
+            this.detach_window(window.handle);
         }
     }
 
@@ -327,7 +332,7 @@ export class GnomeForest {
      * place in the trees, so that it keeps the position it returns to once it's untiled.
      * `dissolve_stack` is false when it's expected to return to its stack.
      */
-    detach_window(win: WindowId, untiling: boolean = true, dissolve_stack: boolean = true) {
+    detach_window(win: GShatterWindow, untiling: boolean = true, dissolve_stack: boolean = true) {
         const stack = dissolve_stack ? this.forest.stack_of(win)?.[1].inner : null;
 
         const prev_fork = this.forest.fork_of(win);
@@ -343,11 +348,11 @@ export class GnomeForest {
     /** Takes the tabs from a stack once only one window is left in it, leaving a plain window */
     dissolve_single_stack(stack: node.NodeLeaf) {
         if (!this.settings.get_dissolve_single_window_stacks()) return;
-        if (!stack.tabbed || stack.entities.length !== 1) return;
+        if (!stack.tabbed || stack.windows.length !== 1) return;
 
-        const window_id = stack.entities[0]!;
-        const fork = this.forest.fork_of(window_id);
-        const window = this.windows.get(window_id);
+        const handle = stack.windows[0]!;
+        const fork = this.forest.fork_of(handle);
+        const window = this.windows.get(handle.id);
         if (fork && window) this.unstack(fork, window);
     }
 
@@ -355,11 +360,11 @@ export class GnomeForest {
     largest_on_workspace(monitor: MonitorID, workspace: WorkspaceID): Window<GShatterWindow> | null {
         const tree = this.forest.find_tree([monitor, workspace]);
         const largest = tree ? Trees.largest(this.forest, tree, this.size_of()) : null;
-        return largest === null ? null : (this.windows.get(largest) ?? null);
+        return largest === null ? null : (this.windows.get(largest.id) ?? null);
     }
 
     /** Lays out the tree of a window again, once the main loop is idle */
-    reflow(win: WindowId) {
+    reflow(win: GShatterWindow) {
         if (!this.forest.is_tiled(win)) return;
 
         // The window may have left its fork, or auto-tiling been switched off, by then
@@ -380,7 +385,7 @@ export class GnomeForest {
         if (!focused) return;
 
         if (focused.toggle_floating(focused.handle.was_tilable) === 'untile') {
-            this.detach_window(focused.id);
+            this.detach_window(focused.handle);
         } else {
             this.auto_tile(focused, false);
         }
@@ -393,7 +398,7 @@ export class GnomeForest {
         const result = Rearrange.toggle_orientation(
             this.forest,
             this.gnome_layout.layout(this.forest),
-            window.id,
+            window.handle,
             window.handle.is_maximized(),
         );
         if (!result.ok) {
@@ -413,24 +418,24 @@ export class GnomeForest {
             this.auto_tile(focused, false);
         }
 
-        const fork = this.forest.fork_of(focused.id);
+        const fork = this.forest.fork_of(focused.handle);
         if (fork) this.unstack(fork, focused, true);
     }
 
     unstack(fork: Fork, win: Window<GShatterWindow>, toggled: boolean = false) {
-        const changed = Tabs.unstack(this.forest, fork, win.id, toggled, this.make_bar);
+        const changed = Tabs.unstack(this.forest, fork, win.handle, toggled, this.make_bar);
         if (changed) this.tile(changed, changed.area);
     }
 
     create_stack(window: Window<GShatterWindow>) {
-        const changed = Tabs.create_stack(this.forest, window.id, this.make_bar);
+        const changed = Tabs.create_stack(this.forest, window.handle, this.make_bar);
         if (changed) this.tile(changed, changed.area);
     }
 
     /** Moves the focused window from where it's tiled to beside the stack of `target`, on the side of `direction` */
-    move_alongside_stack(target: WindowId, focused: Window<GShatterWindow>, direction: Direction) {
-        const old_stack = this.forest.stack_of(focused.id)?.[1].inner ?? null;
-        const { left, beside } = Tabs.move_beside_stack(this.forest, focused.id, target, direction);
+    move_alongside_stack(target: GShatterWindow, focused: Window<GShatterWindow>, direction: Direction) {
+        const old_stack = this.forest.stack_of(focused.handle)?.[1].inner ?? null;
+        const { left, beside } = Tabs.move_beside_stack(this.forest, focused.handle, target, direction);
 
         if (left) this.tile(left, left.area);
         if (old_stack) this.dissolve_single_stack(old_stack);
@@ -456,14 +461,14 @@ export class GnomeForest {
     ) {
         const leaf = side.inner;
 
-        if (leaf.entities.length === 1) {
+        if (leaf.windows.length === 1) {
             this.toggle_stacking();
             this.follow(focused);
             return;
         }
 
         // Only a window that leaves the stack makes the tree hold more than one leaf
-        if (Tabs.move_in_stack(this.forest, fork, is_left, focused.id, direction, force_detach)) {
+        if (Tabs.move_in_stack(this.forest, fork, is_left, focused.handle, direction, force_detach)) {
             Trees.unsmart(this.forest, fork);
             this.tile(fork, fork.area);
             this.follow(focused);

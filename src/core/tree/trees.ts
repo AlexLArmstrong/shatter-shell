@@ -5,6 +5,7 @@ import Mtk from 'gi://Mtk';
  * window goes among them, and bringing them up to date with what happened to the workspaces
  */
 
+import type { ShatterWindow } from '../windows/shatter_window.js';
 import type { Forest, MoveBy } from './forest.js';
 import type { Fork } from './fork.js';
 import type { Layout, TabBar } from './node.js';
@@ -29,8 +30,8 @@ export function fill_lone(forest: Forest, fork: Fork) {
 export function tile_target(
     forest: Forest,
     id: MonitorWorkspaceID,
-    size_of: (window: WindowId) => number | null,
-): { id: MonitorWorkspaceID; onto: WindowId | null } {
+    size_of: (window: ShatterWindow) => number | null,
+): { id: MonitorWorkspaceID; onto: ShatterWindow | null } {
     if (forest.env.workspaces_only_on_primary() && id[0] !== forest.env.primary_monitor()) {
         id = [id[0], workspaceID(0)];
     }
@@ -44,14 +45,18 @@ export function tile_target(
  *
  * @param size_of The size of a window, or null if it may not be tiled
  */
-export function largest(forest: Forest, fork: Fork, size_of: (window: WindowId) => number | null): WindowId | null {
-    let largest: WindowId | null = null;
+export function largest(
+    forest: Forest,
+    fork: Fork,
+    size_of: (window: ShatterWindow) => number | null,
+): ShatterWindow | null {
+    let largest: ShatterWindow | null = null;
     let largest_size = 0;
 
     for (const side of forest.iter(fork)) {
         if (!side.is_leaf()) continue;
 
-        const window = side.inner.entities[0]!;
+        const window = side.inner.windows[0]!;
         const size = size_of(window);
         if (size !== null && size > largest_size) {
             largest = window;
@@ -124,7 +129,7 @@ function tree_area(forest: Forest, monitor: MonitorID, smart_gapped: boolean): M
 }
 
 /** Starts a tree of one window on a monitor and workspace, without outer gaps if smart gaps are on */
-export function add_tree(forest: Forest, window: WindowId, id: MonitorWorkspaceID): Fork {
+export function add_tree(forest: Forest, window: ShatterWindow, id: MonitorWorkspaceID): Fork {
     const smart_gapped = forest.env.smart_gaps();
     const fork = forest.add_tree(window, tree_area(forest, id[0], smart_gapped), id);
     forest.on_attach(window);
@@ -170,8 +175,8 @@ export function* lone_trees(forest: Forest): Generator<Fork, void> {
  */
 export function settle(
     forest: Forest,
-    trees: Array<WorkspaceEvents.TreeState<Fork, WindowId, object>>,
-    retile: (window: WindowId) => void,
+    trees: Array<WorkspaceEvents.TreeState<Fork, ShatterWindow, object>>,
+    retile: (window: ShatterWindow) => void,
 ) {
     for (const event of WorkspaceEvents.analyze(trees)) {
         switch (event.kind) {
@@ -196,7 +201,7 @@ export function settle(
 
                 for (const side of Array.from(forest.iter(fork))) {
                     if (!side.is_leaf()) continue;
-                    for (const window of Array.from(side.inner.entities)) retile(window);
+                    for (const window of Array.from(side.inner.windows)) retile(window);
                 }
                 break;
             }
@@ -214,7 +219,7 @@ export function release_all(forest: Forest): Array<TabBar> {
     for (const tree of forest.toplevels()) {
         for (const side of forest.iter(tree)) {
             if (!side.is_leaf()) continue;
-            for (const window of side.inner.entities) forest.on_detach(window);
+            for (const window of side.inner.windows) forest.on_detach(window);
 
             if (side.inner.bar) bars.push(side.inner.bar);
             side.inner.bar = null;
@@ -230,8 +235,8 @@ export function release_all(forest: Forest): Array<TabBar> {
  */
 export function attach_window(
     forest: Forest,
-    onto: WindowId,
-    window: WindowId,
+    onto: ShatterWindow,
+    window: ShatterWindow,
     place_by: MoveBy,
     stack_from_left: boolean,
 ): Fork | null {
@@ -244,7 +249,7 @@ export function attach_window(
  * Attaches a window to a side of a fork, as Forest.attach_fork does, and takes the smart gaps
  * from its tree, which now holds more than one window
  */
-export function attach_fork(forest: Forest, fork: Fork, window: WindowId, is_left: boolean) {
+export function attach_fork(forest: Forest, fork: Fork, window: ShatterWindow, is_left: boolean) {
     forest.attach_fork(fork, window, is_left);
     unsmart(forest, fork);
 }
@@ -253,7 +258,7 @@ export function attach_fork(forest: Forest, fork: Fork, window: WindowId, is_lef
  * Detaches a window, as Forest.detach does, and with smart gaps gives a tree that's left with one
  * window all of its work area
  */
-export function detach(forest: Forest, fork: Fork, window: WindowId, untiling: boolean): Fork | null {
+export function detach(forest: Forest, fork: Fork, window: ShatterWindow, untiling: boolean): Fork | null {
     const reflow = forest.detach(fork, window, untiling);
     if (reflow) fill_lone(forest, reflow);
     return reflow;

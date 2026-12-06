@@ -1,5 +1,7 @@
 import Mtk from 'gi://Mtk';
 
+import type { NodeLeaf } from '../tree/node.js';
+
 /**
  * A window as the display server has it: what services in src/core can ask about a window, and ask
  * of it, without depending on GNOME. The extension implements it with `MutterWindow`, and tests with
@@ -10,6 +12,8 @@ import Mtk from 'gi://Mtk';
 export interface ShatterWindow {
     /** The window's id, which is never reused */
     readonly id: number;
+
+    leaf: NodeLeaf | null;
 
     /** The window's frame */
     frame(): Mtk.Rectangle;

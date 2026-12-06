@@ -179,11 +179,11 @@ export class GnomeMonitors {
 
     /** Each tiled window's monitor before, which is its tree's, and now */
     private *placements(): Generator<[MonitorID, MonitorID]> {
-        for (const [window_id, w] of this.windows.entries()) {
-            if (!w.handle.actor_exists() || !this.gnome_auto_tiling.gnome_forest?.forest.is_tiled(window_id)) continue;
+        for (const w of this.windows.values()) {
+            if (!w.handle.actor_exists() || !this.gnome_auto_tiling.gnome_forest?.forest.is_tiled(w.handle)) continue;
 
             yield [
-                placement(this.gnome_auto_tiling.gnome_forest?.forest.fork_of(w.id) ?? null, w.handle)[0],
+                placement(this.gnome_auto_tiling.gnome_forest?.forest.fork_of(w.handle) ?? null, w.handle)[0],
                 w.handle.monitor_id(),
             ];
         }

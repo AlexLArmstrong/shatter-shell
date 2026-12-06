@@ -98,8 +98,8 @@ export class GnomeLayout {
         for (const leaf of forest.iter(step.tree)) {
             if (!leaf.is_leaf()) continue;
 
-            for (const window_id of leaf.inner.entities) {
-                const window = this.windows.get(window_id);
+            for (const handle of leaf.inner.windows) {
+                const window = this.windows.get(handle.id);
                 if (window) windows.push(window);
             }
         }
@@ -118,7 +118,7 @@ export class GnomeLayout {
         Trees.fit(forest, this.layout(forest), fork);
 
         const lone = fork.left.lone_window();
-        const window = lone === null ? null : this.windows.get(lone);
+        const window = lone === null ? null : this.windows.get(lone.id);
         if (window) window.handle.smart_gapped = fork.smart_gapped;
 
         this.arrange(forest);
