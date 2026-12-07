@@ -1,10 +1,10 @@
 import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import type { ShatterWindow } from './core/shatter_window.js';
 import type { Fork } from './core/tree/fork.js';
 import type { Leaf } from './core/tree/leaf.js';
 import type { Tree } from './core/tree/tree.js';
 import type { ExtEvent } from './events.js';
-import type { StackTabBar } from './stack_tab_bar.js';
 
 import * as Config from './config.js';
 import * as Events from './events.js';
@@ -502,14 +502,14 @@ export class Ext {
 
     focus_left() {
         this.stack_select(
-            (idx, stack) => (idx === 0 ? null : stack.tabs[idx - 1]?.window),
+            (idx, stack) => (idx === 0 ? null : stack.windows[idx - 1]),
             () => this.focus_selector.left(this, null)?.request_activate(),
         );
     }
 
     focus_right() {
         this.stack_select(
-            (idx, stack) => (stack.tabs.length > idx + 1 ? stack.tabs[idx + 1]?.window : null),
+            (idx, stack) => stack.windows[idx + 1],
             () => this.focus_selector.right(this, null)?.request_activate(),
         );
     }
@@ -527,19 +527,15 @@ export class Ext {
         return meta ? this.get_window(meta) : null;
     }
 
-    stack_select(
-        select: (idx: number, stack: StackTabBar) => Window.GShatterWindow | null | undefined,
-        focus_shift: () => void,
-    ) {
+    stack_select(select: (idx: number, stack: Leaf) => ShatterWindow | null | undefined, focus_shift: () => void) {
         const switched = this.stack_switch(stack => {
-            const tab_bar = this.gnome_forest?.forest.tab_bar_of(stack);
-            if (tab_bar) {
-                const idx = tab_bar.active_idx;
-                if (idx !== -1) {
-                    const next = select(idx, tab_bar);
+            if (stack.tabbed) {
+                const idx = stack.find(stack.active);
+                if (idx !== null) {
+                    const next = select(idx, stack);
                     if (next !== null && next !== undefined) {
-                        tab_bar.activate(next);
-                        next.request_activate();
+                        stack.activate(next);
+                        Window.GShatterWindow.of(next).request_activate();
                         return true;
                     }
                 }
@@ -667,17 +663,17 @@ export class Ext {
         // If destroyed window belonged to a stack, ensure that the next window
         // to be focused is also a window in the same stack
         if (this.gnome_forest && stack !== null) {
-            const stack_object = this.gnome_forest.forest.tab_bar_of(stack);
+            const bar = this.gnome_forest.forest.tab_bar_of(stack);
             const prev = this.focus_history.current;
-            if (stack_object && prev !== null) {
+            if (bar && prev !== null) {
                 const prev_window = this.windows.get(prev);
                 if (prev_window) {
                     if (prev_window.stack !== stack) {
-                        this.focus_history.restart_from(stack_object.active.id);
-                        stack_object.active.request_activate();
+                        this.focus_history.restart_from(stack.active.id);
+                        Window.GShatterWindow.of(stack.active).request_activate();
                     }
                 }
-            } else if (!stack_object && prev !== null && this.windows.has(prev) && stack_node) {
+            } else if (!bar && prev !== null && this.windows.has(prev) && stack_node) {
                 // The stack dissolved, leaving just this window
                 const remaining = stack_node.windows[0];
                 if (remaining !== undefined && remaining !== window && remaining.id !== prev) {
@@ -709,7 +705,7 @@ export class Ext {
 
         // Update the active tab in the stack.
         if (this.gnome_forest !== null && win.stack !== null) {
-            this.gnome_forest?.forest.tab_bar_of(win.stack)?.activate(win);
+            win.stack.activate(win);
         }
 
         this.unmaximize_workspace(win);

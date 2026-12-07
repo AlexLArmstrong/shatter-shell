@@ -51,17 +51,11 @@ export class GnomeForest {
         if (!a_fork || !b_fork) return;
 
         if (a_win.stack !== null) {
-            const stack = this.forest.tab_bar_of(a_win.stack);
-            if (stack) {
-                a_win = stack.active;
-            }
+            a_win = GShatterWindow.of(a_win.stack.active);
         }
 
         if (b_win.stack !== null) {
-            const stack = this.forest.tab_bar_of(b_win.stack);
-            if (stack) {
-                b_win = stack.active;
-            }
+            b_win = GShatterWindow.of(b_win.stack.active);
         }
 
         const a_fn = a_fork.replace_window(a_win, b_win);
