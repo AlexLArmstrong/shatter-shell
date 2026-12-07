@@ -12,7 +12,6 @@ import type { Ext } from '../extension.js';
 
 import { FocusPosition } from '../core/focus_position.js';
 import { monitorID, workspaceID } from '../core/ids.js';
-import { NodeKind } from '../core/node.js';
 import { ShatterWindow } from '../core/shatter_window.js';
 import * as Events from '../events.js';
 import * as lib from '../lib.js';
@@ -68,7 +67,7 @@ export class GShatterWindow implements ShatterWindow {
     blocked: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
-    was_attached_to?: [Fork, boolean | number];
+    was_attached_to?: [Fork, boolean | NodeLeaf];
     destroying: boolean = false;
 
     // True if this window is currently smart-gapped
@@ -84,8 +83,8 @@ export class GShatterWindow implements ShatterWindow {
 
     private border_size = 0;
 
-    get stack(): number | null {
-        return this.leaf?.kind === NodeKind.LEAF ? this.leaf.idx : null;
+    get stack(): NodeLeaf | null {
+        return this.leaf?.tabbed ? this.leaf : null;
     }
 
     constructor(window_id: WindowId, window: Meta.Window, window_app: Shell.App, ext: Ext) {
@@ -527,7 +526,7 @@ export class GShatterWindow implements ShatterWindow {
         }
 
         // Expand to enclose tab bar
-        const stack = this.stack !== null ? this.ext.gnome_forest?.forest.stacks.get(this.stack) : null;
+        const stack = this.stack !== null ? this.ext.gnome_forest?.forest.view_of(this.stack) : null;
         const expand_for_tabs = !inset && !this.grab;
         if (stack && expand_for_tabs) {
             border_rect.y -= stack.tab_height;

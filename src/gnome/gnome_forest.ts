@@ -39,7 +39,7 @@ export class GnomeForest {
         if (!a_fork || !b_fork) return;
 
         if (a_win.stack !== null) {
-            const stack = this.forest.stacks.get(a_win.stack);
+            const stack = this.forest.view_of(a_win.stack);
             if (stack) {
                 const active = this.ext.windows.get(stack.active);
                 if (!active) return;
@@ -49,7 +49,7 @@ export class GnomeForest {
         }
 
         if (b_win.stack !== null) {
-            const stack = this.forest.stacks.get(b_win.stack);
+            const stack = this.forest.view_of(b_win.stack);
             if (stack) {
                 const active = this.ext.windows.get(stack.active);
                 if (!active) return;
@@ -472,9 +472,7 @@ export class GnomeForest {
             if (!fork || !win) continue;
             const side = place.left ? fork.left : fork.right;
             if (!place.stacked) win.was_attached_to = [fork, place.left];
-            else if (side?.inner.kind === NodeKind.LEAF && side.inner.idx !== null) {
-                win.was_attached_to = [fork, side.inner.idx];
-            }
+            else if (side?.inner.kind === NodeKind.LEAF && side.inner.tabbed) win.was_attached_to = [fork, side.inner];
         }
     }
 
@@ -522,8 +520,7 @@ export class GnomeForest {
             if (typeof attachment === 'boolean') {
                 places.push({ window, fork: id, left: attachment, stacked: false });
             } else {
-                const in_stack = (side: node.Node | null) =>
-                    side?.inner.kind === NodeKind.LEAF && side.inner.idx === attachment;
+                const in_stack = (side: node.Node | null) => side?.inner === attachment;
                 if (in_stack(fork.left)) places.push({ window, fork: id, left: true, stacked: true });
                 else if (in_stack(fork.right)) places.push({ window, fork: id, left: false, stacked: true });
             }
