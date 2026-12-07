@@ -4,14 +4,11 @@ import type { LayoutSizes } from './layout_sizes.js';
 import type { ShatterWindow } from './shatter_window.js';
 import type { Tree, WorkspaceList } from './tree.js';
 
-import * as arena from './arena.js';
 import * as Fork from './fork.js';
 import * as geom from './geom.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
 import { Trees } from './trees.js';
-
-const { Arena } = arena;
 
 export interface MoveByCursor {
     orientation: Orientation;
@@ -45,18 +42,13 @@ interface Request {
  * forks will be dynamically removed and created to accomodate the new
  * arrangement.
  */
-export interface TabBar {
-    activate(window: WindowId): void;
-    destroy(): void;
-}
-
 export interface WindowStates {
     has_focus(window: WindowId): boolean;
 }
 
 export type LayoutSource = Omit<Node.Layout, 'place' | 'restack'>;
 
-export class Forest<B extends TabBar = TabBar> {
+export class Forest {
     readonly trees: Trees;
 
     constructor(
@@ -64,6 +56,7 @@ export class Forest<B extends TabBar = TabBar> {
         private readonly sizes: LayoutSizes,
         private readonly windows: WindowStates,
         private readonly warn: (message: string) => void,
+        private readonly make_bar: (leaf: Node.NodeLeaf) => Node.TabBar,
     ) {
         this.trees = new Trees(workspaces, (window, area, tree) =>
             this.create_fork(Node.Node.window(window), null, area, tree),
@@ -77,12 +70,6 @@ export class Forest<B extends TabBar = TabBar> {
     stack_updates: Array<[Node.NodeLeaf, Fork.Fork]> = [];
 
     forks: Set<Fork.Fork> = new Set();
-
-    stacks: arena.Arena<B> = new Arena();
-
-    view_of(leaf: Node.NodeLeaf): B | null {
-        return leaf.idx === null ? null : this.stacks.get(leaf.idx);
-    }
 
     attach_fork(fork: Fork.Fork, window: ShatterWindow, is_left: boolean) {
         const node = Node.Node.window(window);
@@ -114,15 +101,9 @@ export class Forest<B extends TabBar = TabBar> {
         fork: Fork.Fork,
         window: ShatterWindow,
         stack_from_left: boolean,
-    ): Fork.Fork | null {
-        const container = this.view_of(stack);
-        if (!container) {
-            this.warn('attempted to attach to stack that does not exist');
-            return null;
-        }
-
+    ): Fork.Fork {
         stack.insert(tabs, window, stack_from_left);
-        if (this.windows.has_focus(window.id)) container.activate(window.id);
+        if (this.windows.has_focus(window.id)) stack.activate(tabs, window.id);
 
         return fork;
     }
@@ -349,30 +330,21 @@ export class Forest<B extends TabBar = TabBar> {
         };
     }
 
-    add_tabs(leaf: Node.NodeLeaf, make_bar: (leaf: Node.NodeLeaf) => B) {
+    add_tabs(leaf: Node.NodeLeaf) {
         if (leaf.tabbed) return;
 
-        leaf.tabbed = true;
-        leaf.idx = this.stacks.insert(make_bar(leaf));
+        leaf.bar = this.make_bar(leaf);
     }
 
     remove_tabs(leaf: Node.NodeLeaf) {
-        if (leaf.idx !== null) this.stacks.remove(leaf.idx)?.destroy();
-
-        leaf.tabbed = false;
-        leaf.idx = null;
+        leaf.bar?.destroy();
+        leaf.bar = null;
     }
 
     /** Toggles the tabs of the leaf of `fork` that holds `window` */
-    unstack(
-        layout: Node.Layout,
-        fork: Fork.Fork,
-        window: WindowId,
-        toggled: boolean,
-        make_bar: (leaf: Node.NodeLeaf) => B,
-    ) {
+    unstack(layout: Node.Layout, fork: Fork.Fork, window: WindowId, toggled: boolean) {
         if (toggled && fork.left.is_window(window)) {
-            this.add_tabs(fork.left.inner, make_bar);
+            this.add_tabs(fork.left.inner);
             fork.measure(layout, fork.area);
         } else if (fork.left.is_in_stack(window)) {
             if (fork.left.inner.windows.length === 1) {
@@ -381,7 +353,7 @@ export class Forest<B extends TabBar = TabBar> {
                 if (!fork.right) this.reassign_to_parent(fork, fork.left);
             }
         } else if (toggled && fork.right && fork.right.is_window(window)) {
-            this.add_tabs(fork.right.inner, make_bar);
+            this.add_tabs(fork.right.inner);
             fork.measure(layout, fork.area);
         } else if (fork.right && fork.right.is_in_stack(window)) {
             if (fork.right.inner.windows.length === 1) {
@@ -391,14 +363,14 @@ export class Forest<B extends TabBar = TabBar> {
         }
     }
 
-    create_stack(layout: Node.Layout, window: ShatterWindow, make_bar: (leaf: Node.NodeLeaf) => B) {
+    create_stack(layout: Node.Layout, window: ShatterWindow) {
         const fork = window.leaf?.parent ?? null;
         if (!fork) return;
 
         const leaf = fork.left.is_window(window.id) ? fork.left : fork.right?.is_window(window.id) ? fork.right : null;
         if (!leaf) return;
 
-        this.add_tabs(leaf.inner, make_bar);
+        this.add_tabs(leaf.inner);
         fork.measure(layout, fork.area);
     }
 

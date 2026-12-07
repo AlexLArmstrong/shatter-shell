@@ -11,18 +11,17 @@ import { Direction, drop_action, drop_placement, swaps } from '../core/placement
 import { type SavedFork, type SavedNode, type SavedPlace, type SavedTree, rebuild_steps } from '../core/saved_state.js';
 import * as lib from '../lib.js';
 import { Result, Ok, Err } from '../result.js';
-import { Stack } from '../stack.js';
 
 const { NodeKind } = node;
 import { Log } from '../log.js';
 
 /** The GNOME side of the Forest: tiles windows into its trees and lays them out, while auto-tiling is on */
 export class GnomeForest {
-    forest: Forest<Stack>;
+    forest: Forest;
 
     constructor(
         private readonly ext: Ext,
-        forest: Forest<Stack>,
+        forest: Forest,
     ) {
         this.forest = forest;
     }
@@ -167,14 +166,13 @@ export class GnomeForest {
                     for (const window of node.inner.windows) {
                         this.ext.restore_place(window.id);
                     }
+                    this.forest.remove_tabs(node.inner);
                 }
             }
         }
 
-        for (const stack of this.forest.stacks.values()) stack.destroy();
         for (const fork of this.forest.forks.values()) fork.leave();
 
-        this.forest.stacks.truncate(0);
         this.ext.show_border_on_focused();
     }
 
@@ -579,27 +577,17 @@ export class GnomeForest {
     }
 
     unstack(fork: Fork, win: GShatterWindow, toggled: boolean = false) {
-        this.forest.unstack(
-            this.ext.gnome_layout.layout(this.forest),
-            fork,
-            win.id,
-            toggled,
-            leaf => new Stack(this.ext, leaf),
-        );
+        this.forest.unstack(this.ext.gnome_layout.layout(this.forest), fork, win.id, toggled);
 
         this.tile(fork, fork.area);
     }
 
     create_stack(window: GShatterWindow) {
-        this.forest.create_stack(this.ext.gnome_layout.layout(this.forest), window, leaf => new Stack(this.ext, leaf));
+        this.forest.create_stack(this.ext.gnome_layout.layout(this.forest), window);
     }
 
     update_stack(stack: node.NodeLeaf) {
-        const container = this.forest.view_of(stack);
-        if (!container) return;
-
-        container.sync();
-        if (stack.rect) container.update_positions(stack.rect);
+        stack.bar?.update();
     }
 
     windows_are_siblings(a: GShatterWindow, b: GShatterWindow): Fork | null {

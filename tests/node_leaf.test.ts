@@ -6,6 +6,7 @@ import type { TabBars } from '../src/core/node.js';
 import type { ShatterWindow } from '../src/core/shatter_window.js';
 
 import { Node, NodeLeaf } from '../src/core/node.js';
+import { FakeTabBar } from './fake_tree.js';
 
 function window(id: number): ShatterWindow {
     return { id, leaf: null, minimum_size: () => [0, 0], frame: () => Mtk.Rectangle.new(0, 0, 0, 0) };
@@ -46,7 +47,7 @@ describe('Node', () => {
 
     test('a tabbed leaf holds its windows in a stack, and has no lone window', () => {
         const leaf = Node.window(a);
-        leaf.inner.tabbed = true;
+        leaf.inner.bar = new FakeTabBar();
         leaf.inner.insert(null, b, true);
         assert.equal(leaf.is_in_stack(b.id), true);
         assert.equal(leaf.lone_window(), null);

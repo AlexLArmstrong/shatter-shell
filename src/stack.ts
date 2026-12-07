@@ -1,4 +1,4 @@
-import type { NodeLeaf } from './core/node.js';
+import type { NodeLeaf, TabBar } from './core/node.js';
 import type { Ext } from './extension.js';
 import type { GShatterWindow } from './gnome/g_shatter_window.js';
 import type * as Settings from './settings.js';
@@ -137,7 +137,7 @@ const TabButton = GObject.registerClass(
     },
 );
 
-export class Stack {
+export class Stack implements TabBar {
     ext: Ext;
 
     widgets: StackWidgets | null = null;
@@ -197,6 +197,11 @@ export class Stack {
 
     get active_id(): number {
         return this.tabs.findIndex(tab => tab.id === this.active);
+    }
+
+    update() {
+        this.sync();
+        if (this.node.rect) this.update_positions(this.node.rect);
     }
 
     sync() {

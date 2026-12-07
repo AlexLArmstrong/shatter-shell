@@ -17,6 +17,11 @@ export interface TabBars {
     update_stack(stack: NodeLeaf): void;
 }
 
+export interface TabBar {
+    update(): void;
+    destroy(): void;
+}
+
 export interface Layout {
     readonly gap_inner: number;
 
@@ -33,8 +38,7 @@ export interface Layout {
 
 export class NodeLeaf {
     readonly kind: NodeKind.LEAF = NodeKind.LEAF;
-    tabbed = false;
-    idx: number | null = null;
+    bar: TabBar | null = null;
     rect: Mtk.Rectangle | null = null;
     parent: Fork | null = null;
 
@@ -45,6 +49,10 @@ export class NodeLeaf {
     constructor(window: ShatterWindow) {
         this._windows = [window];
         this._active = window;
+    }
+
+    get tabbed(): boolean {
+        return this.bar !== null;
     }
 
     get windows(): ReadonlyArray<ShatterWindow> {

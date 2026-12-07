@@ -11,6 +11,7 @@ import { LayoutSizes } from '../src/core/layout_sizes.js';
 import { Node } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
 import { Tree, type WorkspaceList } from '../src/core/tree.js';
+import { FakeTabBar } from './fake_tree.js';
 
 class FakeWorkspaces implements WorkspaceList {
     all: Array<object> = [{ name: 'A' }, { name: 'B' }];
@@ -76,7 +77,7 @@ const two_windows = (orientation = Orientation.HORIZONTAL) =>
 
 function stack_of(...windows: Array<ShatterWindow>): Node<NodeLeaf> {
     const leaf = Node.window(windows[0]!);
-    leaf.inner.tabbed = true;
+    leaf.inner.bar = new FakeTabBar();
     for (const other of windows.slice(1)) leaf.inner.insert(null, other, true);
     return leaf;
 }
