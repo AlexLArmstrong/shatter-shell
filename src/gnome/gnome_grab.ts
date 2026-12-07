@@ -9,7 +9,6 @@ import type { Grab, Target } from '../core/grab.js';
 import type { EdgeSide } from '../core/movement.js';
 import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
-import type { GShatterWindow } from './g_shatter_window.js';
 import type { GnomeForest } from './gnome_forest.js';
 
 import * as geom from '../core/geom.js';
@@ -18,6 +17,7 @@ import { Movement, movement_is_valid } from '../core/movement.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import * as stack from '../stack.js';
+import { GShatterWindow } from './g_shatter_window.js';
 
 const { overview } = Main;
 
@@ -256,7 +256,7 @@ export class GnomeGrab {
             const left = fork.left.lone_window();
             const right = fork.right?.lone_window() ?? null;
             if (left && right) {
-                attach_to = ext.windows.get((left.id === win.id ? right : left).id) ?? null;
+                attach_to = GShatterWindow.of(left.id === win.id ? right : left);
             }
         }
 

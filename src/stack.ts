@@ -1,9 +1,9 @@
 import type { NodeLeaf, TabBar } from './core/node.js';
 import type { Ext } from './extension.js';
-import type { GShatterWindow } from './gnome/g_shatter_window.js';
 import type * as Settings from './settings.js';
 
 import * as a from './core/arena.js';
+import { GShatterWindow } from './gnome/g_shatter_window.js';
 
 const Arena = a.Arena;
 import Atk from 'gi://Atk';
@@ -217,10 +217,7 @@ export class Stack implements TabBar {
 
         if (!same) {
             this.clear();
-            for (const { id } of windows) {
-                const window = this.ext.windows.get(id);
-                if (window) this.add(window);
-            }
+            for (const window of windows) this.add(GShatterWindow.of(window));
         }
 
         this.show_active();
@@ -264,10 +261,7 @@ export class Stack implements TabBar {
         const permitted = this.permitted_to_show();
         if (this.widgets) this.widgets.tabs.visible = permitted;
 
-        const win = this.ext.windows.get(this.active);
-        if (!win) return;
-
-        this.active_connect(win.meta);
+        this.active_connect(this.active_window().meta);
 
         for (const tab of this.tabs) {
             let tab_active: TabActive;
@@ -309,13 +303,8 @@ export class Stack implements TabBar {
         // Attach this callback on both signals of the window
         const on_window_changed = () =>
             this.on_grab(() => {
-                const window = this.ext.windows.get(this.active);
-                if (window) {
-                    this.update_positions(window.meta.get_frame_rect());
-                    this.window_changed();
-                } else {
-                    this.active_disconnect();
-                }
+                this.update_positions(this.active_window().meta.get_frame_rect());
+                this.window_changed();
             });
 
         this.active_signals = [
@@ -335,8 +324,12 @@ export class Stack implements TabBar {
         this.active_signals = null;
     }
 
-    private active_meta(): Meta.Window | undefined {
-        return this.ext.windows.get(this.active)?.meta;
+    private active_window(): GShatterWindow {
+        return GShatterWindow.of(this.node.active);
+    }
+
+    private active_meta(): Meta.Window {
+        return this.active_window().meta;
     }
 
     private bind_hint_events(tab: Tab) {
@@ -414,10 +407,10 @@ export class Stack implements TabBar {
 
     private on_grab(or: () => void) {
         if (this.ext.grab.window !== null) {
-            if (this.ext.grab.window === this.ext.windows.get(this.active)) {
+            if (this.ext.grab.window === this.active_window()) {
                 if (this.widgets) {
                     const parent = this.widgets.tabs.get_parent();
-                    const actor = this.active_meta()?.get_compositor_private<Meta.WindowActor | null>();
+                    const actor = this.active_meta().get_compositor_private<Meta.WindowActor | null>();
                     if (actor && parent) {
                         parent.set_child_below_sibling(this.widgets.tabs, actor);
                     }
@@ -452,10 +445,7 @@ export class Stack implements TabBar {
             this.update_positions(this.rect);
             this.restack();
 
-            const window = this.ext.windows.get(this.active);
-            if (!window) return;
-
-            this.active_reconnect(window.meta);
+            this.active_reconnect(this.active_meta());
         }
     }
 
@@ -463,9 +453,7 @@ export class Stack implements TabBar {
     reposition() {
         if (!this.widgets) return;
 
-        const window = this.ext.windows.get(this.active);
-        if (!window) return;
-
+        const window = this.active_window();
         const actor = window.meta.get_compositor_private<Meta.WindowActor | null>();
         if (!actor) {
             this.active_disconnect();
@@ -496,14 +484,14 @@ export class Stack implements TabBar {
     }
 
     private on_active_workspace(): boolean {
-        return this.active_meta()?.get_workspace() === global.workspace_manager.get_active_workspace();
+        return this.active_meta().get_workspace() === global.workspace_manager.get_active_workspace();
     }
 
     /** Whether the stack is permitted to show on the active workspace. */
     permitted_to_show(): boolean {
         const active = global.workspace_manager.get_active_workspace();
         const window = this.active_meta();
-        return window?.located_on_workspace(active) ?? false;
+        return window.located_on_workspace(active);
     }
 
     reset_visibility(permitted: boolean) {

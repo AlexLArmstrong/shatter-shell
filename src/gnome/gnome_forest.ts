@@ -3,7 +3,6 @@ import Mtk from 'gi://Mtk';
 import type { Forest, MoveBy, MoveByCursor } from '../core/forest.js';
 import type { Fork } from '../core/fork.js';
 import type { Ext } from '../extension.js';
-import type { GShatterWindow } from './g_shatter_window.js';
 
 import * as node from '../core/node.js';
 import { Orientation } from '../core/orientation.js';
@@ -12,6 +11,7 @@ import { type SavedFork, type SavedNode, type SavedPlace, type SavedTree, rebuil
 import * as lib from '../lib.js';
 import { Result, Ok, Err } from '../result.js';
 import { Stack } from '../stack.js';
+import { GShatterWindow } from './g_shatter_window.js';
 
 const { NodeKind } = node;
 import { Log } from '../log.js';
@@ -40,19 +40,8 @@ export class GnomeForest {
 
         if (!a_fork || !b_fork) return;
 
-        if (a_win.stack !== null) {
-            const active = this.ext.windows.get(a_win.stack.active.id);
-            if (!active) return;
-
-            a_win = active;
-        }
-
-        if (b_win.stack !== null) {
-            const active = this.ext.windows.get(b_win.stack.active.id);
-            if (!active) return;
-
-            b_win = active;
-        }
+        if (a_win.stack !== null) a_win = GShatterWindow.of(a_win.stack.active);
+        if (b_win.stack !== null) b_win = GShatterWindow.of(b_win.stack.active);
 
         const a_fn = a_fork.replace_window(a_win, b_win);
 
@@ -76,8 +65,7 @@ export class GnomeForest {
         const rect = fork.smart_gapped ? work_area : this.ext.sizes.outer_area(work_area);
 
         const lone = fork.left.lone_window();
-        const lone_window = lone ? this.ext.windows.get(lone.id) : undefined;
-        if (lone_window) lone_window.smart_gapped = fork.smart_gapped;
+        if (lone) GShatterWindow.of(lone).smart_gapped = fork.smart_gapped;
 
         fork.area = fork.set_area(rect.copy());
         fork.length_left = Math.round(fork.prev_ratio * fork.length());
@@ -210,9 +198,9 @@ export class GnomeForest {
         if (!this.ext.settings.get_dissolve_single_window_stacks()) return;
         if (stack.windows.length !== 1) return;
 
-        const window = this.ext.windows.get(stack.windows[0]!.id);
-        const fork = window ? this.get_parent_fork(window) : null;
-        if (window && fork) this.unstack(fork, window);
+        const window = GShatterWindow.of(stack.windows[0]!);
+        const fork = this.get_parent_fork(window);
+        if (fork) this.unstack(fork, window);
     }
 
     /** Swaps the location of two windows if the dropped window was dropped onto its sibling */
@@ -227,7 +215,7 @@ export class GnomeForest {
             if (left && right && fork.right) {
                 const sibling = left.id === win.id ? right : left;
                 if (left.id === win.id || right.id === win.id) {
-                    if (this.ext.windows.get(sibling.id)?.frame().contains_rect(cursor)) {
+                    if (sibling.frame().contains_rect(cursor)) {
                         if (swap) {
                             const temp = fork.left;
                             fork.left = fork.right;
@@ -281,8 +269,7 @@ export class GnomeForest {
 
         for (const node of this.forest.iter(fork)) {
             if (!node.is_leaf()) continue;
-            const window = this.ext.windows.get(node.inner.windows[0]!.id);
-            if (window) window_compare(window);
+            window_compare(GShatterWindow.of(node.inner.windows[0]!));
         }
 
         return largest_window;
@@ -346,7 +333,7 @@ export class GnomeForest {
             const left = fork.left.lone_window();
             const right = fork.right?.lone_window() ?? null;
             if (left && right) {
-                attach_to = this.ext.windows.get((left.id === win.id ? right : left).id) ?? null;
+                attach_to = GShatterWindow.of(left.id === win.id ? right : left);
             } else if (!windowless) {
                 this.tile(fork, fork.area);
             }

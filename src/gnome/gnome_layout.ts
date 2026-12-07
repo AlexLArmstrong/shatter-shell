@@ -7,12 +7,12 @@ import type { Fork } from '../core/fork.js';
 import type { Movement } from '../core/movement.js';
 import type { Layout } from '../core/node.js';
 import type { Ext } from '../extension.js';
-import type { GShatterWindow } from './g_shatter_window.js';
 
 import { NodeKind } from '../core/node.js';
 import { resize } from '../core/resize.js';
 import { Log } from '../log.js';
 import { TAB_HEIGHT_UNSCALED } from '../stack.js';
+import { GShatterWindow } from './g_shatter_window.js';
 
 export class GnomeLayout {
     constructor(private readonly ext: Ext) {}
@@ -90,9 +90,8 @@ export class GnomeLayout {
                         // Its monitor and workspace are the tree's, which have already changed
                         break;
                     case NodeKind.LEAF:
-                        for (const { id } of child.inner.windows) {
-                            const window = ext.windows.get(id);
-                            if (!window) continue;
+                        for (const leaf_window of child.inner.windows) {
+                            const window = GShatterWindow.of(leaf_window);
                             ext.size_signals_block(window);
                             window.meta.change_workspace_by_index(workspace, true);
                             blocked.push(window);
