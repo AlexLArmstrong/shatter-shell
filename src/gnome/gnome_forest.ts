@@ -3,12 +3,20 @@ import Mtk from 'gi://Mtk';
 
 import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
+import type { Forest, MoveBy, MoveByCursor } from '../forest.js';
 import type { Fork } from '../fork.js';
 import type { GShatterWindow } from './g_shatter_window.js';
 
 import * as geom from '../core/geom.js';
+import {
+    type SavedFork,
+    type SavedNode,
+    type SavedPlace,
+    type SavedTree,
+    type WindowId,
+    rebuild_steps,
+} from '../core/saved_state.js';
 import * as ecs from '../ecs.js';
-import { Forest, type ForestJson, type MoveBy, type MoveByCursor } from '../forest.js';
 import * as lib from '../lib.js';
 import * as node from '../node.js';
 import { Result, Ok, Err } from '../result.js';
@@ -18,11 +26,6 @@ import * as tiling from './gnome_tiling_mode.js';
 const { NodeKind } = node;
 import { Log } from '../log.js';
 import { Tags } from '../tags.js';
-
-export type GnomeForestJson = {
-    forest: ForestJson;
-    attached: ecs.StorageStore<Entity>;
-};
 
 /** The GNOME side of the Forest: tiles windows into its trees and lays them out, while auto-tiling is on */
 export class GnomeForest {
@@ -36,19 +39,6 @@ export class GnomeForest {
     ) {
         this.forest = forest;
         this.attached = attached;
-    }
-
-    toJson(): GnomeForestJson {
-        return {
-            forest: this.forest.toJson(),
-            attached: this.attached.toJson(),
-        };
-    }
-
-    static fromJson(ext: Ext, json: GnomeForestJson): GnomeForest {
-        const forest = Forest.fromJson(ext, json.forest);
-        const attached = ext.register_storage(ecs.Storage.fromJson(json.attached));
-        return new GnomeForest(ext, forest, attached);
     }
 
     /** Swap window associations in the auto-tiler
@@ -518,6 +508,116 @@ export class GnomeForest {
 
         this.detach_window(win.entity);
         return this.attach_to_window(attach_to, win, placement);
+    }
+
+    /** Builds saved trees again from the open windows, and puts back where minimized windows return to */
+    rebuild(trees: SavedTree[], places: SavedPlace[], window_of: (id: WindowId) => GShatterWindow | null) {
+        const forks = new Map<number, Fork>();
+        const shapes: Array<[Fork, Clutter.Orientation, number]> = [];
+        const roots: Fork[] = [];
+
+        for (const tree of trees) {
+            for (const step of rebuild_steps(tree)) {
+                const win = window_of(step.kind === 'stack' ? step.onto : step.window);
+                if (!win) continue;
+
+                if (step.kind === 'start') {
+                    this.attach_to_monitor(win, [tree.monitor, tree.workspace], this.ext.settings.get_smart_gaps());
+                    const fork = this.get_parent_fork(win.entity);
+                    if (fork) {
+                        forks.set(step.fork, fork);
+                        roots.push(fork);
+                    }
+                } else if (step.kind === 'split') {
+                    const onto = window_of(step.onto);
+                    const orientation = step.horizontal ? Clutter.Orientation.HORIZONTAL : Clutter.Orientation.VERTICAL;
+                    if (!onto || !this.attach_to_window(onto, win, { orientation, swap: false })) continue;
+                    const fork = this.get_parent_fork(win.entity);
+                    if (fork) {
+                        forks.set(step.fork, fork);
+                        shapes.push([fork, orientation, step.ratio]);
+                    }
+                } else {
+                    this.create_stack(win);
+                    for (const id of step.windows) {
+                        const tab = window_of(id);
+                        if (tab) this.attach_to_window(win, tab, { auto: 0 });
+                    }
+                    const active = window_of(step.active);
+                    const stack = active && this.find_stack(active.entity);
+                    if (active && stack) this.forest.stacks.get(stack[1].inner.idx)?.activate(active.entity);
+                }
+            }
+        }
+
+        for (const [fork, orientation, ratio] of shapes) fork.restore(orientation, ratio);
+        for (const root of roots) this.tile(root, root.area.copy());
+
+        for (const place of places) {
+            const fork = forks.get(place.fork);
+            const win = window_of(place.window);
+            if (!fork || !win) continue;
+            const side = place.left ? fork.left : fork.right;
+            if (!place.stacked) win.was_attached_to = [fork.entity, place.left];
+            else if (side?.inner.kind === NodeKind.STACK) win.was_attached_to = [fork.entity, side.inner.idx];
+        }
+    }
+
+    /** The trees as the user arranged them, and where minimized windows return to */
+    save(id_of: (window: Entity) => WindowId): [SavedTree[], SavedPlace[]] {
+        const ids = new Map<Fork, number>();
+
+        const save_node = (branch: node.Node): SavedNode => {
+            const inner = branch.inner;
+            switch (inner.kind) {
+                case NodeKind.WINDOW:
+                    return { window: id_of(inner.entity) };
+                case NodeKind.STACK:
+                    const active = this.forest.stacks.get(inner.idx)?.active ?? inner.entities[0]!;
+                    return { stack: inner.entities.map(id_of), active: id_of(active) };
+                case NodeKind.FORK:
+                    return { fork: save_fork(this.forest.forks.get(inner.entity)!) };
+            }
+        };
+
+        const save_fork = (fork: Fork): SavedFork => {
+            const id = ids.size;
+            ids.set(fork, id);
+            const length = fork.length();
+            return {
+                id,
+                horizontal: fork.is_horizontal(),
+                ratio: length > 0 ? fork.length_left / length : 0.5,
+                left: save_node(fork.left),
+                right: fork.right && save_node(fork.right),
+            };
+        };
+
+        const trees: SavedTree[] = [];
+        for (const [entity, [monitor, workspace]] of this.forest.toplevel.values()) {
+            const fork = this.forest.forks.get(entity);
+            if (fork) trees.push({ monitor, workspace, root: save_fork(fork) });
+        }
+
+        const places: SavedPlace[] = [];
+        for (const win of this.ext.windows.values()) {
+            if (!win.was_attached_to) continue;
+            const [entity, attachment] = win.was_attached_to;
+            const fork = this.forest.forks.get(entity);
+            const id = fork ? ids.get(fork) : undefined;
+            if (!fork || id === undefined) continue;
+            const window = id_of(win.entity);
+            if (typeof attachment === 'boolean') {
+                places.push({ window, fork: id, left: attachment, stacked: false });
+            } else {
+                const in_stack = (side: node.Node | null) =>
+                    side?.inner.kind === NodeKind.STACK && side.inner.idx === attachment;
+                if (in_stack(fork.left)) places.push({ window, fork: id, left: true, stacked: true });
+                else if (in_stack(fork.right)) places.push({ window, fork: id, left: false, stacked: true });
+            }
+        }
+
+        return [trees, places];
     }
 
     /** Schedules a fork to be reflowed */
