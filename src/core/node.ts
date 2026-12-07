@@ -34,21 +34,34 @@ export interface Layout {
 
 export class NodeLeaf {
     readonly kind: NodeKind.LEAF = NodeKind.LEAF;
-    bar: TabBar | null = null;
     rect: Mtk.Rectangle | null = null;
     parent: Fork | null = null;
 
     private readonly _windows: Array<ShatterWindow>;
     private _active: ShatterWindow;
     private _prev_active: ShatterWindow | null = null;
+    private _bar: TabBar | null = null;
 
     constructor(window: ShatterWindow) {
         this._windows = [window];
         this._active = window;
     }
 
+    get bar(): TabBar | null {
+        return this._bar;
+    }
+
     get tabbed(): boolean {
-        return this.bar !== null;
+        return this._bar !== null;
+    }
+
+    give_tabs(make_bar: (leaf: NodeLeaf) => TabBar) {
+        if (!this._bar) this._bar = make_bar(this);
+    }
+
+    take_tabs() {
+        this._bar?.destroy();
+        this._bar = null;
     }
 
     get windows(): ReadonlyArray<ShatterWindow> {

@@ -30,18 +30,18 @@ export function forest_of(focused: number | null = null) {
     const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }];
     const warnings: Array<string> = [];
     const bars: Array<FakeTabBar> = [];
+    const make_bar = () => {
+        const bar = new FakeTabBar();
+        bars.push(bar);
+        return bar;
+    };
     const forest = new Forest(
         { index_of: w => workspaces.indexOf(w), at: i => workspaces[i] ?? null, active: () => workspaces[0]! },
         new LayoutSizes(1),
         { has_focus: window => window === focused },
         message => warnings.push(message),
-        () => {
-            const bar = new FakeTabBar();
-            bars.push(bar);
-            return bar;
-        },
     );
-    return { forest, bars, warnings, w: windows() };
+    return { forest, bars, make_bar, warnings, w: windows() };
 }
 
 export const source = (tab_height = 0): LayoutSource => ({

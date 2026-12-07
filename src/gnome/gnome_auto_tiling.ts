@@ -5,7 +5,6 @@ import type { ExtensionSettings } from '../settings.js';
 
 import { Forest } from '../core/forest.js';
 import { Log } from '../log.js';
-import { Stack } from '../stack.js';
 import { GnomeForest } from './gnome_forest.js';
 import { MutterWorkspaces } from './mutter_workspaces.js';
 
@@ -26,7 +25,6 @@ export class GnomeAutoTiling {
                 ext.sizes,
                 { has_focus: window => ext.windows.get(window)?.meta.has_focus() ?? false },
                 message => Log.warn(message),
-                leaf => new Stack(ext, leaf),
             ),
         );
     }

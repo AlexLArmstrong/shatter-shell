@@ -18,7 +18,7 @@ const d = window(4);
 
 function drawn(leaf: NodeLeaf): FakeTabBar {
     const bar = new FakeTabBar();
-    leaf.bar = bar;
+    leaf.give_tabs(() => bar);
     return bar;
 }
 
@@ -43,7 +43,7 @@ describe('Node', () => {
 
     test('a tabbed leaf holds its windows in a stack, and has no lone window', () => {
         const leaf = Node.window(a);
-        leaf.inner.bar = new FakeTabBar();
+        leaf.inner.give_tabs(() => new FakeTabBar());
         leaf.inner.insert(b, true);
         assert.equal(leaf.is_in_stack(b.id), true);
         assert.equal(leaf.lone_window(), null);

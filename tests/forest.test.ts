@@ -99,7 +99,7 @@ describe('Forest', () => {
             const leaf = made.top.left.inner;
             assert.ok(leaf.kind === NodeKind.LEAF);
             const bar = new FakeTabBar();
-            leaf.bar = bar;
+            leaf.give_tabs(() => bar);
             return { ...made, leaf, bar };
         }
 
@@ -142,11 +142,11 @@ describe('Forest', () => {
         });
 
         test('a stack that left the tree has no tab bar, even once another stack is made', () => {
-            const { forest, top, leaf, win } = stacked();
+            const { forest, top, leaf, make_bar, win } = stacked();
             forest.attach_fork(top, win(2), false);
             forest.detach(top, 1);
 
-            forest.create_stack(forest.layout(source()), win(2));
+            fork_of(win(2))?.create_stack(forest.layout(source()), 2, make_bar);
 
             assert.equal(leaf.tabbed, false);
             assert.equal(leaf.bar, null);
@@ -196,7 +196,7 @@ describe('Forest', () => {
             for (let seed = 1; seed <= 40; seed++) {
                 const next = random(seed);
                 const pick = <T>(items: Array<T>): T | undefined => items[Math.floor(next() * items.length)];
-                const { forest, w } = forest_of();
+                const { forest, make_bar, w } = forest_of();
                 const all = [...w.values()];
                 const layout = forest.layout(source(20));
 
@@ -225,7 +225,7 @@ describe('Forest', () => {
                             if (fork && win !== undefined) forest.detach(fork, win.id);
                             break;
                         case 3:
-                            if (fork && win !== undefined) forest.unstack(layout, fork, win.id, true);
+                            if (fork && win !== undefined) fork.unstack(layout, win.id, true, make_bar);
                             break;
                         case 4: {
                             const side = fork && win !== undefined ? fork.find_branch(win.id) : null;
@@ -275,107 +275,6 @@ describe('Forest', () => {
                     }
                 }
             }
-        });
-    });
-});
-
-describe('Forest tabs', () => {
-    const layout = (forest: Forest) => forest.layout(source(20));
-    const ids = (leaf: NodeLeaf) => leaf.windows.map(window => window.id);
-
-    test('toggling a lone window gives its leaf tabs and a tab bar', () => {
-        const { forest, bars, top, win } = forest_with_one();
-        forest.attach_window(win(1), win(2), AUTO, false);
-
-        forest.unstack(layout(forest), top, 1, true);
-
-        const leaf = top.left.inner;
-        assert.ok(leaf.kind === NodeKind.LEAF);
-        assert.equal(leaf.tabbed, true);
-        assert.equal(leaf.bar, bars[0]);
-        assert.equal(forest.requested.get(1)?.rect.y, 20);
-    });
-
-    test('toggling a stack of only that window takes its tabs and tab bar', () => {
-        const { forest, bars, top, win } = forest_with_one();
-        forest.attach_window(win(1), win(2), AUTO, false);
-        forest.unstack(layout(forest), top, 1, true);
-
-        forest.unstack(layout(forest), top, 1, true);
-
-        const leaf = top.left.inner;
-        assert.ok(leaf.kind === NodeKind.LEAF);
-        assert.equal(leaf.tabbed, false);
-        assert.equal(bars[0]?.destroyed, true);
-    });
-
-    test('a root fork keeps its only leaf when the leaf loses its tabs', () => {
-        const { forest, top } = forest_with_one();
-        const leaf = top.left.inner;
-        forest.unstack(layout(forest), top, 1, true);
-
-        forest.unstack(layout(forest), top, 1, true);
-
-        assert.equal(top.left.inner, leaf);
-        assert.equal(top.right, null);
-        assert.equal(top.detached, false);
-        assert.deepEqual(
-            [...forest.trees].map(tree => tree.root),
-            [top],
-        );
-    });
-
-    test('a stack of several windows keeps its tabs', () => {
-        const { forest, top, win } = forest_with_one();
-        forest.attach_window(win(1), win(2), AUTO, false);
-        forest.create_stack(layout(forest), win(1));
-        forest.attach_window(win(1), win(3), AUTO, true);
-
-        forest.unstack(layout(forest), top, 1, true);
-
-        const leaf = top.left.inner;
-        assert.ok(leaf.kind === NodeKind.LEAF);
-        assert.equal(leaf.tabbed, true);
-        assert.deepEqual(ids(leaf), [1, 3]);
-    });
-
-    test('create_stack gives a window that is not stacked tabs, and leaves others alone', () => {
-        const { forest, bars, top, win } = forest_with_one();
-        forest.attach_window(win(1), win(2), AUTO, false);
-
-        forest.create_stack(layout(forest), win(2));
-        forest.create_stack(layout(forest), win(2));
-        forest.create_stack(layout(forest), win(9));
-
-        assert.equal(bars.length, 1);
-        assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, true);
-    });
-
-    describe('of a right leaf', () => {
-        const layout = (forest: Forest) => forest.layout(source(20));
-
-        test('toggling the right window of a fork gives it tabs, and again takes them', () => {
-            const { forest, bars, top, win } = forest_with_one();
-            forest.attach_window(win(1), win(2), AUTO, false);
-
-            forest.unstack(layout(forest), top, 2, true);
-            const leaf = top.right?.inner;
-            assert.ok(leaf?.kind === NodeKind.LEAF);
-            assert.equal(leaf.tabbed, true);
-            assert.equal(leaf.bar, bars[0]);
-            assert.equal(forest.requested.get(2)?.rect.y, 20);
-
-            forest.unstack(layout(forest), top, 2, true);
-            assert.equal(leaf.tabbed, false);
-            assert.equal(bars[0]?.destroyed, true);
-            assert.equal(leaf.bar, null);
-        });
-
-        test('toggling off a window that has no tabs does nothing', () => {
-            const { forest, top, win } = forest_with_one();
-            forest.attach_window(win(1), win(2), AUTO, false);
-            forest.unstack(layout(forest), top, 2, false);
-            assert.equal(top.right?.inner.kind === NodeKind.LEAF && top.right.inner.tabbed, false);
         });
     });
 });

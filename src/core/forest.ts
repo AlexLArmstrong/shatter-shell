@@ -56,7 +56,6 @@ export class Forest {
         private readonly sizes: LayoutSizes,
         private readonly windows: WindowStates,
         private readonly warn: (message: string) => void,
-        private readonly make_bar: (leaf: Node.NodeLeaf) => Node.TabBar,
     ) {
         this.trees = new Trees(workspaces, (window, area, tree) =>
             this.create_fork(Node.Node.window(window), null, area, tree),
@@ -243,7 +242,7 @@ export class Forest {
             stack_detach = true;
             branch.inner.remove(window);
         } else if (branch?.is_leaf()) {
-            this.remove_tabs(branch.inner);
+            branch.inner.take_tabs();
 
             if (on_left) {
                 if (parent && fork.right) {
@@ -323,50 +322,6 @@ export class Forest {
         };
     }
 
-    add_tabs(leaf: Node.NodeLeaf) {
-        if (leaf.tabbed) return;
-
-        leaf.bar = this.make_bar(leaf);
-    }
-
-    remove_tabs(leaf: Node.NodeLeaf) {
-        leaf.bar?.destroy();
-        leaf.bar = null;
-    }
-
-    /** Toggles the tabs of the leaf of `fork` that holds `window` */
-    unstack(layout: Node.Layout, fork: Fork.Fork, window: WindowId, toggled: boolean) {
-        if (toggled && fork.left.is_window(window)) {
-            this.add_tabs(fork.left.inner);
-            fork.measure(layout, fork.area);
-        } else if (fork.left.is_in_stack(window)) {
-            if (fork.left.inner.windows.length === 1) {
-                this.remove_tabs(fork.left.inner);
-                fork.measure(layout, fork.area);
-                if (!fork.right) this.reassign_to_parent(fork, fork.left);
-            }
-        } else if (toggled && fork.right && fork.right.is_window(window)) {
-            this.add_tabs(fork.right.inner);
-            fork.measure(layout, fork.area);
-        } else if (fork.right && fork.right.is_in_stack(window)) {
-            if (fork.right.inner.windows.length === 1) {
-                this.remove_tabs(fork.right.inner);
-                fork.measure(layout, fork.area);
-            }
-        }
-    }
-
-    create_stack(layout: Node.Layout, window: ShatterWindow) {
-        const fork = window.leaf?.parent ?? null;
-        if (!fork) return;
-
-        const leaf = fork.left.is_window(window.id) ? fork.left : fork.right?.is_window(window.id) ? fork.right : null;
-        if (!leaf) return;
-
-        this.add_tabs(leaf.inner);
-        fork.measure(layout, fork.area);
-    }
-
     /** Records window movements which have been queued. */
     private record(window_id: WindowId, parent: Fork.Fork, rect: Mtk.Rectangle) {
         this.requested.set(window_id, {
@@ -390,19 +345,6 @@ export class Forest {
         this.delete_fork(child);
 
         return parent;
-    }
-
-    reassign_to_parent(child: Fork.Fork, reassign: Node.Node) {
-        const p_fork = child.parent;
-        if (p_fork) {
-            if (p_fork.left.is_fork(child)) {
-                p_fork.left = reassign;
-            } else {
-                p_fork.right = reassign;
-            }
-
-            this.delete_fork(child);
-        }
     }
 
     private reassign_children_to_parent(p_fork: Fork.Fork, c_fork: Fork.Fork) {

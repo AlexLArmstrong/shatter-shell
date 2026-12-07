@@ -11,6 +11,7 @@ import { Direction, drop_action, drop_placement, swaps } from '../core/placement
 import { type SavedFork, type SavedNode, type SavedPlace, type SavedTree, rebuild_steps } from '../core/saved_state.js';
 import * as lib from '../lib.js';
 import { Result, Ok, Err } from '../result.js';
+import { Stack } from '../stack.js';
 
 const { NodeKind } = node;
 import { Log } from '../log.js';
@@ -18,6 +19,8 @@ import { Log } from '../log.js';
 /** The GNOME side of the Forest: tiles windows into its trees and lays them out, while auto-tiling is on */
 export class GnomeForest {
     forest: Forest;
+
+    private readonly make_bar = (leaf: node.NodeLeaf) => new Stack(this.ext, leaf);
 
     constructor(
         private readonly ext: Ext,
@@ -166,7 +169,7 @@ export class GnomeForest {
                     for (const window of node.inner.windows) {
                         this.ext.restore_place(window.id);
                     }
-                    this.forest.remove_tabs(node.inner);
+                    node.inner.take_tabs();
                 }
             }
         }
@@ -577,13 +580,13 @@ export class GnomeForest {
     }
 
     unstack(fork: Fork, win: GShatterWindow, toggled: boolean = false) {
-        this.forest.unstack(this.ext.gnome_layout.layout(this.forest), fork, win.id, toggled);
+        fork.unstack(this.ext.gnome_layout.layout(this.forest), win.id, toggled, this.make_bar);
 
         this.tile(fork, fork.area);
     }
 
     create_stack(window: GShatterWindow) {
-        this.forest.create_stack(this.ext.gnome_layout.layout(this.forest), window);
+        window.leaf?.parent?.create_stack(this.ext.gnome_layout.layout(this.forest), window.id, this.make_bar);
     }
 
     windows_are_siblings(a: GShatterWindow, b: GShatterWindow): Fork | null {

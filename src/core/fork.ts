@@ -1,7 +1,7 @@
 import Mtk from 'gi://Mtk';
 
 import type { LayoutSizes } from './layout_sizes.js';
-import type { Layout, Node, NodeLeaf } from './node.js';
+import type { Layout, Node, NodeLeaf, TabBar } from './node.js';
 import type { ShatterWindow } from './shatter_window.js';
 import type { Tree } from './tree.js';
 
@@ -203,6 +203,35 @@ export class Fork {
 
         const leaf = branch.inner;
         return () => leaf.replace(a.id, b);
+    }
+
+    /** Toggles the tabs of the leaf that holds `window` */
+    unstack(layout: Layout, window: WindowId, toggled: boolean, make_bar: (leaf: NodeLeaf) => TabBar) {
+        if (toggled && this.left.is_window(window)) {
+            this.left.inner.give_tabs(make_bar);
+            this.measure(layout, this.area);
+        } else if (this.left.is_in_stack(window)) {
+            if (this.left.inner.windows.length === 1) {
+                this.left.inner.take_tabs();
+                this.measure(layout, this.area);
+            }
+        } else if (toggled && this.right && this.right.is_window(window)) {
+            this.right.inner.give_tabs(make_bar);
+            this.measure(layout, this.area);
+        } else if (this.right && this.right.is_in_stack(window)) {
+            if (this.right.inner.windows.length === 1) {
+                this.right.inner.take_tabs();
+                this.measure(layout, this.area);
+            }
+        }
+    }
+
+    create_stack(layout: Layout, window: WindowId, make_bar: (leaf: NodeLeaf) => TabBar) {
+        const leaf = this.left.is_window(window) ? this.left : this.right?.is_window(window) ? this.right : null;
+        if (!leaf) return;
+
+        leaf.inner.give_tabs(make_bar);
+        this.measure(layout, this.area);
     }
 
     /** Sets a new area for this fork */
