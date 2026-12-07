@@ -309,6 +309,22 @@ describe('Forest tabs', () => {
         assert.equal(bars[0]?.destroyed, true);
     });
 
+    test('a root fork keeps its only leaf when the leaf loses its tabs', () => {
+        const { forest, top } = forest_with_one();
+        const leaf = top.left.inner;
+        forest.unstack(layout(forest), top, 1, true);
+
+        forest.unstack(layout(forest), top, 1, true);
+
+        assert.equal(top.left.inner, leaf);
+        assert.equal(top.right, null);
+        assert.equal(top.detached, false);
+        assert.deepEqual(
+            [...forest.trees].map(tree => tree.root),
+            [top],
+        );
+    });
+
     test('a stack of several windows keeps its tabs', () => {
         const { forest, top, win } = forest_with_one();
         forest.attach_window(win(1), win(2), AUTO, false);
