@@ -51,9 +51,9 @@ export class GnomeForest {
             b_win = active;
         }
 
-        const a_fn = a_fork.replace_window(this, a_win, b_win);
+        const a_fn = a_fork.replace_window(a_win, b_win);
 
-        const b_fn = b_fork.replace_window(this, b_win, a_win);
+        const b_fn = b_fork.replace_window(b_win, a_win);
 
         if (a_fn) a_fn();
         if (b_fn) b_fn();
@@ -102,7 +102,7 @@ export class GnomeForest {
         move_by: MoveBy,
         stack_from_left: boolean = true,
     ): boolean {
-        const attached = this.forest.attach_window(this, attachee, attacher, move_by, stack_from_left);
+        const attached = this.forest.attach_window(attachee, attacher, move_by, stack_from_left);
 
         if (attached) {
             this.ext.remember_place(attacher.id);
@@ -182,7 +182,7 @@ export class GnomeForest {
 
         const prev_fork = win.leaf?.parent ?? null;
         if (prev_fork) {
-            const reflow_fork = this.forest.detach(this, prev_fork, win.id);
+            const reflow_fork = this.forest.detach(prev_fork, win.id);
             this.ext.restore_place(win.id);
 
             if (reflow_fork) {
@@ -450,7 +450,7 @@ export class GnomeForest {
                     }
                     const active = window_of(step.active);
                     const stack = active && this.find_stack(active);
-                    if (active && stack) stack[1].inner.activate(this, active.id);
+                    if (active && stack) stack[1].inner.activate(active.id);
                 }
             }
         }
@@ -584,10 +584,6 @@ export class GnomeForest {
 
     create_stack(window: GShatterWindow) {
         this.forest.create_stack(this.ext.gnome_layout.layout(this.forest), window);
-    }
-
-    update_stack(stack: node.NodeLeaf) {
-        stack.bar?.update();
     }
 
     windows_are_siblings(a: GShatterWindow, b: GShatterWindow): Fork | null {

@@ -1,7 +1,7 @@
 import Mtk from 'gi://Mtk';
 
 import type { LayoutSizes } from './layout_sizes.js';
-import type { Layout, Node, NodeLeaf, TabBars } from './node.js';
+import type { Layout, Node, NodeLeaf } from './node.js';
 import type { ShatterWindow } from './shatter_window.js';
 import type { Tree } from './tree.js';
 
@@ -197,12 +197,12 @@ export class Fork {
     }
 
     /** Replaces the association of a window in a fork with another */
-    replace_window(tabs: TabBars, a: ShatterWindow, b: ShatterWindow): (() => void) | null {
+    replace_window(a: ShatterWindow, b: ShatterWindow): (() => void) | null {
         const branch = this.left.has(a.id) ? this.left : this.right?.has(a.id) ? this.right : null;
         if (!branch?.is_leaf()) return null;
 
         const leaf = branch.inner;
-        return () => leaf.replace(tabs, a.id, b);
+        return () => leaf.replace(a.id, b);
     }
 
     /** Sets a new area for this fork */

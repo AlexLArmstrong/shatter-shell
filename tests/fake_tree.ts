@@ -1,7 +1,7 @@
 import Mtk from 'gi://Mtk';
 
 import type { Fork } from '../src/core/fork.js';
-import type { NodeLeaf, TabBar, TabBars } from '../src/core/node.js';
+import type { TabBar } from '../src/core/node.js';
 import type { ShatterWindow } from '../src/core/shatter_window.js';
 
 import { Forest, type LayoutSource } from '../src/core/forest.js';
@@ -28,10 +28,8 @@ export function windows(): Map<number, ShatterWindow> {
 
 export function forest_of(focused: number | null = null) {
     const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }];
-    const updated: Array<NodeLeaf> = [];
     const warnings: Array<string> = [];
     const bars: Array<FakeTabBar> = [];
-    const tabs: TabBars = { update_stack: leaf => updated.push(leaf) };
     const forest = new Forest(
         { index_of: w => workspaces.indexOf(w), at: i => workspaces[i] ?? null, active: () => workspaces[0]! },
         new LayoutSizes(1),
@@ -43,7 +41,7 @@ export function forest_of(focused: number | null = null) {
             return bar;
         },
     );
-    return { forest, tabs, bars, updated, warnings, w: windows() };
+    return { forest, bars, warnings, w: windows() };
 }
 
 export const source = (tab_height = 0): LayoutSource => ({

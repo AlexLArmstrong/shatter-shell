@@ -2,7 +2,7 @@ import Mtk from 'gi://Mtk';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import type { Layout, NodeLeaf, TabBars } from '../src/core/node.js';
+import type { Layout, NodeLeaf } from '../src/core/node.js';
 import type { ShatterWindow } from '../src/core/shatter_window.js';
 
 import { Fork } from '../src/core/fork.js';
@@ -78,7 +78,7 @@ const two_windows = (orientation = Orientation.HORIZONTAL) =>
 function stack_of(...windows: Array<ShatterWindow>): Node<NodeLeaf> {
     const leaf = Node.window(windows[0]!);
     leaf.inner.bar = new FakeTabBar();
-    for (const other of windows.slice(1)) leaf.inner.insert(null, other, true);
+    for (const other of windows.slice(1)) leaf.inner.insert(other, true);
     return leaf;
 }
 
@@ -224,16 +224,9 @@ describe('Fork', () => {
     });
 
     describe('replace_window', () => {
-        class FakeTabBars implements TabBars {
-            updated: Array<NodeLeaf> = [];
-            update_stack(leaf: NodeLeaf) {
-                this.updated.push(leaf);
-            }
-        }
-
         test('puts another window in the place of a lone one, once called', () => {
             const fork = two_windows();
-            const replace = fork.replace_window(new FakeTabBars(), window(2), window(9));
+            const replace = fork.replace_window(window(2), window(9));
             assert.ok(replace);
             assert.equal(fork.right?.is_window(2), true);
 
@@ -244,16 +237,17 @@ describe('Fork', () => {
         test('in a stack, also draws its tab bar again', () => {
             const stacked = stack_of(window(1), window(3));
             const fork = root(stacked, Node.window(window(2)));
-            const tabs = new FakeTabBars();
+            const bar = new FakeTabBar();
+            stacked.inner.bar = bar;
 
-            fork.replace_window(tabs, window(3), window(9))?.();
+            fork.replace_window(window(3), window(9))?.();
 
             assert.deepEqual(ids(stacked.inner), [1, 9]);
-            assert.deepEqual(tabs.updated, [stacked.inner]);
+            assert.equal(bar.updates, 1);
         });
 
         test('nothing for a window that is in neither branch', () => {
-            assert.equal(two_windows().replace_window(new FakeTabBars(), window(9), window(8)), null);
+            assert.equal(two_windows().replace_window(window(9), window(8)), null);
         });
     });
 

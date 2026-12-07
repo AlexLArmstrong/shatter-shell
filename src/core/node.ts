@@ -13,10 +13,6 @@ export interface NodeFork {
     fork: Fork;
 }
 
-export interface TabBars {
-    update_stack(stack: NodeLeaf): void;
-}
-
 export interface TabBar {
     update(): void;
     destroy(): void;
@@ -72,7 +68,7 @@ export class NodeLeaf {
         return idx === -1 ? null : idx;
     }
 
-    activate(tabs: TabBars | null, window_id: WindowId) {
+    activate(window_id: WindowId) {
         const idx = this.find(window_id);
         const window = idx === null ? undefined : this._windows[idx];
         if (!window) return;
@@ -82,10 +78,10 @@ export class NodeLeaf {
             this._active = window;
         }
 
-        tabs?.update_stack(this);
+        this.bar?.update();
     }
 
-    insert(tabs: TabBars | null, window: ShatterWindow, at_end: boolean) {
+    insert(window: ShatterWindow, at_end: boolean) {
         if (at_end) {
             this._windows.push(window);
         } else {
@@ -93,10 +89,10 @@ export class NodeLeaf {
         }
         this.parent?.hold_window(this, window);
 
-        tabs?.update_stack(this);
+        this.bar?.update();
     }
 
-    remove(tabs: TabBars | null, window_id: WindowId): number | null {
+    remove(window_id: WindowId): number | null {
         const idx = this.find(window_id);
         if (idx === null) return null;
 
@@ -112,11 +108,11 @@ export class NodeLeaf {
             this._prev_active = null;
         }
 
-        tabs?.update_stack(this);
+        this.bar?.update();
         return idx;
     }
 
-    replace(tabs: TabBars | null, old: WindowId, window: ShatterWindow) {
+    replace(old: WindowId, window: ShatterWindow) {
         const idx = this.find(old);
         const previous = idx === null ? undefined : this._windows[idx];
         if (idx === null || !previous) return;
@@ -128,43 +124,43 @@ export class NodeLeaf {
         if (this._active === previous) this._active = window;
         if (this._prev_active === previous) this._prev_active = window;
 
-        tabs?.update_stack(this);
+        this.bar?.update();
     }
 
-    move_left(tabs: TabBars | null, window_id: WindowId): boolean {
+    move_left(window_id: WindowId): boolean {
         const idx = this.find(window_id);
         if (idx === null) return false;
 
         if (idx === 0) {
-            this.remove(tabs, window_id);
+            this.remove(window_id);
             return false;
         }
 
-        this.swap(tabs, idx - 1, idx);
+        this.swap(idx - 1, idx);
         return true;
     }
 
-    move_right(tabs: TabBars | null, window_id: WindowId): boolean {
+    move_right(window_id: WindowId): boolean {
         const idx = this.find(window_id);
         if (idx === null) return false;
 
         if (idx === this._windows.length - 1) {
-            this.remove(tabs, window_id);
+            this.remove(window_id);
             return false;
         }
 
-        this.swap(tabs, idx + 1, idx);
+        this.swap(idx + 1, idx);
         return true;
     }
 
-    private swap(tabs: TabBars | null, from: number, to: number) {
+    private swap(from: number, to: number) {
         const a = this._windows[from];
         const b = this._windows[to];
         if (a === undefined || b === undefined) return;
 
         this._windows[from] = b;
         this._windows[to] = a;
-        tabs?.update_stack(this);
+        this.bar?.update();
     }
 }
 

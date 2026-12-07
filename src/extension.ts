@@ -461,7 +461,7 @@ export class Ext {
                 if (id !== null) {
                     const next = select(id, stack);
                     if (next !== null && next !== undefined) {
-                        stack.activate(this.gnome_forest, next);
+                        stack.activate(next);
                         const window = this.windows.get(next);
                         if (window) {
                             window.request_activate();
@@ -644,7 +644,7 @@ export class Ext {
 
         // Update the active tab in the stack.
         if (null !== this.gnome_forest && null !== win.stack) {
-            win.stack.activate(this.gnome_forest, win.id);
+            win.stack.activate(win.id);
         }
 
         this.unmaximize_workspace(win);
@@ -835,8 +835,8 @@ export class Ext {
                                     const stack_node: node.NodeLeaf = stack_info[1].inner;
 
                                     this.remember_place(win.id);
-                                    stack_node.insert(gnome_forest, win, true);
-                                    attachment.activate(gnome_forest, win.id);
+                                    stack_node.insert(win, true);
+                                    attachment.activate(win.id);
                                     gnome_forest.tile(fork, fork.area);
                                     return;
                                 }

@@ -35,10 +35,10 @@ describe('Trees', () => {
     });
 
     test('the lone trees are those of one window, with their monitors', () => {
-        const { forest, tabs, w } = forest_of();
+        const { forest, w } = forest_of();
         forest.trees.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(0)], true);
         const b = forest.trees.add_tree(w.get(2)!, at(0, 0, 100, 100), [monitorID(1), workspaceID(0)], false).root;
-        forest.attach_window(tabs, w.get(1)!, w.get(3)!, AUTO, false);
+        forest.attach_window(w.get(1)!, w.get(3)!, AUTO, false);
 
         assert.deepEqual([...forest.trees.lone_trees()], [[b, 1]]);
     });
