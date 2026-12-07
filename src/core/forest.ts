@@ -269,7 +269,7 @@ export class Forest<B extends TabBar = TabBar> {
             stack_detach = true;
             branch.inner.remove(tabs, window);
         } else if (branch?.is_leaf()) {
-            if (branch.inner.idx !== null) this.stacks.remove(branch.inner.idx)?.destroy();
+            this.remove_tabs(branch.inner);
 
             if (on_left) {
                 if (parent && fork.right) {

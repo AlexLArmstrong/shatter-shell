@@ -141,6 +141,18 @@ describe('Forest', () => {
             assert.equal(lone(top, 'left'), 2);
             assert.equal(bar.destroyed, true);
         });
+
+        test('a stack that left the tree has no tab bar, even once another stack is made', () => {
+            const { forest, tabs, top, leaf, win } = stacked();
+            forest.attach_fork(top, win(2), false);
+            forest.detach(tabs, top, 1);
+            const other = new FakeTabBar();
+
+            forest.create_stack(forest.layout(source()), win(2), () => other);
+
+            assert.equal(leaf.tabbed, false);
+            assert.equal(forest.view_of(leaf), null);
+        });
     });
 
     test('iter walks every branch of the tree below a fork', () => {
