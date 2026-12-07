@@ -26,23 +26,9 @@ export class GnomeAutoTiling {
         );
     }
 
-    /** Re-initializes auto-tiling after restoring from a saved state. */
+    /** Turns auto-tiling back on at startup if the setting says so */
     restore() {
-        const { ext, settings } = this;
-        if (settings.get_tile_by_default()) {
-            if (ext.gnome_forest) {
-                settings.set_edge_tiling(false);
-                ext.gnome_forest.forest
-                    .connect_on_attach(ext.on_tile_attach.bind(ext))
-                    .connect_on_detach(ext.on_tile_detach.bind(ext));
-            } else {
-                this.on();
-            }
-        } else {
-            if (ext.gnome_forest) {
-                this.off();
-            }
-        }
+        if (this.settings.get_tile_by_default()) this.on();
     }
 
     /** Switches auto-tiling off if it's on, and on if it's off */
@@ -79,17 +65,32 @@ export class GnomeAutoTiling {
 
     /** Switches auto-tiling on and tiles the open windows */
     on() {
+        this.start();
+        this.tile_open_windows();
+    }
+
+    /** Switches auto-tiling on with no window tiled yet */
+    start(): GnomeForest {
         const { ext, settings } = this;
         settings.set_edge_tiling(false);
-
-        const original_workspace = ext.active_workspace();
 
         const gnome_forest = this.create();
         ext.gnome_forest = gnome_forest;
 
         settings.set_tile_by_default(true);
+        return gnome_forest;
+    }
+
+    /** Tiles the open windows that aren't tiled yet */
+    tile_open_windows() {
+        const { ext } = this;
+        const gnome_forest = ext.gnome_forest;
+        if (!gnome_forest) return;
+
+        const original_workspace = ext.active_workspace();
 
         for (const window of ext.windows.values()) {
+            if (gnome_forest.attached.contains(window.entity)) continue;
             if (!window.is_tilable()) continue;
             if (!window.meta.get_compositor_private<Meta.WindowActor | null>()) continue;
             if (window.meta.minimized) continue;
