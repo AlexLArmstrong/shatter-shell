@@ -2,18 +2,14 @@ import Mtk from 'gi://Mtk';
 
 import type { LayoutSizes } from '../layout_sizes.js';
 import type { ShatterWindow } from '../shatter_window.js';
-import type { TabBar } from './tab_bar.js';
 import type { WindowStates } from './window_states.js';
 import type { WorkspaceList } from './workspace_list.js';
 
-import * as arena from '../arena.js';
 import * as Fork from './fork.js';
 import * as Node from './node.js';
 import { Orientation } from './orientation.js';
 import { place, place_by_keyboard } from './placement.js';
 import { Tree } from './tree.js';
-
-const { Arena } = arena;
 
 export interface MoveByCursor {
     orientation: Orientation;
@@ -45,7 +41,7 @@ export type ForestJson = {
  * forks will be dynamically removed and created to accomodate the new
  * arrangement.
  */
-export class Forest<B extends TabBar = TabBar> {
+export class Forest {
     constructor(
         private readonly workspaces: WorkspaceList,
         private readonly sizes: LayoutSizes,
@@ -54,8 +50,6 @@ export class Forest<B extends TabBar = TabBar> {
     ) {}
 
     private readonly _trees = new Set<Tree>();
-
-    stacks: arena.Arena<B> = new Arena();
 
     toJson(): ForestJson {
         return {
@@ -69,22 +63,22 @@ export class Forest<B extends TabBar = TabBar> {
 
     /**
      * Revives saved trees into this empty forest. Fills `revived` with each
-     * revived fork by the id it was saved with, and returns the tabbed leaves
-     * by their stack's slot.
+     * revived fork by the id it was saved with, and returns the leaves that
+     * had tabs.
      */
     revive(
         json: ForestJson,
         window_of: (id: WindowID) => ShatterWindow | null,
         revived: Map<number, Fork.Fork>,
-    ): Map<number, Node.NodeLeaf> {
-        const stacks = new Map<number, Node.NodeLeaf>();
+    ): Node.NodeLeaf[] {
+        const tabbed: Node.NodeLeaf[] = [];
 
         // Windows closed while the extension was off are left out, and a fork that
         // loses a branch to them gives way to its other branch
         const revive = (json: Node.NodeJson, tree: Tree): Node.Node | null => {
             if (json.kind === 'fork') return revive_fork(json, tree, false);
             const leaf = Node.NodeLeaf.fromJson(json, window_of);
-            if (leaf && leaf.idx !== null) stacks.set(leaf.idx, leaf);
+            if (leaf && json.tabbed) tabbed.push(leaf);
             return leaf;
         };
 
@@ -124,11 +118,7 @@ export class Forest<B extends TabBar = TabBar> {
             this._trees.add(tree);
         }
 
-        return stacks;
-    }
-
-    view_of(leaf: Node.NodeLeaf): B | null {
-        return leaf.idx === null ? null : this.stacks.get(leaf.idx);
+        return tabbed;
     }
 
     attach_fork(fork: Fork.Fork, window: ShatterWindow, is_left: boolean) {
@@ -157,11 +147,6 @@ export class Forest<B extends TabBar = TabBar> {
         window: ShatterWindow,
         stack_from_left: boolean,
     ): Fork.Fork | null {
-        if (!stack.bar) {
-            this.warn('attempted to attach to stack that does not exist');
-            return null;
-        }
-
         stack.insert(window, stack_from_left);
         if (this.windows.has_focus(window.id)) stack.activate(window.id);
 
@@ -262,7 +247,6 @@ export class Forest<B extends TabBar = TabBar> {
             stack_detach = true;
             branch.remove(window);
         } else if (branch) {
-            if (branch.idx !== null) this.stacks.remove(branch.idx);
             branch.take_tabs();
 
             if (on_left) {

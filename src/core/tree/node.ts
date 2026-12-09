@@ -12,7 +12,6 @@ export type Node = Fork | NodeLeaf;
 
 /** A window, or windows shown one at a time under a tab bar */
 export class NodeLeaf {
-    idx: number | null = null;
     rect: Mtk.Rectangle | null = null;
     parent: Fork | null = null;
 
@@ -29,7 +28,7 @@ export class NodeLeaf {
     toJson(): LeafJson {
         return {
             kind: 'leaf',
-            idx: this.idx,
+            tabbed: this.tabbed,
             ids: this.windows.map(window => window.id),
             active: this.active.id,
             rect: this.rect ? rectToJson(this.rect) : undefined,
@@ -47,7 +46,6 @@ export class NodeLeaf {
         const at = windows.indexOf(active);
         for (const window of windows.slice(0, at).toReversed()) leaf.insert(window, false);
         for (const window of windows.slice(at + 1)) leaf.insert(window, true);
-        leaf.idx = json.idx;
         leaf.rect = json.rect ? rectFromJson(json.rect) : null;
         return leaf;
     }
@@ -228,7 +226,7 @@ export class NodeLeaf {
 
 export type LeafJson = {
     kind: 'leaf';
-    idx: number | null;
+    tabbed: boolean;
     ids: Array<WindowID>;
     active: WindowID;
     rect?: MtkRectangleJson;

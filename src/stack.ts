@@ -15,8 +15,6 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
-import { type MtkRectangleJson, rectFromJson, rectToJson } from './core/geom.js';
-
 enum TabActive {
     active,
     inactive,
@@ -140,10 +138,6 @@ const TabButton = GObject.registerClass(
     },
 );
 
-export type StackJson = {
-    rect: MtkRectangleJson;
-};
-
 export class Stack implements TabBar {
     ext: Ext;
 
@@ -192,18 +186,6 @@ export class Stack implements TabBar {
         this.reposition();
 
         this.tabs_destroy = this.widgets.tabs.connect('destroy', () => this.recreate_widgets());
-    }
-
-    toJson(): StackJson {
-        return { rect: rectToJson(this.rect) };
-    }
-
-    static fromJson(ext: Ext, json: StackJson, node: NodeLeaf): Stack {
-        const stack = new Stack(ext, node);
-        node.give_tabs(() => stack);
-        stack.sync();
-        stack.update_positions(rectFromJson(json.rect));
-        return stack;
     }
 
     get active(): WindowID {
