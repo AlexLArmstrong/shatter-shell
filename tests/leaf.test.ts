@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import type { ShatterWindow } from '../src/core/shatter_window.js';
 import type { TabBar } from '../src/core/tree/tab_bar.js';
 
-import { NodeLeaf } from '../src/core/tree/node.js';
+import { Leaf } from '../src/core/tree/leaf.js';
 import { FakeTabBar } from './fake_tree.js';
 
 function window(id: number): ShatterWindow {
@@ -27,18 +27,18 @@ function counting(): TabBar & { count: number } {
     };
 }
 
-function three(): NodeLeaf {
-    const leaf = new NodeLeaf(a);
+function three(): Leaf {
+    const leaf = new Leaf(a);
     leaf.insert(b, true);
     leaf.insert(c, true);
     return leaf;
 }
 
-const ids = (leaf: NodeLeaf) => leaf.windows.map(window => window.id);
+const ids = (leaf: Leaf) => leaf.windows.map(window => window.id);
 
 describe('Node', () => {
     test('a window is a leaf of one window, without tabs', () => {
-        const leaf = new NodeLeaf(a);
+        const leaf = new Leaf(a);
         assert.equal(leaf.has(a.id), true);
         assert.equal(leaf.has(b.id), false);
         assert.equal(leaf.tabbed, false);
@@ -46,7 +46,7 @@ describe('Node', () => {
     });
 
     test('a tabbed leaf holds its windows in a stack, and has no lone window', () => {
-        const leaf = new NodeLeaf(a);
+        const leaf = new Leaf(a);
         leaf.give_tabs(counting);
         leaf.insert(b, true);
         assert.equal(leaf.has(b.id) && leaf.tabbed, true);
@@ -54,7 +54,7 @@ describe('Node', () => {
     });
 
     test('has tabs exactly while it has a bar, which goes with its tabs', () => {
-        const leaf = new NodeLeaf(a);
+        const leaf = new Leaf(a);
         const bar = new FakeTabBar();
         leaf.give_tabs(() => bar);
         leaf.give_tabs(() => new FakeTabBar());
@@ -67,16 +67,16 @@ describe('Node', () => {
     });
 });
 
-describe('NodeLeaf', () => {
+describe('Leaf', () => {
     test('starts with its one window, shown', () => {
-        const leaf = new NodeLeaf(a);
+        const leaf = new Leaf(a);
         assert.deepEqual(ids(leaf), [a.id]);
         assert.equal(leaf.active, a);
         assert.equal(leaf.prev_active, null);
     });
 
     test('inserts at either end, behind the window that is shown', () => {
-        const leaf = new NodeLeaf(a);
+        const leaf = new Leaf(a);
         const tabs = counting();
         leaf.give_tabs(() => tabs);
         leaf.insert(b, true);
@@ -152,7 +152,7 @@ describe('NodeLeaf', () => {
     });
 
     test('removing the last tab while it is shown shows the tab before it', () => {
-        const leaf = new NodeLeaf(c);
+        const leaf = new Leaf(c);
         leaf.insert(a, false);
         leaf.insert(b, true);
         leaf.activate(b.id);

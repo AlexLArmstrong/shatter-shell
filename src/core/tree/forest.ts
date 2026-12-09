@@ -6,7 +6,7 @@ import type { WindowStates } from './window_states.js';
 import type { WorkspaceList } from './workspace_list.js';
 
 import * as Fork from './fork.js';
-import * as Node from './node.js';
+import { Leaf } from './leaf.js';
 import { Orientation } from './orientation.js';
 import { place, place_by_keyboard } from './placement.js';
 import { Tree } from './tree.js';
@@ -70,19 +70,19 @@ export class Forest {
         json: ForestJson,
         window_of: (id: WindowID) => ShatterWindow | null,
         revived: Map<number, Fork.Fork>,
-    ): Node.NodeLeaf[] {
-        const tabbed: Node.NodeLeaf[] = [];
+    ): Leaf[] {
+        const tabbed: Leaf[] = [];
 
         // Windows closed while the extension was off are left out, and a fork that
         // loses a branch to them gives way to its other branch
-        const revive = (json: Node.NodeJson, tree: Tree): Node.Node | null => {
+        const revive = (json: Fork.NodeJson, tree: Tree): Fork.Node | null => {
             if (json.kind === 'fork') return revive_fork(json, tree, false);
-            const leaf = Node.NodeLeaf.fromJson(json, window_of);
+            const leaf = Leaf.fromJson(json, window_of);
             if (leaf && json.tabbed) tabbed.push(leaf);
             return leaf;
         };
 
-        const revive_fork = (json: Fork.ForkJson, tree: Tree, root: boolean): Node.Node | null => {
+        const revive_fork = (json: Fork.ForkJson, tree: Tree, root: boolean): Fork.Node | null => {
             const left = revive(json.left, tree);
             const right = json.right ? revive(json.right, tree) : null;
             const rest = left ?? right;
@@ -90,7 +90,7 @@ export class Forest {
             if (!rest || (!whole && !root)) return rest;
 
             // A root that keeps only a fork takes that fork's branches, as detaching does
-            let branches: [Node.Node, Node.Node | null] = whole ? [rest, right] : [rest, null];
+            let branches: [Fork.Node, Fork.Node | null] = whole ? [rest, right] : [rest, null];
             if (!whole && rest instanceof Fork.Fork) {
                 branches = [rest.left, rest.right];
                 const saved = left ? json.left : json.right;
@@ -102,7 +102,7 @@ export class Forest {
             return fork;
         };
 
-        const open = (json: Node.NodeJson): boolean =>
+        const open = (json: Fork.NodeJson): boolean =>
             json.kind === 'fork'
                 ? open(json.left) || (json.right !== undefined && open(json.right))
                 : json.ids.some(id => window_of(id) !== null);
@@ -122,7 +122,7 @@ export class Forest {
     }
 
     attach_fork(fork: Fork.Fork, window: ShatterWindow, is_left: boolean) {
-        const node = new Node.NodeLeaf(window);
+        const node = new Leaf(window);
 
         if (is_left) {
             if (fork.right) {
@@ -141,12 +141,7 @@ export class Forest {
         }
     }
 
-    attach_stack(
-        stack: Node.NodeLeaf,
-        fork: Fork.Fork,
-        window: ShatterWindow,
-        stack_from_left: boolean,
-    ): Fork.Fork | null {
+    attach_stack(stack: Leaf, fork: Fork.Fork, window: ShatterWindow, stack_from_left: boolean): Fork.Fork | null {
         stack.insert(window, stack_from_left);
         if (this.windows.has_focus(window.id)) stack.activate(window.id);
 
@@ -169,7 +164,7 @@ export class Forest {
 
         if (side.tabbed) return this.attach_stack(side, fork, new_window, stack_from_left);
 
-        const leaf = new Node.NodeLeaf(new_window);
+        const leaf = new Leaf(new_window);
         if (on_left && !fork.right) {
             fork.right = leaf;
             fork.set_ratio(fork.length() / 2);
@@ -188,7 +183,7 @@ export class Forest {
         return fork;
     }
 
-    create_fork(left: Node.Node, right: Node.Node | null, area: Mtk.Rectangle, tree: Tree): Fork.Fork {
+    create_fork(left: Fork.Node, right: Fork.Node | null, area: Mtk.Rectangle, tree: Tree): Fork.Fork {
         const orientation = area.width > area.height ? Orientation.HORIZONTAL : Orientation.VERTICAL;
         return new Fork.Fork(left, right, area, tree, orientation);
     }
@@ -215,7 +210,7 @@ export class Forest {
     add_tree(window: ShatterWindow, area: Mtk.Rectangle, id: MonitorWorkspaceID, on_primary: boolean): Tree {
         const workspace = this.workspaces.at(id[1]) ?? this.workspaces.active();
         const tree = new Tree(id[0], workspace, on_primary, this.workspaces, tree =>
-            this.create_fork(new Node.NodeLeaf(window), null, area, tree),
+            this.create_fork(new Leaf(window), null, area, tree),
         );
         this._trees.add(tree);
 
@@ -255,7 +250,7 @@ export class Forest {
                     if (!reflow_fork) return null;
                 } else if (fork.right) {
                     reflow_fork = fork;
-                    if (fork.right instanceof Node.NodeLeaf) {
+                    if (fork.right instanceof Leaf) {
                         fork.left = fork.right;
                         fork.right = null;
                     } else {
@@ -270,7 +265,7 @@ export class Forest {
             } else {
                 reflow_fork = fork;
 
-                if (fork.left instanceof Node.NodeLeaf) {
+                if (fork.left instanceof Leaf) {
                     fork.right = null;
                 } else {
                     this.reassign_children_to_parent(fork, fork.left);
@@ -326,7 +321,7 @@ export class Forest {
     /**
      * Reassigns the child of a fork to the parent
      */
-    private reassign_child_to_parent(child: Fork.Fork, parent: Fork.Fork, branch: Node.Node): Fork.Fork | null {
+    private reassign_child_to_parent(child: Fork.Fork, parent: Fork.Fork, branch: Fork.Node): Fork.Fork | null {
         if (parent.detached) return null;
 
         if (parent.left === child) {

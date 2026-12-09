@@ -1,4 +1,3 @@
-import type { NodeLeaf } from './core/tree/node.js';
 import type { TabBar } from './core/tree/tab_bar.js';
 import type { Ext } from './extension.js';
 import type { GShatterWindow } from './gnome/g_shatter_window.js';
@@ -14,6 +13,8 @@ import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
+
+import type { Leaf } from './core/tree/leaf.js';
 
 enum TabActive {
     active,
@@ -143,7 +144,7 @@ export class Stack implements TabBar {
 
     widgets: StackWidgets | null = null;
 
-    readonly node: NodeLeaf;
+    readonly node: Leaf;
 
     tabs: Array<Tab> = [];
 
@@ -173,7 +174,7 @@ export class Stack implements TabBar {
 
     private tabs_destroy: SignalID;
 
-    constructor(ext: Ext, node: NodeLeaf) {
+    constructor(ext: Ext, node: Leaf) {
         this.ext = ext;
         this.node = node;
         this.tab_height = TAB_HEIGHT_UNSCALED * this.ext.sizes.scale;

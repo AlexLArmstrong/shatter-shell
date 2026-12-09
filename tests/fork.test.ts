@@ -4,13 +4,12 @@ import { describe, test } from 'node:test';
 
 import type { ShatterWindow } from '../src/core/shatter_window.js';
 import type { Layout } from '../src/core/tree/layout.js';
-import type { Node } from '../src/core/tree/node.js';
 import type { WorkspaceList } from '../src/core/tree/workspace_list.js';
 
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { LayoutSizes } from '../src/core/layout_sizes.js';
-import { Fork } from '../src/core/tree/fork.js';
-import { NodeLeaf } from '../src/core/tree/node.js';
+import { Fork, type Node } from '../src/core/tree/fork.js';
+import { Leaf } from '../src/core/tree/leaf.js';
 import { Orientation } from '../src/core/tree/orientation.js';
 import { Tree } from '../src/core/tree/tree.js';
 import { FakeTabBar } from './fake_tree.js';
@@ -38,7 +37,7 @@ class FakeLayout implements Layout {
     moving = false;
     placed = new Map<number, Mtk.Rectangle>();
     parents = new Map<number, Fork>();
-    restacked: Array<NodeLeaf> = [];
+    restacked: Array<Leaf> = [];
     tab_height() {
         return 20;
     }
@@ -49,7 +48,7 @@ class FakeLayout implements Layout {
         this.placed.set(window, rect.copy());
         this.parents.set(window, parent);
     }
-    restack(leaf: NodeLeaf) {
+    restack(leaf: Leaf) {
         this.restacked.push(leaf);
     }
 }
@@ -69,27 +68,27 @@ function below(left: Node, right: Node | null, area: Mtk.Rectangle, orientation 
     let fork: Fork | null = null;
     workspaces_and_tree(tree => {
         fork = new Fork(left, right, area, tree, orientation);
-        return new Fork(new NodeLeaf(window(100)), null, at(0, 0, 1, 1), tree);
+        return new Fork(new Leaf(window(100)), null, at(0, 0, 1, 1), tree);
     });
     return fork!;
 }
 
 const two_windows = (orientation = Orientation.HORIZONTAL) =>
-    root(new NodeLeaf(window(1)), new NodeLeaf(window(2)), orientation);
+    root(new Leaf(window(1)), new Leaf(window(2)), orientation);
 
-function stack_of(...windows: Array<ShatterWindow>): NodeLeaf {
-    const leaf = new NodeLeaf(windows[0]!);
+function stack_of(...windows: Array<ShatterWindow>): Leaf {
+    const leaf = new Leaf(windows[0]!);
     leaf.give_tabs(() => new FakeTabBar());
     for (const other of windows.slice(1)) leaf.insert(other, true);
     return leaf;
 }
 
-const ids = (leaf: NodeLeaf) => leaf.windows.map(window => window.id);
+const ids = (leaf: Leaf) => leaf.windows.map(window => window.id);
 
 describe('Tree', () => {
     test('finds the index of its workspace, which stays put when others are removed', () => {
         const { workspaces, tree } = workspaces_and_tree(
-            tree => new Fork(new NodeLeaf(window(1)), null, at(0, 0, 1, 1), tree),
+            tree => new Fork(new Leaf(window(1)), null, at(0, 0, 1, 1), tree),
         );
         assert.equal(tree.index(), 0);
         assert.equal(tree.is_on(workspaceID(0)), true);
@@ -101,7 +100,7 @@ describe('Tree', () => {
 
     test('says when its workspace is gone, and moves to another by index', () => {
         const { workspaces, tree } = workspaces_and_tree(
-            tree => new Fork(new NodeLeaf(window(1)), null, at(0, 0, 1, 1), tree),
+            tree => new Fork(new Leaf(window(1)), null, at(0, 0, 1, 1), tree),
         );
         tree.move_to(workspaceID(1));
         assert.equal(tree.workspace, workspaces.all[1]);
@@ -114,7 +113,7 @@ describe('Tree', () => {
 describe('Fork.measure', () => {
     test('a branch keeps room for the minimum size of the other', () => {
         const layout = new FakeLayout();
-        const fork = root(new NodeLeaf(window(1)), new NodeLeaf(window(2, [700, 0])));
+        const fork = root(new Leaf(window(1)), new Leaf(window(2, [700, 0])));
         fork.measure(layout, fork.area);
         assert.deepEqual(layout.placed.get(1), at(0, 0, 292, 500));
         assert.deepEqual(layout.placed.get(2), at(300, 0, 700, 500));
@@ -162,14 +161,14 @@ describe('Fork.measure', () => {
     });
 
     test('a fork with one branch gives it all of its area', () => {
-        const fork = root(new NodeLeaf(window(1)), null);
+        const fork = root(new Leaf(window(1)), null);
         const layout = new FakeLayout();
         fork.measure(layout, fork.area);
         assert.deepEqual(layout.placed.get(1), at(0, 0, 1000, 500));
     });
 
     test('a fork below the top keeps its ratio in its new area', () => {
-        const fork = below(new NodeLeaf(window(1)), new NodeLeaf(window(2)), at(0, 0, 1000, 500));
+        const fork = below(new Leaf(window(1)), new Leaf(window(2)), at(0, 0, 1000, 500));
         fork.length_left = 250;
         const layout = new FakeLayout();
         fork.measure(layout, at(0, 0, 2000, 500));
@@ -179,7 +178,7 @@ describe('Fork.measure', () => {
 
     test('a tabbed leaf keeps room for its tab bar, and asks for it to be placed', () => {
         const stacked = stack_of(window(1), window(3));
-        const fork = root(stacked, new NodeLeaf(window(2)));
+        const fork = root(stacked, new Leaf(window(2)));
         const layout = new FakeLayout();
 
         fork.measure(layout, fork.area);
@@ -190,8 +189,8 @@ describe('Fork.measure', () => {
     });
 
     test('a nested fork is measured in its branch', () => {
-        const inner = below(new NodeLeaf(window(2)), new NodeLeaf(window(3)), at(0, 0, 1, 1), Orientation.VERTICAL);
-        const fork = root(new NodeLeaf(window(1)), inner);
+        const inner = below(new Leaf(window(2)), new Leaf(window(3)), at(0, 0, 1, 1), Orientation.VERTICAL);
+        const fork = root(new Leaf(window(1)), inner);
         const layout = new FakeLayout();
 
         fork.measure(layout, fork.area);
@@ -205,12 +204,12 @@ describe('Fork.measure', () => {
 describe('minimum sizes', () => {
     test("a nested fork needs its sides' minimum sizes, plus the gap between them", () => {
         const inner = below(
-            new NodeLeaf(window(2, [300, 0])),
+            new Leaf(window(2, [300, 0])),
             stack_of(window(3, [200, 100]), window(4, [250, 80])),
             at(0, 0, 1, 1),
             Orientation.VERTICAL,
         );
-        const fork = root(new NodeLeaf(window(1, [100, 50])), inner);
+        const fork = root(new Leaf(window(1, [100, 50])), inner);
         fork.length_left = 900;
         fork.measure(new FakeLayout(), fork.area);
         assert.equal(fork.length_left, 1000 - 300 - 4);
@@ -218,7 +217,7 @@ describe('minimum sizes', () => {
 
     test('a stack needs the largest minimum size of its windows, plus its tab bar', () => {
         const fork = root(
-            new NodeLeaf(window(1)),
+            new Leaf(window(1)),
             stack_of(window(2, [0, 300]), window(3, [0, 350])),
             Orientation.VERTICAL,
         );
@@ -230,7 +229,7 @@ describe('minimum sizes', () => {
 
 describe('Fork', () => {
     test('finds the branch that holds a window, alone or in a stack', () => {
-        const fork = root(new NodeLeaf(window(1)), stack_of(window(2), window(3)));
+        const fork = root(new Leaf(window(1)), stack_of(window(2), window(3)));
         assert.equal(fork.find_branch(1), fork.left);
         assert.equal(fork.find_branch(3), fork.right);
         assert.equal(fork.find_branch(9), null);
@@ -238,7 +237,7 @@ describe('Fork', () => {
 
     test('links the windows of its leaves to them', () => {
         const one = window(1);
-        const fork = root(new NodeLeaf(one), new NodeLeaf(window(2)));
+        const fork = root(new Leaf(one), new Leaf(window(2)));
         assert.equal(one.leaf, fork.left);
     });
 
@@ -255,10 +254,10 @@ describe('Fork', () => {
 
         test('in a stack, also draws its tab bar again', () => {
             const bar = new FakeTabBar();
-            const stacked = new NodeLeaf(window(1));
+            const stacked = new Leaf(window(1));
             stacked.insert(window(3), true);
             stacked.give_tabs(() => bar);
-            const fork = root(stacked, new NodeLeaf(window(2)));
+            const fork = root(stacked, new Leaf(window(2)));
 
             fork.replace_window(window(3), window(9))?.();
 
@@ -302,12 +301,7 @@ describe('Fork', () => {
     });
 
     test('rebalancing splits along the longer side', () => {
-        const fork = root(
-            new NodeLeaf(window(1)),
-            new NodeLeaf(window(2)),
-            Orientation.HORIZONTAL,
-            at(0, 0, 500, 1000),
-        );
+        const fork = root(new Leaf(window(1)), new Leaf(window(2)), Orientation.HORIZONTAL, at(0, 0, 500, 1000));
         fork.rebalance_orientation();
         assert.equal(fork.orientation, Orientation.VERTICAL);
         assert.equal(fork.orientation_changed, true);
@@ -315,7 +309,7 @@ describe('Fork', () => {
 });
 
 describe('Fork tabs', () => {
-    const ids = (leaf: NodeLeaf) => leaf.windows.map(each => each.id);
+    const ids = (leaf: Leaf) => leaf.windows.map(each => each.id);
 
     test('toggling a lone window gives its leaf tabs and a tab bar', () => {
         const fork = two_windows();
@@ -325,7 +319,7 @@ describe('Fork tabs', () => {
             true,
         );
         const leaf = fork.left;
-        assert.ok(leaf instanceof NodeLeaf);
+        assert.ok(leaf instanceof Leaf);
         assert.equal(leaf.bar, bar);
     });
 
@@ -335,7 +329,7 @@ describe('Fork tabs', () => {
             fork.unstack(2, false, () => new FakeTabBar()),
             false,
         );
-        assert.equal(fork.right instanceof NodeLeaf && fork.right.tabbed, false);
+        assert.equal(fork.right instanceof Leaf && fork.right.tabbed, false);
     });
 
     test('a stack of only that window loses its tabs and tab bar', () => {
@@ -347,13 +341,13 @@ describe('Fork tabs', () => {
             fork.unstack(2, false, () => new FakeTabBar()),
             true,
         );
-        assert.equal(fork.right instanceof NodeLeaf && fork.right.tabbed, false);
+        assert.equal(fork.right instanceof Leaf && fork.right.tabbed, false);
         assert.equal(bar.destroyed, true);
     });
 
     test('a stack of several windows keeps its tabs', () => {
         const stacked = stack_of(window(1), window(3));
-        const fork = root(stacked, new NodeLeaf(window(2)));
+        const fork = root(stacked, new Leaf(window(2)));
         assert.equal(
             fork.unstack(1, true, () => new FakeTabBar()),
             false,
@@ -363,7 +357,7 @@ describe('Fork tabs', () => {
     });
 
     test('a root fork keeps its only leaf when the leaf loses its tabs', () => {
-        const leaf = new NodeLeaf(window(1));
+        const leaf = new Leaf(window(1));
         const fork = root(leaf, null);
         fork.unstack(1, true, () => new FakeTabBar());
 
@@ -388,6 +382,6 @@ describe('Fork tabs', () => {
             fork.create_stack(9, () => new FakeTabBar()),
             false,
         );
-        assert.equal(fork.right instanceof NodeLeaf && fork.right.tabbed, false);
+        assert.equal(fork.right instanceof Leaf && fork.right.tabbed, false);
     });
 });
