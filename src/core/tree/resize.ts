@@ -1,10 +1,10 @@
 import type Mtk from 'gi://Mtk';
 
+import type { ShatterWindow } from '../shatter_window.js';
 import type { Fork } from './fork.js';
 import type { Layout } from './layout.js';
-import type { ShatterWindow } from './shatter_window.js';
 
-import * as movement from './movement.js';
+import * as movement from '../movement.js';
 
 const { Movement } = movement;
 const { DOWN, UP, LEFT, RIGHT } = Movement;

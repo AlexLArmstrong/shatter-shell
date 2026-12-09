@@ -1,7 +1,7 @@
 import Mtk from 'gi://Mtk';
 
+import type { ShatterWindow } from '../shatter_window.js';
 import type { Layout } from './layout.js';
-import type { ShatterWindow } from './shatter_window.js';
 import type { Tree } from './tree.js';
 
 import { Fork, type ForkJson } from './fork.js';
