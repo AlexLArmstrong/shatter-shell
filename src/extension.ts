@@ -379,12 +379,12 @@ export class Ext {
                                 if (!win.meta.is_fullscreen()) {
                                     this.gnome_forest.reflow(win);
                                     if (win.stack !== null) {
-                                        this.gnome_forest.forest.stacks.get(win.stack)?.set_visible(true);
+                                        this.gnome_forest.forest.tab_bar_of(win.stack)?.set_visible(true);
                                     }
                                 } else {
                                     // not full screened
                                     if (win.stack !== null) {
-                                        this.gnome_forest.forest.stacks.get(win.stack)?.set_visible(false);
+                                        this.gnome_forest.forest.tab_bar_of(win.stack)?.set_visible(false);
                                     }
                                 }
                             }
@@ -667,7 +667,7 @@ export class Ext {
         // If destroyed window belonged to a stack, ensure that the next window
         // to be focused is also a window in the same stack
         if (this.gnome_forest && stack !== null) {
-            const stack_object = this.gnome_forest.forest.stacks.get(stack);
+            const stack_object = this.gnome_forest.forest.tab_bar_of(stack);
             const prev = this.focus_history.current;
             if (stack_object && prev !== null) {
                 const prev_window = this.windows.get(prev);
@@ -709,7 +709,7 @@ export class Ext {
 
         // Update the active tab in the stack.
         if (this.gnome_forest !== null && win.stack !== null) {
-            this.gnome_forest?.forest.stacks.get(win.stack)?.activate(win);
+            this.gnome_forest?.forest.tab_bar_of(win.stack)?.activate(win);
         }
 
         this.unmaximize_workspace(win);
@@ -735,7 +735,7 @@ export class Ext {
                     }
                 } else if (prev.stack != null) {
                     prev.meta.unmaximize();
-                    this.gnome_forest.forest.stacks.get(prev.stack)?.restack();
+                    this.gnome_forest.forest.tab_bar_of(prev.stack)?.restack();
                 }
             }
         }
@@ -748,7 +748,7 @@ export class Ext {
                 + `  name: ${win.name()},\n`
                 + `  frame: ${geom.fmt(win.frame())},\n`
                 + `  workspace: ${win.workspace_id()},\n`
-                + `  stack: ${win.stack},\n`;
+                + `  stacked: ${win.stack !== null},\n`;
 
             if (this.gnome_forest) {
                 msg += `  fork: (${win.leaf?.parent?.id ?? null}),\n`;

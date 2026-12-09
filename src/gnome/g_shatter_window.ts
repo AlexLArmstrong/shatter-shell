@@ -88,8 +88,8 @@ export class GShatterWindow implements ShatterWindow {
 
     private border_size = 0;
 
-    get stack(): number | null {
-        return this.leaf?.tab_bar_idx ?? null;
+    get stack(): Leaf | null {
+        return this.leaf?.tabbed ? this.leaf : null;
     }
 
     /** Throws unless `window` is a GShatterWindow */
@@ -589,7 +589,7 @@ export class GShatterWindow implements ShatterWindow {
         }
 
         // Expand to enclose tab bar
-        const stack = this.stack !== null ? this.ext.gnome_forest?.forest.stacks.get(this.stack) : null;
+        const stack = this.stack !== null ? this.ext.gnome_forest?.forest.tab_bar_of(this.stack) : null;
         const expand_for_tabs = !inset && !this.grab;
         if (stack && expand_for_tabs) {
             border_rect.y -= stack.tab_height;
