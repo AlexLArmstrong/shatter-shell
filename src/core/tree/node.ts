@@ -1,11 +1,11 @@
 import Mtk from 'gi://Mtk';
 
+import type { ShatterWindow } from '../shatter_window.js';
 import type { Fork, ForkJson } from './fork.js';
 import type { Layout } from './layout.js';
-import type { ShatterWindow } from './shatter_window.js';
 import type { TabBar } from './tab_bar.js';
 
-import { type MtkRectangleJson, rectFromJson, rectToJson } from './geom.js';
+import { type MtkRectangleJson, rectFromJson, rectToJson } from '../geom.js';
 
 export enum NodeKind {
     FORK = 1,
