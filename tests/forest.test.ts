@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import type { Fork } from '../src/core/tree/fork.js';
-import type { NodeLeaf } from '../src/core/tree/node.js';
-
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { Forest } from '../src/core/tree/forest.js';
-import { NodeKind } from '../src/core/tree/node.js';
+import { Fork } from '../src/core/tree/fork.js';
+import { NodeLeaf } from '../src/core/tree/node.js';
 import { Orientation } from '../src/core/tree/orientation.js';
 import { Placements } from '../src/core/tree/placements.js';
 import { AUTO, FakeTabBar, at, fork_of, forest_of, forest_with_one, lone, source } from './fake_tree.js';
@@ -40,8 +38,8 @@ describe('Forest', () => {
         const fork = forest.attach_window(win(1), win(3), AUTO, false);
 
         assert.equal(fork, top);
-        assert.equal(top.left.inner.kind, NodeKind.FORK);
-        const inner = top.left.inner.kind === NodeKind.FORK ? top.left.inner.fork : null;
+        assert.ok(top.left instanceof Fork);
+        const inner = top.left;
         assert.ok(inner);
         assert.equal(lone(inner, 'left'), 1);
         assert.equal(lone(inner, 'right'), 3);
@@ -54,7 +52,7 @@ describe('Forest', () => {
         forest.attach_window(win(1), win(2), AUTO, false);
         forest.attach_window(win(2), win(3), { orientation: Orientation.VERTICAL, swap: true }, false);
 
-        const inner = top.right?.inner.kind === NodeKind.FORK ? top.right.inner.fork : null;
+        const inner = top.right instanceof Fork ? top.right : null;
         assert.ok(inner);
         assert.equal(inner.orientation, Orientation.VERTICAL);
         assert.equal(lone(inner, 'left'), 3);
@@ -78,7 +76,7 @@ describe('Forest', () => {
         forest.attach_window(win(1), win(2), AUTO, false);
         forest.attach_window(win(1), win(3), { src: at(0, -400, 500, 300) }, false);
 
-        const inner = top.left.inner.kind === NodeKind.FORK ? top.left.inner.fork : null;
+        const inner = top.left instanceof Fork ? top.left : null;
         assert.ok(inner);
         assert.equal(inner.orientation, Orientation.VERTICAL);
         assert.equal(lone(inner, 'left'), 3);
@@ -124,7 +122,7 @@ describe('Forest', () => {
         forest.attach_window(win(2), win(3), AUTO, false);
         forest.attach_window(win(1), win(4), AUTO, false);
         const name = (n: ReturnType<typeof forest.iter> extends Iterable<infer N> ? N : never) =>
-            n.is_leaf() ? String(n.inner.windows[0]?.id) : 'fork';
+            n instanceof NodeLeaf ? String(n.windows[0]?.id) : 'fork';
 
         assert.deepEqual([...forest.iter(top)].map(name), ['fork', 'fork', '2', '3', '1', '4']);
     });
@@ -132,8 +130,8 @@ describe('Forest', () => {
     describe('stacks', () => {
         function stacked(focused: number | null = null) {
             const made = forest_with_one(focused);
-            const leaf = made.top.left.inner;
-            assert.ok(leaf.kind === NodeKind.LEAF);
+            const leaf = made.top.left;
+            assert.ok(leaf instanceof NodeLeaf);
             const bar = new FakeTabBar();
             leaf.give_tabs(() => bar);
             leaf.idx = made.forest.stacks.insert(bar);
@@ -161,7 +159,7 @@ describe('Forest', () => {
             forest.attach_window(win(1), win(2), AUTO, true);
             assert.equal(forest.detach(top, 2), top);
             assert.deepEqual(ids(leaf), [1]);
-            assert.equal(top.left.inner, leaf);
+            assert.equal(top.left, leaf);
         });
 
         test('the last window leaving a stack takes its tab bar with it', () => {
@@ -177,7 +175,7 @@ describe('Forest', () => {
         const { forest, top, win } = forest_with_one();
         forest.attach_window(win(1), win(2), AUTO, false);
         forest.attach_window(win(1), win(3), AUTO, false);
-        const found = [...forest.iter(top)].filter(n => n.is_leaf()).map(n => n.inner.windows[0]?.id ?? 0);
+        const found = [...forest.iter(top)].filter(n => n instanceof NodeLeaf).map(n => n.windows[0]?.id ?? 0);
         assert.deepEqual(
             found.sort((a, b) => a - b),
             [1, 2, 3],
@@ -226,10 +224,10 @@ describe('Forest', () => {
 
     describe('the links back up the trees', () => {
         const scan_fork_of = (forest: Forest, window: number) =>
-            forest.forks().find(f => f.left.has(window) || f.right?.has(window)) ?? null;
+            forest.forks().find(f => f.find_branch(window) !== null) ?? null;
 
         const scan_parent_of = (forest: Forest, child: Fork) =>
-            forest.forks().find(f => f.left.is_fork(child) || f.right?.is_fork(child)) ?? null;
+            forest.forks().find(f => f.left === child || f.right === child) ?? null;
 
         function random(seed: number) {
             return () => {
@@ -273,17 +271,17 @@ describe('Forest', () => {
                             break;
                         case 3: {
                             const side = fork && win !== undefined ? fork.find_branch(win.id) : null;
-                            if (!side?.is_leaf() || side.inner.tabbed) break;
+                            if (!side || side.tabbed) break;
                             const bar = new FakeTabBar();
-                            side.inner.give_tabs(() => bar);
-                            side.inner.idx = forest.stacks.insert(bar);
+                            side.give_tabs(() => bar);
+                            side.idx = forest.stacks.insert(bar);
                             fork!.measure(layout, fork!.area);
                             break;
                         }
                         case 4: {
                             const side = fork && win !== undefined ? fork.find_branch(win.id) : null;
-                            if (!side?.is_leaf() || !side.inner.tabbed || side.inner.windows.length < 2) break;
-                            side.inner.remove(win!.id);
+                            if (!side || !side.tabbed || side.windows.length < 2) break;
+                            side.remove(win!.id);
                             break;
                         }
                         case 5:

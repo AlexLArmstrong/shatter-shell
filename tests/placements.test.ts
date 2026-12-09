@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { NodeKind } from '../src/core/tree/node.js';
+import { NodeLeaf } from '../src/core/tree/node.js';
 import { Placements } from '../src/core/tree/placements.js';
 import { AUTO, FakeTabBar, at, forest_with_one, source } from './fake_tree.js';
 
@@ -20,8 +20,8 @@ describe('Placements', () => {
     test('measuring again keeps each window in its first turn at its latest place, and queues tab bars each time', () => {
         const { forest, top, win } = forest_with_one();
         forest.attach_window(win(1), win(2), AUTO, false);
-        const right = top.right!.inner;
-        assert.ok(right.kind === NodeKind.LEAF);
+        const right = top.right;
+        assert.ok(right instanceof NodeLeaf);
         right.give_tabs(() => new FakeTabBar());
         const layout = new Placements(source());
 
