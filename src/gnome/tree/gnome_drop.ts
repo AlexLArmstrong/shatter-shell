@@ -114,9 +114,15 @@ export class GnomeDrop {
             case 'move_from_stack':
                 if (stack) ext.gnome_tiling_mode.move_from_stack(stack, win, plan.direction, true);
                 return true;
-            case 'move_alongside_stack':
-                if (stack) ext.gnome_tiling_mode.move_alongside_stack(stack, win, plan.direction);
+            case 'move_alongside_stack': {
+                // Leaving its place may fold the fork that holds the target's stack, so look it up again
+                win.ignore_detach = true;
+                at.detach_window(win);
+                const target = at.find_stack(attach_to);
+                if (target) ext.gnome_tiling_mode.move_alongside_stack(target, win, plan.direction);
+                else at.auto_tile(win, false);
                 return true;
+            }
             case 'swap':
                 turn(plan.placement, plan.direction);
                 return true;

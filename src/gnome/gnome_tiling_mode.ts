@@ -219,7 +219,6 @@ export class GnomeTilingMode {
 
         if (!this.ext.gnome_forest) return;
 
-        branch.remove(focused.id);
         focused.ignore_detach = false;
 
         rearrange.put_beside_stack(this.ext.gnome_forest.forest, fork, branch, is_left, focused, direction);
