@@ -220,7 +220,7 @@ export class GnomeForest {
         }
 
         for (const stack of this.forest.stacks.values()) stack.destroy();
-        for (const fork of this.forest.forks.values()) fork.leave();
+        for (const fork of this.forest.forks.values()) fork.destroy();
 
         this.forest.stacks.truncate(0);
         this.ext.show_border_on_focused();
