@@ -1,7 +1,7 @@
 import type { Entity } from './ecs.js';
 import type { Ext } from './extension.js';
 import type { GShatterWindow } from './gnome/g_shatter_window.js';
-import type { NodeStack } from './node.js';
+import type { NodeStack, TabBar } from './node.js';
 import type * as Settings from './settings.js';
 
 import * as a from './arena.js';
@@ -15,6 +15,7 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
+import { Log } from './log.js';
 import { MtkRectangleJson, rectFromJson, rectToJson } from './utils.js';
 
 enum TabActive {
@@ -145,7 +146,7 @@ export type StackJson = {
     rect: MtkRectangleJson;
 };
 
-export class Stack {
+export class Stack implements TabBar {
     ext: Ext;
 
     widgets: StackWidgets | null = null;
@@ -200,6 +201,7 @@ export class Stack {
 
     static fromJson(ext: Ext, json: StackJson, node: NodeStack): Stack {
         const stack = new Stack(ext, node);
+        node.bar = stack;
         stack.update_positions(rectFromJson(json.rect));
 
         for (const entity of json.tabs) {
@@ -229,6 +231,20 @@ export class Stack {
 
     set prev_active(entity: Entity | null) {
         this.node.prev_active = entity === null ? null : (this.ext.windows.get(entity) ?? null);
+    }
+
+    /** Draws the tabs again, from the stack's windows */
+    update() {
+        if (!this.node.rect) {
+            Log.warn('stack rect was null');
+            return;
+        }
+
+        this.clear();
+        for (const window of this.node.windows) this.add(window);
+
+        this.update_positions(this.node.rect);
+        this.auto_activate();
     }
 
     /** Adds a new window to the stack */

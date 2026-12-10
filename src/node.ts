@@ -29,9 +29,16 @@ export interface NodeWindow {
     parent: Fork | null;
 }
 
+/** The tab bar of a stack */
+export interface TabBar {
+    /** Draws the bar again, after its stack changed */
+    update(): void;
+}
+
 export interface NodeStack {
     kind: NodeKind.STACK;
     idx: number;
+    bar: TabBar | null;
     windows: Array<GShatterWindow>;
     active: GShatterWindow;
     prev_active: GShatterWindow | null;
@@ -86,7 +93,7 @@ export function stack_find(node: NodeStack, entity: Entity) {
 }
 
 /** Move the window in a stack to the left, and detach if it it as the end. */
-export function stack_move_left(ext: Ext, forest: Forest, node: NodeStack, entity: Entity): boolean {
+export function stack_move_left(forest: Forest, node: NodeStack, entity: Entity): boolean {
     const stack = forest.stacks.get(node.idx);
     if (!stack) return false;
 
@@ -101,7 +108,7 @@ export function stack_move_left(ext: Ext, forest: Forest, node: NodeStack, entit
                 // Swap tabs in the stack
                 stack_swap(node, idx - 1, idx);
                 stack.active_id -= 1;
-                ext.gnome_forest?.update_stack(node);
+                node.bar?.update();
                 return true;
             }
         }
@@ -113,7 +120,7 @@ export function stack_move_left(ext: Ext, forest: Forest, node: NodeStack, entit
 }
 
 /** Move the window in a stack to the right, and detach if it is at the end. */
-export function stack_move_right(ext: Ext, forest: Forest, node: NodeStack, entity: Entity): boolean {
+export function stack_move_right(forest: Forest, node: NodeStack, entity: Entity): boolean {
     const stack = forest.stacks.get(node.idx);
     if (!stack) return false;
 
@@ -128,7 +135,7 @@ export function stack_move_right(ext: Ext, forest: Forest, node: NodeStack, enti
             } else {
                 stack_swap(node, idx + 1, idx);
                 stack.active_id += 1;
-                ext.gnome_forest?.update_stack(node);
+                node.bar?.update();
                 moved = true;
             }
             break;
@@ -213,6 +220,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node<NodeStack>({
             kind: NodeKind.STACK,
             idx: json.idx,
+            bar: null,
             windows,
             active: window_of(json.active) ?? windows[0]!,
             prev_active: null,
@@ -238,6 +246,7 @@ export class Node<T extends NodeADT = NodeADT> {
             active: window,
             prev_active: null,
             idx,
+            bar: null,
             rect: null,
             parent: null,
         });
