@@ -193,9 +193,9 @@ export class GnomeForest {
 
                 this.tile(fork, fork.area);
             }
-
-            win.ignore_detach = false;
         }
+
+        win.ignore_detach = false;
 
         if (stack) this.dissolve_single_stack(stack);
     }
