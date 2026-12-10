@@ -57,7 +57,7 @@ export class GnomeTilingMode {
         const window = this.ext.gnome_windows.get_focused_window();
         if (window && this.ext.gnome_forest) {
             this.ext.gnome_forest.toggle_orientation(window);
-            this.ext.register_fn(() => window.request_activate(true));
+            this.ext.gnome_events.register_fn(() => window.request_activate(true));
         }
     }
 
@@ -170,7 +170,7 @@ export class GnomeTilingMode {
         if (!win) return;
 
         const place_pointer = () => {
-            this.ext.register_fn(() => win.request_activate(true));
+            this.ext.gnome_events.register_fn(() => win.request_activate(true));
         };
 
         if (this.ext.gnome_forest && win.is_tilable()) {
@@ -279,13 +279,13 @@ export class GnomeTilingMode {
                 step(mov1, callback);
                 step(mov2, callback);
 
-                this.ext.register_fn(() => this.ext.set_overlay(window.frame()));
+                this.ext.gnome_events.register_fn(() => this.ext.set_overlay(window.frame()));
             }
         }
     }
 
     overlay_watch(window: window.GShatterWindow) {
-        this.ext.register_fn(() => {
+        this.ext.gnome_events.register_fn(() => {
             this.ext.set_overlay(window.frame());
             window.request_activate(false);
         });
@@ -580,7 +580,7 @@ export class GnomeTilingMode {
                 swap.move(win.frame());
             }
 
-            this.ext.register_fn(() => win.request_activate(true));
+            this.ext.gnome_events.register_fn(() => win.request_activate(true));
         }
 
         // A tiled window is in its place already, and the overlay may not have followed it yet
