@@ -6,7 +6,7 @@ import type { ExtensionSettings } from '../settings.js';
 
 import { Forest } from '../core/tree/forest.js';
 import { Log } from '../log.js';
-import { MutterWorkspaces } from './mutter_workspaces.js';
+import { MutterWorkspaces } from './desktop/mutter_workspaces.js';
 import { GnomeForest, type GnomeForestJson } from './tree/gnome_forest.js';
 
 /** Switches auto-tiling on and off, keeping the setting and GNOME's edge tiling in step */
