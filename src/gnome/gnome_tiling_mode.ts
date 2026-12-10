@@ -426,7 +426,7 @@ export class GnomeTilingMode {
             Direction.Left,
             move_window_or_monitor(
                 this.ext,
-                this.ext.focus_selector.left.bind(this.ext.focus_selector),
+                this.ext.gnome_focus.focus_selector.left.bind(this.ext.gnome_focus.focus_selector),
                 Meta.DisplayDirection.LEFT,
             ),
         );
@@ -442,7 +442,7 @@ export class GnomeTilingMode {
             Direction.Down,
             move_window_or_monitor(
                 this.ext,
-                this.ext.focus_selector.down.bind(this.ext.focus_selector),
+                this.ext.gnome_focus.focus_selector.down.bind(this.ext.gnome_focus.focus_selector),
                 Meta.DisplayDirection.DOWN,
             ),
         );
@@ -458,7 +458,7 @@ export class GnomeTilingMode {
             Direction.Up,
             move_window_or_monitor(
                 this.ext,
-                this.ext.focus_selector.up.bind(this.ext.focus_selector),
+                this.ext.gnome_focus.focus_selector.up.bind(this.ext.gnome_focus.focus_selector),
                 Meta.DisplayDirection.UP,
             ),
         );
@@ -474,7 +474,7 @@ export class GnomeTilingMode {
             Direction.Right,
             move_window_or_monitor(
                 this.ext,
-                this.ext.focus_selector.right.bind(this.ext.focus_selector),
+                this.ext.gnome_focus.focus_selector.right.bind(this.ext.gnome_focus.focus_selector),
                 Meta.DisplayDirection.RIGHT,
             ),
         );
@@ -522,19 +522,19 @@ export class GnomeTilingMode {
     }
 
     swap_left() {
-        this.swap(this.ext.focus_selector.left(this.ext, this.swap_window));
+        this.swap(this.ext.gnome_focus.focus_selector.left(this.ext, this.swap_window));
     }
 
     swap_down() {
-        this.swap(this.ext.focus_selector.down(this.ext, this.swap_window));
+        this.swap(this.ext.gnome_focus.focus_selector.down(this.ext, this.swap_window));
     }
 
     swap_up() {
-        this.swap(this.ext.focus_selector.up(this.ext, this.swap_window));
+        this.swap(this.ext.gnome_focus.focus_selector.up(this.ext, this.swap_window));
     }
 
     swap_right() {
-        this.swap(this.ext.focus_selector.right(this.ext, this.swap_window));
+        this.swap(this.ext.gnome_focus.focus_selector.right(this.ext, this.swap_window));
     }
 
     enter() {
@@ -711,7 +711,7 @@ function move_window_or_monitor(
     direction: Meta.DisplayDirection,
 ): () => window.GShatterWindow | MonitorID | null {
     return () => {
-        let next_window = method.call(ext.focus_selector, ext, null);
+        let next_window = method.call(ext.gnome_focus.focus_selector, ext, null);
         next_window = next_window && next_window.actor_exists() ? next_window : null;
 
         // Check if a display exists between the next window and the focused window.

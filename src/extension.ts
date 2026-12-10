@@ -1,12 +1,9 @@
 import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import type { Fork } from './core/tree/fork.js';
-import type { Leaf } from './core/tree/leaf.js';
-import type { ShatterWindow } from './core/windows/shatter_window.js';
 
 import * as Config from './config.js';
 import { OverviewShown } from './core/events/events.js';
-import * as Focus from './focus.js';
 import { GnomeEvents } from './gnome/common/gnome_events.js';
 import { GnomeMonitors } from './gnome/desktop/gnome_monitors.js';
 import { GnomeWorkspaces } from './gnome/desktop/gnome_workspaces.js';
@@ -15,6 +12,7 @@ import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import { GnomeForest, type GnomeForestJson } from './gnome/tree/gnome_forest.js';
 import { GnomeLayout } from './gnome/tree/gnome_layout.js';
 import * as Window from './gnome/windows/g_shatter_window.js';
+import { GnomeFocus } from './gnome/windows/gnome_focus.js';
 import { GnomeGrab } from './gnome/windows/gnome_grab.js';
 import { GnomeWindows } from './gnome/windows/gnome_windows.js';
 import * as Keybindings from './keybindings.js';
@@ -93,6 +91,9 @@ export class Ext {
     /** The windows the extension manages */
     readonly gnome_windows = new GnomeWindows(this);
 
+    /** Moves the focus by keyboard */
+    readonly gnome_focus = new GnomeFocus(this);
+
     /** The workspaces */
     readonly gnome_workspaces = new GnomeWorkspaces(this);
 
@@ -128,9 +129,6 @@ export class Ext {
 
     /** Switches auto-tiling on and off */
     readonly gnome_auto_tiling = new GnomeAutoTiling(this.settings, this);
-
-    /** Performs focus selections */
-    focus_selector: Focus.FocusSelector = new Focus.FocusSelector();
 
     /** Calculates window placements when tiling and focus-switching */
     readonly gnome_tiling_mode = new GnomeTilingMode(this);
@@ -268,60 +266,6 @@ export class Ext {
     exit_modes() {
         this.gnome_tiling_mode.exit();
         this.overlay.visible = false;
-    }
-
-    focus_left() {
-        this.stack_select(
-            (idx, stack) => (idx === 0 ? null : stack.windows[idx - 1]),
-            () => this.focus_selector.left(this, null)?.request_activate(),
-        );
-    }
-
-    focus_right() {
-        this.stack_select(
-            (idx, stack) => stack.windows[idx + 1],
-            () => this.focus_selector.right(this, null)?.request_activate(),
-        );
-    }
-
-    focus_down() {
-        this.focus_selector.down(this, null)?.request_activate();
-    }
-
-    focus_up() {
-        this.focus_selector.up(this, null)?.request_activate();
-    }
-
-    stack_select(select: (idx: number, stack: Leaf) => ShatterWindow | null | undefined, focus_shift: () => void) {
-        const switched = this.stack_switch(stack => {
-            if (stack.tabbed) {
-                const idx = stack.find(stack.active);
-                if (idx !== null) {
-                    const next = select(idx, stack);
-                    if (next !== null && next !== undefined) {
-                        stack.activate(next);
-                        Window.GShatterWindow.of(next).request_activate();
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        });
-
-        if (!switched) {
-            focus_shift();
-        }
-    }
-
-    stack_switch(apply: (stack: Leaf) => boolean): boolean {
-        if (!this.gnome_forest) return false;
-
-        const window = this.gnome_windows.get_focused_window();
-        if (!window) return false;
-
-        const node = this.gnome_forest.find_stack(window);
-        return node ? apply(node[1]) : false;
     }
 
     injections_add() {
