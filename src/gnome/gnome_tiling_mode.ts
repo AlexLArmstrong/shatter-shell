@@ -54,7 +54,7 @@ export class GnomeTilingMode {
     }
 
     toggle_orientation() {
-        const window = this.ext.get_focused_window();
+        const window = this.ext.gnome_windows.get_focused_window();
         if (window && this.ext.gnome_forest) {
             this.ext.gnome_forest.toggle_orientation(window);
             this.ext.register_fn(() => window.request_activate(true));
@@ -63,7 +63,7 @@ export class GnomeTilingMode {
 
     toggle_stacking() {
         this.ext.gnome_forest?.toggle_stacking();
-        const win = this.ext.get_focused_window();
+        const win = this.ext.gnome_windows.get_focused_window();
         if (win) this.overlay_watch(win);
     }
 
@@ -176,7 +176,7 @@ export class GnomeTilingMode {
         if (this.ext.gnome_forest && win.is_tilable()) {
             if (this.queue.length === 2) return;
             this.queue.send(() => {
-                const focused = this.ext.get_focused_window();
+                const focused = this.ext.gnome_windows.get_focused_window();
                 if (focused) {
                     // The window that the focused window is being moved onto
                     const move_to = focus();
@@ -539,7 +539,7 @@ export class GnomeTilingMode {
 
     enter() {
         if (this.window === null) {
-            const win = this.ext.get_focused_window();
+            const win = this.ext.gnome_windows.get_focused_window();
             if (!win) return;
 
             this.window = win;
@@ -715,7 +715,7 @@ function move_window_or_monitor(
         next_window = next_window && next_window.actor_exists() ? next_window : null;
 
         // Check if a display exists between the next window and the focused window.
-        const focus = ext.get_focused_window();
+        const focus = ext.gnome_windows.get_focused_window();
         if (focus) {
             // Return display number if the next window didn't exist.
             const next_monitor = locate_monitor(focus, direction);

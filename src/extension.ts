@@ -16,6 +16,7 @@ import { GnomeForest, type GnomeForestJson } from './gnome/tree/gnome_forest.js'
 import { GnomeLayout } from './gnome/tree/gnome_layout.js';
 import * as Window from './gnome/windows/g_shatter_window.js';
 import { GnomeGrab } from './gnome/windows/gnome_grab.js';
+import { GnomeWindows } from './gnome/windows/gnome_windows.js';
 import * as Keybindings from './keybindings.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
@@ -28,7 +29,6 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 const { GlobalEvent, WindowEventType } = Events;
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -38,7 +38,7 @@ import type { Misc } from '@girs/gnome-shell';
 import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
 import * as geom from './core/geom.js';
-import { monitorID, windowID, workspaceID } from './core/ids.js';
+import { monitorID, workspaceID } from './core/ids.js';
 import { LayoutSizes } from './core/layout_sizes.js';
 import {
     type Migration as _Migration,
@@ -114,6 +114,9 @@ export class Ext {
 
     readonly gnome_grab = new GnomeGrab(this, this.grab);
 
+    /** The windows the extension manages */
+    readonly gnome_windows = new GnomeWindows(this);
+
     readonly gnome_sizes = new GnomeSizes(this);
 
     readonly gnome_layout = new GnomeLayout(this);
@@ -138,8 +141,6 @@ export class Ext {
     /** The signals connected to global objects, which are disconnected when the extension is disabled. */
     readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
 
-    private size_requests: Map<GObject.Object, SignalID> = new Map();
-
     readonly window_animations = new WindowAnimationController(this.signals);
 
     /** Stores movements that have been queued */
@@ -147,8 +148,6 @@ export class Ext {
 
     /** Set to true if a window is snapped to the grid */
     snapped: Set<WindowID> = new Set();
-
-    windows: Map<WindowID, Window.GShatterWindow> = new Map();
 
     /** Manages automatic tiling behaviors in the shell */
     gnome_forest: GnomeForest | null = null;
@@ -173,7 +172,7 @@ export class Ext {
     toJson(): ExtJson {
         return {
             snapped: [...this.snapped],
-            windows: [...this.windows.values()].map(win => win.toJson()),
+            windows: [...this.gnome_windows.windows.values()].map(win => win.toJson()),
             gnome_forest: this.gnome_forest?.toJson(),
             displays: [
                 this.displays[0],
@@ -202,9 +201,9 @@ export class Ext {
             for (const saved of json.windows) {
                 const meta = by_id.get(saved.id);
                 const win = meta && Window.GShatterWindow.fromJson(ext, saved, meta);
-                if (win) ext.windows.set(saved.id, win);
+                if (win) ext.gnome_windows.windows.set(saved.id, win);
             }
-            ext.snapped = new Set(json.snapped.filter(id => ext.windows.has(id)));
+            ext.snapped = new Set(json.snapped.filter(id => ext.gnome_windows.windows.has(id)));
 
             const forks = new Map<number, Fork>();
             if (json.gnome_forest) {
@@ -213,11 +212,11 @@ export class Ext {
 
             // A minimized window goes back to its fork or stack if that was revived
             for (const { id, was_attached_to: place } of json.windows) {
-                const win = ext.windows.get(id);
+                const win = ext.gnome_windows.windows.get(id);
                 if (!win || place === undefined) continue;
 
                 if (typeof place === 'number') {
-                    win.was_attached_to = ext.windows.get(place)?.leaf ?? undefined;
+                    win.was_attached_to = ext.gnome_windows.windows.get(place)?.leaf ?? undefined;
                 } else {
                     const [fork_id, is_left] = place;
                     const fork = forks.get(fork_id);
@@ -390,7 +389,7 @@ export class Ext {
                 const actor = event.window.get_compositor_private<Meta.WindowActor | null>();
                 if (!actor) return;
 
-                this.on_window_create(event.window, actor, event.is_new_window);
+                this.gnome_windows.on_window_create(event.window, actor, event.is_new_window);
                 break;
 
             /** Stateless global events */
@@ -413,76 +412,9 @@ export class Ext {
         return monitorID(display.get_current_monitor());
     }
 
-    active_window_list(): Array<Window.GShatterWindow> {
-        const workspace = wom.get_active_workspace();
-        return this.tab_list(Meta.TabList.NORMAL_ALL, workspace);
-    }
-
     active_workspace(): WorkspaceID {
         const id = wom.get_active_workspace_index();
         return workspaceID(id);
-    }
-
-    /** Connects to a window signal and records it in the window's tiling signals. */
-    connect_meta(win: Window.GShatterWindow, signal: keyof Meta.Window.SignalSignatures, callback: () => void): number {
-        const id = win.meta.connect(signal, () => {
-            if (win.actor_exists()) callback();
-        });
-
-        win.tiling_signals.push(id);
-
-        return id;
-    }
-
-    /**
-     * Connects an event that only calls `func` if the window isn't {@link Window.GShatterWindow.blocked}.
-     *
-     * See also {@link size_signals_block} and {@link size_signals_unblock}.
-     */
-    connect_size_signal(
-        win: Window.GShatterWindow,
-        signal: keyof Meta.Window.SignalSignatures,
-        func: () => void,
-    ): number {
-        return this.connect_meta(win, signal, () => {
-            if (!win.blocked) func();
-        });
-    }
-
-    connect_tilable_window_signals(win: Window.GShatterWindow) {
-        const debounce_size_event = () => {
-            const old = this.size_requests.get(win.meta) ?? 0;
-            if (old) {
-                GLib.source_remove(old);
-            }
-
-            const new_s = GLib.timeout_add(GLib.PRIORITY_LOW, 150, () => {
-                this.register(Events.window_event(win, WindowEventType.Size));
-                this.size_requests.delete(win.meta);
-                return GLib.SOURCE_REMOVE;
-            });
-            this.size_requests.set(win.meta, new_s);
-        };
-
-        this.connect_meta(win, 'workspace-changed', () => {
-            this.register(Events.window_event(win, WindowEventType.Workspace));
-        });
-        this.connect_meta(win, 'notify::main-monitor', () => {
-            if (win.grab) return; // Don't try to move window when user is dragging it
-            this.register(Events.window_event(win, WindowEventType.Workspace));
-        });
-
-        this.connect_size_signal(win, 'size-changed', debounce_size_event);
-        this.connect_size_signal(win, 'position-changed', debounce_size_event);
-
-        this.connect_size_signal(win, 'notify::minimized', () => {
-            this.register(Events.window_event(win, WindowEventType.Minimize));
-        });
-    }
-
-    disconnect_tilable_window_signals(win: Window.GShatterWindow) {
-        for (const signal of win.tiling_signals) win.meta.disconnect(signal);
-        win.tiling_signals = [];
     }
 
     exit_modes() {
@@ -512,11 +444,6 @@ export class Ext {
         this.focus_selector.up(this, null)?.request_activate();
     }
 
-    get_focused_window(): Window.GShatterWindow | null {
-        const meta = display.get_focus_window() as Meta.Window | null;
-        return meta ? this.get_window(meta) : null;
-    }
-
     stack_select(select: (idx: number, stack: Leaf) => ShatterWindow | null | undefined, focus_shift: () => void) {
         const switched = this.stack_switch(stack => {
             if (stack.tabbed) {
@@ -542,15 +469,11 @@ export class Ext {
     stack_switch(apply: (stack: Leaf) => boolean): boolean {
         if (!this.gnome_forest) return false;
 
-        const window = this.get_focused_window();
+        const window = this.gnome_windows.get_focused_window();
         if (!window) return false;
 
         const node = this.gnome_forest.find_stack(window);
         return node ? apply(node[1]) : false;
-    }
-
-    get_window(meta: Meta.Window): Window.GShatterWindow | null {
-        return this.windows.get(windowID(meta.get_stable_sequence())) ?? this.manage(meta);
     }
 
     injections_add() {
@@ -598,7 +521,7 @@ export class Ext {
                 this.focus_history.restart_from(window.id);
             };
 
-            const focused = this.get_focused_window();
+            const focused = this.gnome_windows.get_focused_window();
             if (focused && focused.same_workspace()) {
                 activate_window(focused);
                 return;
@@ -608,7 +531,7 @@ export class Ext {
             const workspace_id = this.active_workspace();
             const active = this.focus_history.last_on(workspace_id);
             if (active !== null) {
-                const window = this.windows.get(active);
+                const window = this.gnome_windows.windows.get(active);
                 if (window && window.workspace_id() == workspace_id && !window.meta.minimized) {
                     activate_window(window);
                     return;
@@ -619,7 +542,7 @@ export class Ext {
             const workspace = wom.get_workspace_by_index(workspace_id);
             if (workspace) {
                 for (const win of workspace.list_windows()) {
-                    const window = this.get_window(win);
+                    const window = this.gnome_windows.get_window(win);
                     if (window && !window.meta.minimized) {
                         activate_window(window);
                         return;
@@ -629,61 +552,12 @@ export class Ext {
         });
     }
 
-    on_destroy(window: Window.GShatterWindow) {
-        this.gnome_tiling_mode.forget(window);
-
-        this.focus_history.forget(window.id);
-
-        // on_workspace_removed may have forgotten it already
-        if (!this.windows.has(window.id)) return;
-
-        const stack = window.stack;
-
-        window.destroying = true;
-
-        window.destroy_border();
-
-        window.disconnect_signals();
-
-        if (this.gnome_forest) this.gnome_forest.detach_window(window);
-
-        // If destroyed window belonged to a stack, ensure that the next window
-        // to be focused is also a window in the same stack
-        if (this.gnome_forest && stack !== null) {
-            const prev = this.focus_history.current;
-            if (stack.tabbed && prev !== null) {
-                const prev_window = this.windows.get(prev);
-                if (prev_window) {
-                    if (prev_window.stack !== stack) {
-                        this.focus_history.restart_from(stack.active.id);
-                        Window.GShatterWindow.of(stack.active).request_activate();
-                    }
-                }
-            } else if (!stack.tabbed && prev !== null && this.windows.has(prev)) {
-                // The stack dissolved, leaving just this window
-                const remaining = stack.windows[0];
-                if (remaining !== undefined && remaining !== window && remaining.id !== prev) {
-                    this.focus_history.restart_from(remaining.id);
-                    Window.GShatterWindow.of(remaining).request_activate();
-                }
-            }
-        }
-
-        this.forget_window(window);
-    }
-
-    private forget_window(window: Window.GShatterWindow) {
-        this.movements.delete(window.id);
-        this.snapped.delete(window.id);
-        this.windows.delete(window.id);
-    }
-
     /** Triggered when a window has been focused */
     on_focused(win: Window.GShatterWindow) {
         // Track history of focused windows, but do not permit duplicates.
         this.focus_history.focused(win.id, this.active_workspace());
 
-        this.size_signals_unblock(win);
+        this.gnome_windows.size_signals_unblock(win);
 
         if (this.gnome_exceptions.picking) {
             this.gnome_exceptions.add(win);
@@ -700,7 +574,7 @@ export class Ext {
 
         const previous = this.focus_history.previous;
         if (this.gnome_forest && win.is_tilable() && previous !== null) {
-            const prev = this.windows.get(previous);
+            const prev = this.gnome_windows.windows.get(previous);
             const is_attached = (prev?.leaf ?? null) !== null;
 
             if (
@@ -756,21 +630,21 @@ export class Ext {
     }
 
     show_border_on_focused() {
-        const focus = this.get_focused_window();
-        for (const win of this.windows.values()) {
+        const focus = this.gnome_windows.get_focused_window();
+        for (const win of this.gnome_windows.windows.values()) {
             if (win != focus) win.hide_border();
         }
         if (focus) focus.show_border();
     }
 
     hide_all_borders() {
-        for (const win of this.windows.values()) {
+        for (const win of this.gnome_windows.windows.values()) {
             win.hide_border();
         }
     }
 
     destroy_all_borders() {
-        for (const win of this.windows.values()) {
+        for (const win of this.gnome_windows.windows.values()) {
             win.destroy_border();
         }
         Window.GShatterWindow.remove_timeouts();
@@ -778,7 +652,7 @@ export class Ext {
 
     maximized_on_active_display(): boolean {
         const aws = this.workspace_id();
-        for (const window of this.windows.values()) {
+        for (const window of this.gnome_windows.windows.values()) {
             if (!window.actor_exists()) continue;
 
             const wws = this.workspace_id(window);
@@ -800,7 +674,7 @@ export class Ext {
             const mon = win.monitor_id();
             const work = win.workspace_id();
 
-            for (const compare of this.windows.values()) {
+            for (const compare of this.gnome_windows.windows.values()) {
                 const is_same_space = compare.monitor_id() === mon && compare.workspace_id() === work;
 
                 if (is_same_space && !compare.floating && compare.is_maximized() && win.id !== compare.id) {
@@ -835,7 +709,7 @@ export class Ext {
 
     /** Handle window minimization notifications */
     on_minimize(win: Window.GShatterWindow) {
-        if (this.get_focused_window() == win && this.settings.get_active_hint()) {
+        if (this.gnome_windows.get_focused_window() == win && this.settings.get_active_hint()) {
             if (win.meta.minimized) {
                 win.hide_border();
             } else {
@@ -895,35 +769,6 @@ export class Ext {
     on_overview_shown() {
         this.exit_modes();
         this.gnome_grab.cancel();
-    }
-
-    on_window_create(window: Meta.Window, actor: Meta.WindowActor, is_new_window: boolean) {
-        const win = this.get_window(window);
-        if (!win) return;
-
-        if (is_new_window) {
-            win.dont_animate_next_movement();
-            actor.connect('first-frame', () => {
-                if (!this.movements.has(win.id)) {
-                    win.maybe_animate_next_movement();
-                }
-            });
-        }
-
-        this.signals.connect_with(actor, () =>
-            actor.connect('destroy', () => {
-                this.on_destroy(win);
-                this.signals.forget_source(actor);
-            }),
-        );
-
-        // Disconnect any preexisting signals
-        win.disconnect_signals();
-        win.was_tilable = false;
-
-        // Connect window signals
-        win.bind_window_events();
-        win.reconsider_tiling(false);
     }
 
     on_workspace_added(_number: number) {
@@ -1021,7 +866,7 @@ export class Ext {
     on_workspace_removed(_number: number) {
         // Fix phantom apps in dash
         const to_delete = [];
-        for (const window of this.windows.values()) {
+        for (const window of this.gnome_windows.windows.values()) {
             if (window.actor_exists()) continue;
 
             if (this.gnome_forest) {
@@ -1031,7 +876,7 @@ export class Ext {
             }
         }
 
-        for (const window of to_delete) this.forget_window(window);
+        for (const window of to_delete) this.gnome_windows.forget_window(window);
     }
 
     set_overlay(rect: Mtk.Rectangle) {
@@ -1064,7 +909,7 @@ export class Ext {
 
                 const meta = actor.get_meta_window();
                 if (!meta) return;
-                const win = this.get_window(meta);
+                const win = this.gnome_windows.get_window(meta);
                 if (!win) return;
 
                 switch (event) {
@@ -1115,7 +960,7 @@ export class Ext {
 
         this.signals.connect_with(overview, () =>
             overview.connect('hiding', () => {
-                const window = this.get_focused_window();
+                const window = this.gnome_windows.get_focused_window();
                 if (window) {
                     this.on_focused(window);
                 }
@@ -1143,7 +988,7 @@ export class Ext {
                         // Re-focus a window that was unfocused.
                         let window: Window.GShatterWindow | null = null;
                         for (const window_id of this.focus_history.recent()) {
-                            window = this.windows.get(window_id) ?? null;
+                            window = this.gnome_windows.windows.get(window_id) ?? null;
                             if (window) break;
                         }
 
@@ -1160,7 +1005,7 @@ export class Ext {
                         const meta_window = global.display.get_focus_window() as Meta.Window | null;
 
                         if (meta_window) {
-                            const shell_window = this.get_window(meta_window);
+                            const shell_window = this.gnome_windows.get_window(meta_window);
 
                             if (shell_window) {
                                 // Avoid re-focusing a window that's already focused.
@@ -1183,7 +1028,7 @@ export class Ext {
                 }),
             );
 
-            const window = this.get_focused_window();
+            const window = this.gnome_windows.get_focused_window();
             if (window) {
                 this.on_focused(window);
             }
@@ -1234,10 +1079,10 @@ export class Ext {
         // Post-init
 
         // Find any new available windows
-        this.tab_list(Meta.TabList.NORMAL, null);
+        this.gnome_windows.tab_list(Meta.TabList.NORMAL, null);
 
         // Re-register existing windows
-        for (const window of this.windows.values()) {
+        for (const window of this.gnome_windows.windows.values()) {
             this.register({ tag: 'window_create', window: window.meta, is_new_window: false });
         }
 
@@ -1248,14 +1093,14 @@ export class Ext {
     signals_remove() {
         this.signals.disconnect_all();
 
-        for (const win of this.windows.values()) {
+        for (const win of this.gnome_windows.windows.values()) {
             win.disconnect_signals();
         }
 
-        for (const [_meta, tag] of this.size_requests) {
+        for (const [_meta, tag] of this.gnome_windows.size_requests) {
             GLib.source_remove(tag);
         }
-        this.size_requests.clear();
+        this.gnome_windows.size_requests.clear();
 
         for (const tag of this.timeouts) {
             GLib.source_remove(tag);
@@ -1280,17 +1125,9 @@ export class Ext {
         this.gnome_tiling_mode.queue.stop();
     }
 
-    size_signals_block(win: Window.GShatterWindow) {
-        win.blocked = true;
-    }
-
-    size_signals_unblock(win: Window.GShatterWindow) {
-        win.blocked = false;
-    }
-
     // Snaps all windows to the window grid
     snap_windows() {
-        for (const window of this.windows.values()) {
+        for (const window of this.gnome_windows.windows.values()) {
             if (window.is_tilable()) this.gnome_tiling_mode.snap(window);
         }
     }
@@ -1298,19 +1135,6 @@ export class Ext {
     /** Switch to a workspace by its index */
     switch_to_workspace(id: WorkspaceID) {
         this.workspace_by_id(id)?.activate(global.get_current_time());
-    }
-
-    private tab_list(tablist: Meta.TabList, workspace: Meta.Workspace | null): Array<Window.GShatterWindow> {
-        const windows = display.get_tab_list(tablist, workspace);
-
-        const matched = [];
-
-        for (const window of windows) {
-            const win = this.get_window(window);
-            if (win) matched.push(win);
-        }
-
-        return matched;
     }
 
     /** Calls a function once windows are no longer queued for movement. */
@@ -1484,61 +1308,6 @@ export class Ext {
             this.displays_updating = null;
             return GLib.SOURCE_REMOVE;
         });
-    }
-
-    /** Starts managing a window, unless it is of a kind that is left alone */
-    private manage(meta: Meta.Window): Window.GShatterWindow | null {
-        const actor = meta.get_compositor_private<Meta.WindowActor | null>();
-        if (!actor) return null;
-
-        // Only permit normal, dialog, and modal dialogs
-        const window_type = meta.get_window_type();
-        if (
-            window_type !== Meta.WindowType.NORMAL
-            && window_type !== Meta.WindowType.DIALOG
-            && window_type !== Meta.WindowType.MODAL_DIALOG
-        ) {
-            return null;
-        }
-
-        const window_app = Window.window_tracker.get_window_app(meta) as Shell.App | null;
-        if (!window_app) return null;
-
-        const window_id = windowID(meta.get_stable_sequence());
-        const win = new Window.GShatterWindow(window_id, meta, window_app, this);
-        this.windows.set(window_id, win);
-
-        const grab_focus = () => {
-            this.when_movements_empty(() => {
-                const window = this.windows.get(window_id);
-                if (window) {
-                    this.register_fn(() => window.request_activate(false));
-                }
-            });
-        };
-
-        if (this.gnome_forest && !win.meta.minimized && win.is_tilable()) {
-            const id = actor.connect('first-frame', () => {
-                this.gnome_forest?.auto_tile(win, this.init);
-                grab_focus();
-                actor.disconnect(id);
-            });
-        } else {
-            grab_focus();
-        }
-
-        return win;
-    }
-
-    /** Returns the tilable window(s) that the mouse pointer is currently hovering above. */
-    *windows_at_pointer(cursor: Mtk.Rectangle, monitor: MonitorID, workspace: WorkspaceID) {
-        for (const window of this.windows.values()) {
-            if (!window.actor_exists() || window.monitor_id() != monitor || window.workspace_id() != workspace)
-                continue;
-            // GNOME moved it here when its monitor was unplugged, and its tree hasn't followed yet
-            if (this.placement(window)[0] !== monitor) continue;
-            if (window.is_tilable() && window.frame().contains_rect(cursor)) yield window;
-        }
     }
 
     cursor_status(): [Mtk.Rectangle, MonitorID] {

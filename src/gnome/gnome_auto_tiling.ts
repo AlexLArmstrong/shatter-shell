@@ -86,7 +86,7 @@ export class GnomeAutoTiling {
         const gnome_forest = this.create();
         ext.gnome_forest = gnome_forest;
 
-        for (const window of ext.windows.values()) {
+        for (const window of ext.gnome_windows.windows.values()) {
             if (!window.is_tilable()) continue;
             if (!window.meta.get_compositor_private<Meta.WindowActor | null>()) continue;
             if (window.meta.minimized) continue;
