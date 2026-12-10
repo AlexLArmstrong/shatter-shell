@@ -11,7 +11,7 @@ import type { Migration as _Migration, MonitorInfo } from '../../core/desktop/mo
 import type { Signals } from '../../core/signals.js';
 import type { Fork } from '../../core/tree/fork.js';
 import type { Tree } from '../../core/tree/tree.js';
-import type { Ext } from '../../extension.js';
+import type { Ext } from '../../ext.js';
 import type { GShatterWindow } from '../windows/g_shatter_window.js';
 
 import { match_monitors, plan_migrations, snapshot_monitors } from '../../core/desktop/monitor_changes.js';

@@ -10,7 +10,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import type { Signals } from '../../core/signals.js';
 import type { Tree } from '../../core/tree/tree.js';
 import type { TreePlace } from '../../core/tree_moves.js';
-import type { Ext } from '../../extension.js';
+import type { Ext } from '../../ext.js';
 
 import {
     WindowFullscreenChanged,
