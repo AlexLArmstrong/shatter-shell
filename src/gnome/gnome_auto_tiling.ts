@@ -67,7 +67,7 @@ export class GnomeAutoTiling {
         }
 
         if (settings.get_active_hint()) {
-            ext.show_border_on_focused();
+            ext.gnome_windows.show_border_on_focused();
         }
     }
 
