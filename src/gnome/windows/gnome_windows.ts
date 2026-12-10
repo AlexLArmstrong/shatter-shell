@@ -598,9 +598,9 @@ export class GnomeWindows {
 
             const [monitor, workspace] = this.ext.placement(win);
             const tiled = win.leaf !== null;
-            if (tiled && id[0] !== monitor && this.ext.waits_for_tree(win)) return;
+            if (tiled && id[0] !== monitor && this.ext.gnome_monitors.waits_for_tree(win)) return;
             // Its monitor was plugged in again, and has no workspaces of its own
-            if (tiled && id[0] === monitor && this.ext.should_ignore_workspace(monitor)) return;
+            if (tiled && id[0] === monitor && this.ext.gnome_monitors.should_ignore_workspace(monitor)) return;
 
             if (!tiled || id[0] != monitor || id[1] != workspace) {
                 win.ignore_detach = true;
@@ -627,7 +627,7 @@ export class GnomeWindows {
 
         const trees = new Map<TreePlace, Tree>();
         for (const tree of this.ext.gnome_forest.forest.trees) {
-            if (this.ext.should_ignore_workspace(tree.monitor)) continue;
+            if (this.ext.gnome_monitors.should_ignore_workspace(tree.monitor)) continue;
 
             const window_workspaces = Array.from(tree.windows(), window => GShatterWindow.of(window))
                 .filter(window => window.actor_exists() && !window.meta.is_on_all_workspaces())
