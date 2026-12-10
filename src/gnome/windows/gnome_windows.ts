@@ -21,7 +21,7 @@ import {
     WindowWorkspaceChanged,
 } from '../../core/events/events.js';
 import * as geom from '../../core/geom.js';
-import { windowID } from '../../core/ids.js';
+import { monitorID, windowID } from '../../core/ids.js';
 import { plan_tree_moves } from '../../core/tree_moves.js';
 import { focus_after_close } from '../../core/windows/focus_after_close.js';
 import { Log } from '../../log.js';
@@ -150,7 +150,7 @@ export class GnomeWindows {
 
     forget_window(window: GShatterWindow) {
         this.movements.delete(window.id);
-        this.ext.snapped.delete(window.id);
+        this.ext.gnome_tiling_mode.snapped.delete(window.id);
         this.windows.delete(window.id);
     }
 
@@ -254,7 +254,7 @@ export class GnomeWindows {
             if (!window.actor_exists() || window.monitor_id() != monitor || window.workspace_id() != workspace)
                 continue;
             // GNOME moved it here when its monitor was unplugged, and its tree hasn't followed yet
-            if (this.ext.placement(window)[0] !== monitor) continue;
+            if (this.placement(window)[0] !== monitor) continue;
             if (window.is_tilable() && window.frame().contains_rect(cursor)) yield window;
         }
     }
@@ -342,11 +342,11 @@ export class GnomeWindows {
     }
 
     maximized_on_active_display(): boolean {
-        const aws = this.ext.workspace_id();
+        const aws = this.workspace_id();
         for (const window of this.windows.values()) {
             if (!window.actor_exists()) continue;
 
-            const wws = this.ext.workspace_id(window);
+            const wws = this.workspace_id(window);
             if (aws[0] === wws[0] && aws[1] === wws[1]) {
                 if (window.is_maximized()) return true;
             }
@@ -583,7 +583,7 @@ export class GnomeWindows {
     ) {
         const actual_monitor = win.monitor_id();
         const actual_workspace = win.workspace_id();
-        const [expected_monitor, expected_workspace] = this.ext.placement(win);
+        const [expected_monitor, expected_workspace] = this.placement(win);
 
         if (expected_monitor != actual_monitor || actual_workspace != expected_workspace) {
             func(expected_monitor, actual_monitor, actual_workspace);
@@ -593,7 +593,7 @@ export class GnomeWindows {
     /** Called when a window changes workspace/monitor */
     on_workspace_changed(win: GShatterWindow) {
         if (this.ext.gnome_forest && !win.floating) {
-            const id = this.ext.workspace_id(win);
+            const id = this.workspace_id(win);
             if (this.tree_of(win)?.is_on(id[1]) === false) this.move_trees_with_windows();
 
             if (win.meta.minimized) {
@@ -603,7 +603,7 @@ export class GnomeWindows {
                 return;
             }
 
-            const [monitor, workspace] = this.ext.placement(win);
+            const [monitor, workspace] = this.placement(win);
             const tiled = win.leaf !== null;
             if (tiled && id[0] !== monitor && this.ext.gnome_monitors.waits_for_tree(win)) return;
             // Its monitor was plugged in again, and has no workspaces of its own
@@ -710,5 +710,21 @@ export class GnomeWindows {
     queue_move(window: GShatterWindow, rect: Mtk.Rectangle) {
         this.movements.set(window.id, rect);
         this.ext.gnome_events.register(new WindowMoveDue(window));
+    }
+
+    placement(win: GShatterWindow): MonitorWorkspaceID {
+        const fork = win.leaf?.parent;
+        return fork ? [fork.monitor, fork.workspace] : this.workspace_id(win);
+    }
+
+    workspace_id(window: GShatterWindow | null = null): MonitorWorkspaceID {
+        const id: MonitorWorkspaceID = window
+            ? [window.monitor_id(), window.workspace_id()]
+            : [this.ext.gnome_monitors.active_monitor(), this.ext.gnome_workspaces.active_workspace()];
+
+        if (id[0] < 0) id[0] = monitorID(0);
+        if (id[1] < 0) id[1] = 0;
+
+        return id;
     }
 }

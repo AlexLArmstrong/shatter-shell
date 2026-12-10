@@ -252,7 +252,7 @@ export class GnomeTilingMode {
             const window = this.window;
             const fork = window.leaf?.parent ?? null;
             if (fork) {
-                const workspace_id = this.ext.workspace_id(window);
+                const workspace_id = this.ext.gnome_windows.workspace_id(window);
 
                 const tree = this.ext.gnome_forest.forest.find_tree(workspace_id);
 
@@ -293,7 +293,7 @@ export class GnomeTilingMode {
 
     rect_by_active_area(callback: (monitor: Mtk.Rectangle, area: Mtk.Rectangle) => void) {
         if (this.window !== null) {
-            const monitor = this.ext.gnome_monitors.monitor_work_area(this.ext.placement(this.window)[0]);
+            const monitor = this.ext.gnome_monitors.monitor_work_area(this.ext.gnome_windows.placement(this.window)[0]);
             const rect = this.rect(monitor);
 
             if (rect) {
@@ -634,7 +634,17 @@ export class GnomeTilingMode {
 
         win.move(rect);
 
-        this.ext.snapped.add(win.id);
+        this.snapped.add(win.id);
+    }
+
+    /** Set to true if a window is snapped to the grid */
+    snapped: Set<WindowID> = new Set();
+
+    // Snaps all windows to the window grid
+    snap_windows() {
+        for (const window of this.ext.gnome_windows.windows.values()) {
+            if (window.is_tilable()) this.snap(window);
+        }
     }
 }
 
