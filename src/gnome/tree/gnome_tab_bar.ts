@@ -4,12 +4,12 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
-import type { ShatterWindow } from '../../core/shatter_window.js';
 import type { Leaf } from '../../core/tree/leaf.js';
 import type { TabBar } from '../../core/tree/tab_bar.js';
+import type { ShatterWindow } from '../../core/windows/shatter_window.js';
 import type { Ext } from '../../extension.js';
 
-import { GShatterWindow } from '../g_shatter_window.js';
+import { GShatterWindow } from '../windows/g_shatter_window.js';
 import { TAB_HEIGHT_UNSCALED, TAB_SEPARATION_UNSCALED, TabActive, TabButton } from './tab_button.js';
 
 interface Tab {

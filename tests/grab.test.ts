@@ -2,12 +2,12 @@ import Mtk from 'gi://Mtk';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import type { ShatterWindow } from '../src/core/shatter_window.js';
+import type { ShatterWindow } from '../src/core/windows/shatter_window.js';
 
-import { Grab, GrabKind, type Target } from '../src/core/grab.js';
 import { windowID } from '../src/core/ids.js';
 import { Movement } from '../src/core/movement.js';
 import { Leaf } from '../src/core/tree/leaf.js';
+import { Grab, GrabKind, type Target } from '../src/core/windows/grab.js';
 
 class FakeWindow implements ShatterWindow {
     readonly id = windowID(0);
