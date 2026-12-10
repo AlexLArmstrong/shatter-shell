@@ -49,7 +49,7 @@ export class Fork {
     parent: Fork | null = null;
 
     area: Mtk.Rectangle;
-    detached: boolean = false;
+    private _detached = false;
     on_primary_display: boolean;
     workspace: WorkspaceID;
     length_left: number;
@@ -153,7 +153,12 @@ export class Fork {
         this.replaced(previous, branch);
     }
 
-    leave() {
+    get detached(): boolean {
+        return this._detached;
+    }
+
+    destroy() {
+        this._detached = true;
         this.let_go(this._left);
         if (this._right) this.let_go(this._right);
     }

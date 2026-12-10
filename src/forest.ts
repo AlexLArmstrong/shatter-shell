@@ -442,10 +442,7 @@ export class Forest extends Ecs.World {
     /** Deletes a fork entity from the world, performing any cleanup necessary */
     override delete_entity(entity: Entity) {
         const fork = this.forks.remove(entity);
-        if (fork) {
-            fork.detached = true;
-            fork.leave();
-        }
+        fork?.destroy();
         if (fork && fork.is_toplevel) {
             const id = this.string_reps.get(entity);
             if (id != null) this.toplevel.delete(id);
