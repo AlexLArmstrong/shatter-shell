@@ -17,7 +17,7 @@ import type { GShatterWindow } from '../windows/g_shatter_window.js';
 import { match_monitors, plan_migrations, snapshot_monitors } from '../../core/desktop/monitor_changes.js';
 import { MonitorsChanged } from '../../core/events/events.js';
 import { monitorID } from '../../core/ids.js';
-import * as exec from '../../executor.js';
+import * as exec from '../common/executor.js';
 
 type Migration = _Migration<Fork>;
 

@@ -11,11 +11,11 @@ import {
     PopupMenu,
 } from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import type { Ext } from './ext.js';
+import type { Ext } from '../../ext.js';
 
+import { get_current_path } from '../../paths.js';
 import { number_entry, toggle } from './menu_items.js';
-import { get_current_path } from './paths.js';
-// import * as Settings from './settings.js';
+// import * as Settings from '../settings/settings.js';
 
 export class Indicator {
     button;
@@ -237,11 +237,11 @@ function color_selector(ext: Ext, menu: PopupMenu) {
 }
 
 function openShortcutsDialog() {
-    const path = get_current_path() + '/shortcuts_dialog/main.js';
+    const path = get_current_path() + '/apps/shortcuts_dialog/main.js';
     return GLib.spawn_command_line_async(`gjs --module "${path}"`);
 }
 
 function openColorDialog() {
-    const path = get_current_path() + '/color_dialog/main.js';
+    const path = get_current_path() + '/apps/color_dialog/main.js';
     return GLib.spawn_command_line_async(`gjs --module "${path}"`);
 }

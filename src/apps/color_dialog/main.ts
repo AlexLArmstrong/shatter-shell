@@ -5,8 +5,8 @@ import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
 
-import { get_current_path } from '../paths.js';
-import { ExtensionSettings } from '../settings.js';
+import { ExtensionSettings } from '../../gnome/settings/settings.js';
+import { get_current_path } from '../../paths.js';
 
 const GETTEXT_DOMAIN = 'shatter-shell@adilhanney.com';
 bindtextdomain(GETTEXT_DOMAIN, `${get_current_path()}/../locale`);

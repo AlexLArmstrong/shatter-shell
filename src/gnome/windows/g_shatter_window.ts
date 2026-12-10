@@ -13,8 +13,8 @@ import { FocusPosition } from '../../core/focus_position.js';
 import * as geom from '../../core/geom.js';
 import { monitorID, workspaceID } from '../../core/ids.js';
 import { ShatterWindow } from '../../core/windows/shatter_window.js';
-import * as lib from '../../lib.js';
-import { Log } from '../../log.js';
+import * as lib from '../common/lib.js';
+import { Log } from '../common/log.js';
 import { TAB_HEIGHT_UNSCALED } from '../tree/tab_button.js';
 import { GVisibility } from './g_visibility.js';
 
