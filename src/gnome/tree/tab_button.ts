@@ -12,10 +12,10 @@ export enum TabActive {
     urgent,
 }
 
-export const TAB_HEIGHT_UNSCALED = 43 as const;
+/** Height of the tab bar itself, excluding the gap between it and the window. */
+export const TAB_BAR_HEIGHT_UNSCALED = 40 as const;
 
-/** Space between the tab bar and the window. This is already included in {@link TAB_HEIGHT_UNSCALED}. */
-export const TAB_SEPARATION_UNSCALED = 3 as const;
+const TAB_ICON_SIZE = 17 as const;
 
 export const TabButton = GObject.registerClass(
     {
@@ -28,7 +28,7 @@ export const TabButton = GObject.registerClass(
         override _init(window: GShatterWindow, settings: Settings.ExtensionSettings) {
             this._settings = settings;
 
-            const icon = window.icon(Math.floor(TAB_HEIGHT_UNSCALED * 0.4));
+            const icon = window.icon(TAB_ICON_SIZE);
             icon.set_x_align(Clutter.ActorAlign.START);
             icon.set_style('padding: 4px; margin-left: 4px;');
 
@@ -44,7 +44,7 @@ export const TabButton = GObject.registerClass(
             const close_button = new St.Button({
                 child: new St.Icon({
                     icon_name: 'window-close-symbolic',
-                    icon_size: Math.floor(TAB_HEIGHT_UNSCALED * 0.4),
+                    icon_size: TAB_ICON_SIZE,
                     y_align: Clutter.ActorAlign.CENTER,
                 }),
                 y_expand: true,
