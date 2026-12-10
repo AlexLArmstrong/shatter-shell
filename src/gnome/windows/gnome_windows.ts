@@ -20,6 +20,7 @@ import {
 } from '../../core/events/events.js';
 import * as geom from '../../core/geom.js';
 import { monitorID } from '../../core/ids.js';
+import * as gaps from '../../core/tree/smart_gaps.js';
 import { focus_after_close } from '../../core/windows/focus_after_close.js';
 import { Log } from '../common/log.js';
 import { GShatterWindow, window_tracker } from './g_shatter_window.js';
@@ -571,6 +572,11 @@ export class GnomeWindows {
                 if (place && 'left' in place) {
                     gnome_forest.forest.attach_fork(place.fork, win, place.left);
                     this.remember_place(win.id);
+                    gaps.after_join(
+                        place.fork,
+                        this.ext.sizes,
+                        this.ext.gnome_monitors.monitor_work_area(place.fork.monitor),
+                    );
                     gnome_forest.tile(place.fork, place.fork.area);
                     return;
                 } else if (place) {
