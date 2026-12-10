@@ -14,6 +14,7 @@ import type { Ext } from '../../ext.js';
 
 import {
     monitorID,
+    workspaceID,
     type MonitorID,
     type MonitorWorkspaceID,
     windowID,
@@ -731,7 +732,7 @@ export class GnomeWindows {
             : [this.ext.gnome_monitors.active_monitor(), this.ext.gnome_workspaces.active_workspace()];
 
         if (id[0] < 0) id[0] = monitorID(0);
-        if (id[1] < 0) id[1] = 0;
+        if (id[1] < 0) id[1] = workspaceID(0);
 
         return id;
     }
