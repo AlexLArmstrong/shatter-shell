@@ -446,7 +446,6 @@ export class Fork {
                 switch (child.inner.kind) {
                     case NodeKind.FORK:
                         const cfork = child.inner.fork;
-                        if (cfork.detached) continue;
                         cfork.workspace = workspace;
                         cfork.monitor = monitor;
                         cfork.on_primary_display = primary;
@@ -556,8 +555,6 @@ function stack_minimum_size(ext: Ext, windows: GShatterWindow[]): [number, numbe
 
 /** Gets the fork's minimum size based on its left and right nodes. */
 function fork_minimum_size(ext: Ext, tiler: Forest, fork: Fork): [number, number] {
-    if (fork.detached) return [0, 0];
-
     const [left_width, left_height] = minimum_size(tiler, ext, fork.left);
     if (!fork.right) return [left_width, left_height];
 

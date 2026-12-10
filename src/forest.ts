@@ -599,18 +599,12 @@ export class Forest extends Ecs.World {
 
         while (fork) {
             {
-                if (fork.left.inner.kind === Node.NodeKind.FORK) {
-                    const child = fork.left.inner.fork;
-                    if (!child.detached) forks.push(child);
-                }
+                if (fork.left.inner.kind === Node.NodeKind.FORK) forks.push(fork.left.inner.fork);
                 yield fork.left;
             }
 
             if (fork.right) {
-                if (fork.right.inner.kind === Node.NodeKind.FORK) {
-                    const child = fork.right.inner.fork;
-                    if (!child.detached) forks.push(child);
-                }
+                if (fork.right.inner.kind === Node.NodeKind.FORK) forks.push(fork.right.inner.fork);
                 yield fork.right;
             }
 

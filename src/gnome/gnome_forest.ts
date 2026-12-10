@@ -680,14 +680,8 @@ export class GnomeForest {
             if (child.inner.kind != NodeKind.FORK) continue;
 
             const child_fork = child.inner.fork;
-            if (!child_fork.detached) {
-                child_fork.rebalance_orientation();
-                this.forest.measure(this.ext, child_fork, child_fork.area);
-            } else {
-                Log.error(
-                    `toggle_orientation: Fork(${child_fork.entity}) does not exist to have its orientation toggled`,
-                );
-            }
+            child_fork.rebalance_orientation();
+            this.forest.measure(this.ext, child_fork, child_fork.area);
         }
 
         this.forest.arrange(this.ext);

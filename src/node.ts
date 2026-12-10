@@ -271,11 +271,7 @@ export class Node<T extends NodeADT = NodeADT> {
     ) {
         switch (this.inner.kind) {
             case NodeKind.FORK:
-                const fork = this.inner.fork;
-                if (!fork.detached) {
-                    fork.measure(tiler, ext, area, record);
-                }
-
+                this.inner.fork.measure(tiler, ext, area, record);
                 break;
             case NodeKind.WINDOW:
                 record(this.inner.window.entity, parent, area.copy());
