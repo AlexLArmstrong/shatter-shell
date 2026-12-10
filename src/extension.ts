@@ -39,16 +39,16 @@ import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
 
 import type { Leaf } from './core/tree/leaf.js';
 
-import * as geom from './core/geom.js';
-import { monitorID } from './core/ids.js';
-import { LayoutSizes } from './core/layout_sizes.js';
 import {
     type Migration as _Migration,
     type MonitorInfo,
     match_monitors,
     plan_migrations,
     snapshot_monitors,
-} from './core/monitor_changes.js';
+} from './core/desktop/monitor_changes.js';
+import * as geom from './core/geom.js';
+import { monitorID } from './core/ids.js';
+import { LayoutSizes } from './core/layout_sizes.js';
 import { Signals } from './core/signals.js';
 import { FocusHistory } from './core/windows/focus_history.js';
 import { Grab } from './core/windows/grab.js';
