@@ -237,6 +237,19 @@ export class Leaf extends Node {
         return true;
     }
 
+    /** Moves a window's tab to `index`, clamped to the tabs there are, and keeps it in the leaf */
+    move_to(window: ShatterWindow, index: number) {
+        const from = this.find(window);
+        if (from === null) return;
+
+        const to = Math.max(0, Math.min(this._windows.length - 1, index));
+        if (to === from) return;
+
+        this._windows.splice(from, 1);
+        this._windows.splice(to, 0, window);
+        this._tab_bar?.redraw();
+    }
+
     private swap(from: number, to: number) {
         const a = this._windows[from];
         const b = this._windows[to];
