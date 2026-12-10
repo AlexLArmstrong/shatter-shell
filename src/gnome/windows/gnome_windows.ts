@@ -570,7 +570,7 @@ export class GnomeWindows {
 
                 // Its floating position can be on another monitor, and moving there would unminimize it
                 win.ignore_detach = true;
-                this.ext.gnome_forest.detach_window(win);
+                this.ext.gnome_forest.detach_window(win, false);
             } else if (!win.floating) {
                 const gnome_forest = this.ext.gnome_forest;
                 const fork = gnome_forest.forest.return_window(win);
