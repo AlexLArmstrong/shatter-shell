@@ -74,6 +74,15 @@ export const TabButton = GObject.registerClass(
                 child: container,
                 accessible_role: Atk.Role.PAGE_TAB,
             });
+
+            // A middle click closes the tab's window, as in browsers. The button's click gesture takes the
+            // release before it bubbles, so it's caught on the way down.
+            this.connect('captured-event', (_actor: Clutter.Actor, event: Clutter.Event) => {
+                if (event.type() !== Clutter.EventType.BUTTON_RELEASE) return Clutter.EVENT_PROPAGATE;
+                if (event.get_button() !== Clutter.BUTTON_MIDDLE) return Clutter.EVENT_PROPAGATE;
+                window.meta.delete(global.get_current_time());
+                return Clutter.EVENT_STOP;
+            });
         }
 
         set_title(text: string) {
