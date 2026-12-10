@@ -8,10 +8,13 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { Signals } from '../../core/signals.js';
+import type { Tree } from '../../core/tree/tree.js';
+import type { TreePlace } from '../../core/tree_moves.js';
 import type { Ext } from '../../extension.js';
 
 import * as geom from '../../core/geom.js';
 import { windowID } from '../../core/ids.js';
+import { plan_tree_moves } from '../../core/tree_moves.js';
 import { focus_after_close } from '../../core/windows/focus_after_close.js';
 import * as Events from '../../events.js';
 import { Log } from '../../log.js';
@@ -19,6 +22,7 @@ import { GShatterWindow, window_tracker } from './g_shatter_window.js';
 
 const { WindowEventType } = Events;
 const { modalActorFocusStack, overview } = Main;
+const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 const display = global.display;
 const wim = global.window_manager;
 const wom = global.workspace_manager;
@@ -492,6 +496,168 @@ export class GnomeWindows {
         // Re-register existing windows
         for (const window of this.windows.values()) {
             this.ext.register({ tag: 'window_create', window: window.meta, is_new_window: false });
+        }
+    }
+
+    remember_place(window: GShatterWindow) {
+        window.prev_rect ??= window.meta.get_frame_rect();
+    }
+
+    restore_place(window: GShatterWindow) {
+        // Users can opt-out of restoring previous positions
+        if (!this.ext.settings.get_untile_reset_windows()) return;
+        // Extension gets temporarily disabled on lock screen, don't reset windows here.
+        if (sessionMode.isLocked) return;
+
+        if (window.prev_rect && !window.ignore_detach) {
+            this.ext.register(Events.window_move(this.ext, window, window.prev_rect));
+            window.prev_rect = null;
+        }
+    }
+
+    /** Handle window maximization notifications */
+    on_maximize(win: GShatterWindow) {
+        if (win.is_maximized()) {
+            // Raise maximized to top so stacks won't appear over them.
+            const actor = win.meta.get_compositor_private<Meta.WindowActor | null>();
+            if (actor) global.window_group.set_child_above_sibling(actor, null);
+
+            this.on_monitor_changed(win, () => {
+                win.ignore_detach = true;
+                this.ext.gnome_forest?.detach_window(win);
+            });
+        } else {
+            // Retile on unmaximize after waiting for other events to complete, such as animations
+            this.ext.register_fn(() => {
+                if (this.ext.gnome_forest) {
+                    const fork = win.leaf?.parent ?? null;
+                    if (fork) this.ext.gnome_forest.tile(fork, fork.area);
+                    else if (win.actor_exists() && win.is_tilable()) this.ext.gnome_forest.auto_tile(win);
+                }
+            });
+        }
+    }
+
+    /** Handle window minimization notifications */
+    on_minimize(win: GShatterWindow) {
+        if (this.get_focused_window() == win && this.ext.settings.get_active_hint()) {
+            if (win.meta.minimized) {
+                win.hide_border();
+            } else {
+                this.show_border_on_focused();
+            }
+        }
+
+        if (this.ext.gnome_forest) {
+            if (win.meta.minimized) {
+                const fork = win.leaf?.parent ?? null;
+                if (!fork) return;
+
+                win.was_attached_to = win.leaf?.tabbed ? win.leaf : [fork, fork.left === win.leaf];
+                // Its floating position can be on another monitor, and moving there would unminimize it
+                win.ignore_detach = true;
+                this.ext.gnome_forest.detach_window(win);
+            } else if (!win.floating) {
+                const place = win.was_attached_to;
+                delete win.was_attached_to;
+
+                // The fork or stack may have left the tree while the window was minimized
+                if (Array.isArray(place)) {
+                    const [fork, is_left] = place;
+                    if (!fork.detached) {
+                        this.ext.gnome_forest.forest.attach_fork(fork, win, is_left);
+                        this.remember_place(win);
+                        this.ext.gnome_forest.tile(fork, fork.area);
+                        return;
+                    }
+                } else if (place?.tabbed && place.parent) {
+                    this.remember_place(win);
+                    place.insert(win, true);
+                    place.activate(win);
+                    this.ext.gnome_forest.tile(place.parent, place.parent.area);
+                    return;
+                }
+
+                this.ext.gnome_forest.auto_tile(win, false);
+            }
+        }
+    }
+
+    /** Handles the event of a window moving from one monitor to another. */
+    on_monitor_changed(
+        win: GShatterWindow,
+        func: (exp_mon: MonitorID | null, act_mon: MonitorID, act_work: WorkspaceID) => void,
+    ) {
+        const actual_monitor = win.monitor_id();
+        const actual_workspace = win.workspace_id();
+        const [expected_monitor, expected_workspace] = this.ext.placement(win);
+
+        if (expected_monitor != actual_monitor || actual_workspace != expected_workspace) {
+            func(expected_monitor, actual_monitor, actual_workspace);
+        }
+    }
+
+    /** Called when a window changes workspace/monitor */
+    on_workspace_changed(win: GShatterWindow) {
+        if (this.ext.gnome_forest && !win.floating) {
+            const id = this.ext.workspace_id(win);
+            if (this.tree_of(win)?.is_on(id[1]) === false) this.move_trees_with_windows();
+
+            if (win.meta.minimized) {
+                // It can only return to its place in a tree that came along
+                const tree = this.tree_of(win);
+                if (tree?.monitor !== id[0] || !tree.is_on(id[1])) delete win.was_attached_to;
+                return;
+            }
+
+            const [monitor, workspace] = this.ext.placement(win);
+            const tiled = win.leaf !== null;
+            if (tiled && id[0] !== monitor && this.ext.waits_for_tree(win)) return;
+            // Its monitor was plugged in again, and has no workspaces of its own
+            if (tiled && id[0] === monitor && this.ext.should_ignore_workspace(monitor)) return;
+
+            if (!tiled || id[0] != monitor || id[1] != workspace) {
+                win.ignore_detach = true;
+                if (win.is_tilable()) {
+                    this.ext.gnome_forest.detach_window(win);
+                    this.ext.gnome_forest.attach_to_workspace(win, id);
+                }
+            }
+        }
+    }
+
+    /** The tree that a window is in, or returns to once it's unminimized. */
+    private tree_of(win: GShatterWindow): Tree | null {
+        if (win.leaf) return win.leaf.parent?.tree ?? null;
+
+        const place = win.was_attached_to;
+        const fork = Array.isArray(place) ? place[0] : place?.parent;
+        return fork?.tree ?? null;
+    }
+
+    /** GNOME inserts a workspace by moving the windows on all workspaces after it, one by one. */
+    private move_trees_with_windows() {
+        if (!this.ext.gnome_forest) return;
+
+        const trees = new Map<TreePlace, Tree>();
+        for (const tree of this.ext.gnome_forest.forest.trees) {
+            if (this.ext.should_ignore_workspace(tree.monitor)) continue;
+
+            const window_workspaces = Array.from(tree.windows(), window => GShatterWindow.of(window))
+                .filter(window => window.actor_exists() && !window.meta.is_on_all_workspaces())
+                .map(window => window.workspace_id());
+            trees.set({ monitor: tree.monitor, workspace: tree.index(), window_workspaces }, tree);
+        }
+
+        const moves = plan_tree_moves([...trees.keys()]);
+        for (const [place, workspace] of moves) trees.get(place)!.move_to(workspace);
+
+        // A window that stayed where it was gets no event of its own
+        for (const [place, workspace] of moves) {
+            const left_behind = Array.from(trees.get(place)!.windows(), window => GShatterWindow.of(window)).filter(
+                window => window.actor_exists() && window.workspace_id() !== workspace,
+            );
+            for (const window of left_behind) this.on_workspace_changed(window);
         }
     }
 }
