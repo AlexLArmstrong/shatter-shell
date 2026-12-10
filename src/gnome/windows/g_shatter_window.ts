@@ -13,7 +13,6 @@ import { FocusPosition } from '../../core/focus_position.js';
 import * as geom from '../../core/geom.js';
 import { monitorID, workspaceID } from '../../core/ids.js';
 import { ShatterWindow } from '../../core/windows/shatter_window.js';
-import * as Events from '../../events.js';
 import * as lib from '../../lib.js';
 import { Log } from '../../log.js';
 import { TAB_HEIGHT_UNSCALED } from '../tree/tab_button.js';
@@ -352,7 +351,7 @@ export class GShatterWindow extends ShatterWindow {
             }
             if (!this.shouldnt_animate_next_movement) this.visibility.finish_fade();
 
-            ext.register(Events.window_move(ext, this, rect));
+            this.ext.gnome_windows.queue_move(this, rect);
 
             ext.register_fn(() => {
                 on_complete?.();
