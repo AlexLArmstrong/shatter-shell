@@ -50,7 +50,8 @@ export function stack_set(node: NodeStack, idx: number, window: GShatterWindow) 
     const previous = node.windows[idx];
     node.windows[idx] = window;
     node.parent?.hold_window(node, window);
-    if (previous) node.parent?.let_go_window(node, previous);
+    // A window that replaced itself stays linked
+    if (previous && !node.windows.includes(previous)) node.parent?.let_go_window(node, previous);
 }
 
 function stack_take(node: NodeStack, idx: number) {
