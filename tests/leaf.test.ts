@@ -1,24 +1,14 @@
-import Mtk from 'gi://Mtk';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import type { TabBar } from '../src/core/tree/tab_bar.js';
 import type { ShatterWindow } from '../src/core/windows/shatter_window.js';
 
-import { windowID } from '../src/core/ids.js';
 import { Leaf } from '../src/core/tree/leaf.js';
-import { FakeTabBar } from './fake_tree.js';
+import { FakeTabBar, FakeWindow } from './fake_tree.js';
 
 function window(id: number): ShatterWindow {
-    return {
-        id: windowID(id),
-        leaf: null,
-        minimum_size: () => [0, 0],
-        frame: () => Mtk.Rectangle.new(0, 0, 0, 0),
-        move: () => {},
-        change_workspace: () => {},
-        has_focus: () => false,
-    };
+    return new FakeWindow(id);
 }
 
 const a = window(1);
