@@ -1,51 +1,5 @@
 import GLib from 'gi://GLib';
 
-export interface Executor<Event> {
-    wake(event: Event): void;
-}
-
-/** Glib-based event executor */
-export class GLibExecutor<Event> implements Executor<Event> {
-    #event_loop: SignalID = 0;
-    #events: Array<Event> = [];
-
-    constructor(private readonly run: (event: Event) => void) {}
-
-    /** Creates an idle_add signal that exists only for as long as there are events to process.
-     *
-     * - If the signal has already been created, the event will be added to the queue.
-     * - The signal will continue executing for as long as there are events remaining in the queue.
-     * - Events are handled within batches, yielding between each new set of events.
-     */
-    wake(event: Event): void {
-        this.#events.unshift(event);
-
-        if (this.#event_loop) return;
-
-        this.#event_loop = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-            const event = this.#events.pop();
-            if (event !== undefined) this.run(event);
-
-            if (this.#events.length === 0) {
-                this.#event_loop = 0;
-                return GLib.SOURCE_REMOVE;
-            }
-
-            return GLib.SOURCE_CONTINUE;
-        });
-    }
-
-    /** Clears events and stops the event loop */
-    clear() {
-        this.#events.splice(0);
-
-        if (this.#event_loop) {
-            GLib.source_remove(this.#event_loop);
-            this.#event_loop = 0;
-        }
-    }
-}
-
 /**
  * An executor that polls iterable periodically.
  * Quits polling when the iterable is exhausted.
