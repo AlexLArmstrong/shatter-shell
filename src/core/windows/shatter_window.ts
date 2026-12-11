@@ -1,5 +1,6 @@
 import type Mtk from 'gi://Mtk';
 
+import type { Fork } from '../tree/fork.js';
 import type { Leaf } from '../tree/leaf.js';
 import type { Tiler } from './tiler.js';
 
@@ -40,7 +41,33 @@ export abstract class ShatterWindow {
     /** The user tiled this window, though it would float */
     force_tile: boolean = false;
 
+    /** Where the window was in its tree before it was minimized: a side of a fork, or a tabbed leaf */
+    was_attached_to?: Leaf | [fork: Fork, is_left: boolean];
+
     constructor(readonly id: WindowID) {}
+
+    /** Remembers where the window is in its tree, as it leaves it to be minimized. False if it isn't tiled. */
+    remember_return(): boolean {
+        const leaf = this.leaf;
+        const fork = leaf?.parent ?? null;
+        if (!leaf || !fork) return false;
+
+        this.was_attached_to = leaf.tabbed ? leaf : [fork, fork.left === leaf];
+        return true;
+    }
+
+    /**
+     * Where the window goes back to as it's unminimized, if that place is still in a tree: a side of
+     * the fork, or the tabs of the leaf it was in. Forgets the place either way.
+     */
+    take_return(): Leaf | [fork: Fork, is_left: boolean] | null {
+        const place = this.was_attached_to;
+        delete this.was_attached_to;
+
+        // The fork or stack may have left the tree while the window was minimized
+        if (Array.isArray(place)) return place[0].detached ? null : place;
+        return place?.tabbed && place.parent ? place : null;
+    }
 
     abstract minimum_size(): [number, number];
 

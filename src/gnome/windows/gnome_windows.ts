@@ -550,35 +550,21 @@ export class GnomeWindows {
 
         if (this.ext.gnome_forest) {
             if (win.meta.minimized) {
-                const fork = win.leaf?.parent ?? null;
-                if (!fork) return;
+                if (!win.remember_return()) return;
 
-                win.was_attached_to = win.leaf?.tabbed ? win.leaf : [fork, fork.left === win.leaf];
                 // Its floating position can be on another monitor, and moving there would unminimize it
                 win.ignore_detach = true;
                 this.ext.gnome_forest.detach_window(win);
             } else if (!win.floating) {
-                const place = win.was_attached_to;
-                delete win.was_attached_to;
-
-                // The fork or stack may have left the tree while the window was minimized
-                if (Array.isArray(place)) {
-                    const [fork, is_left] = place;
-                    if (!fork.detached) {
-                        this.ext.gnome_forest.forest.attach_fork(fork, win, is_left);
-                        this.remember_place(win);
-                        this.ext.gnome_forest.tile(fork, fork.area);
-                        return;
-                    }
-                } else if (place?.tabbed && place.parent) {
+                const gnome_forest = this.ext.gnome_forest;
+                const fork = gnome_forest.forest.return_window(win);
+                if (fork) {
                     this.remember_place(win);
-                    place.insert(win, true);
-                    place.activate(win);
-                    this.ext.gnome_forest.tile(place.parent, place.parent.area);
+                    gnome_forest.tile(fork, fork.area);
                     return;
                 }
 
-                this.ext.gnome_forest.auto_tile(win, false);
+                gnome_forest.auto_tile(win, false);
             }
         }
     }
