@@ -219,7 +219,6 @@ export class GnomeTilingMode {
 
         if (!this.ext.gnome_forest) return;
 
-        branch.remove(focused.id);
         focused.ignore_detach = false;
 
         rearrange.put_beside_stack(this.ext.gnome_forest.forest, fork, branch, is_left, focused, direction);
@@ -241,10 +240,10 @@ export class GnomeTilingMode {
             return;
         }
 
-        gaps.before_split(fork, this.ext.sizes, this.ext.gnome_monitors.monitor_work_area(fork.monitor));
-
         const forest = this.ext.gnome_forest.forest;
-        if (rearrange.move_in_stack(forest, fork, branch, is_left, focused, direction, force_detach)) {
+        const before_leave = () =>
+            gaps.before_split(fork, this.ext.sizes, this.ext.gnome_monitors.monitor_work_area(fork.monitor));
+        if (rearrange.move_in_stack(forest, fork, branch, is_left, focused, direction, force_detach, before_leave)) {
             this.ext.gnome_forest.tile(fork, fork.area);
             this.overlay_watch(focused);
         }

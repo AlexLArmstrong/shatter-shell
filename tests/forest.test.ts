@@ -322,7 +322,16 @@ describe('Forest', () => {
                             if (!side || !side.tabbed || side.windows.length < 2) break;
                             const direction = pick([Direction.Left, Direction.Up, Direction.Right, Direction.Down])!;
                             const is_left = side === fork!.left;
-                            rearrange.move_in_stack(forest, fork!, side, is_left, win!, direction, next() < 0.2);
+                            rearrange.move_in_stack(
+                                forest,
+                                fork!,
+                                side,
+                                is_left,
+                                win!,
+                                direction,
+                                next() < 0.2,
+                                () => {},
+                            );
                             break;
                         }
                     }

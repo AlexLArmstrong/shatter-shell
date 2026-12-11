@@ -171,9 +171,12 @@ export class GnomeForest {
         this.ext.gnome_windows.show_border_on_focused();
     }
 
-    /** Detaches the window from a tiling branch, if it is attached to one. */
-    detach_window(win: GShatterWindow) {
-        const stack = this.find_stack(win)?.[1];
+    /**
+     * Detaches the window from a tiling branch, if it is attached to one.
+     * `dissolve_stack` is false when the window will return to its stack.
+     */
+    detach_window(win: GShatterWindow, dissolve_stack: boolean = true) {
+        const stack = dissolve_stack ? this.find_stack(win)?.[1] : null;
 
         const prev_fork = win.leaf?.parent ?? null;
         if (prev_fork) {
@@ -190,9 +193,9 @@ export class GnomeForest {
 
                 this.tile(fork, fork.area);
             }
-
-            win.ignore_detach = false;
         }
+
+        win.ignore_detach = false;
 
         if (stack) this.dissolve_single_stack(stack);
     }
@@ -254,11 +257,13 @@ export class GnomeForest {
 
     /** Schedules a fork to be reflowed */
     reflow(win: GShatterWindow) {
-        const fork = win.leaf?.parent ?? null;
-        if (!fork) return;
+        if (!win.leaf) return;
 
+        // The window may change forks, or auto-tiling may stop, before the main loop gets to it
         this.ext.gnome_events.register_fn(() => {
-            if (!fork.detached) this.tile(fork, fork.area);
+            if (this.ext.gnome_forest !== this) return;
+            const fork = win.leaf?.parent ?? null;
+            if (fork && !fork.detached) this.tile(fork, fork.area);
         });
     }
 
