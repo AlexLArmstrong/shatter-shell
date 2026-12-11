@@ -18,6 +18,7 @@ import * as Events from '../events.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import { DEFAULT_HINT_COLOR } from '../settings.js';
+import { TAB_HEIGHT_UNSCALED } from '../stack.js';
 import * as utils from '../utils.js';
 import { GVisibility } from './g_visibility.js';
 
@@ -48,7 +49,7 @@ export type GShatterWindowJson = {
     grab: boolean;
     activate_after_move: boolean;
     ignore_detach: boolean;
-    /** The saved id of the fork it was minimized from */
+    /** The saved id of the fork it was minimized from, and its side or its stack's slot */
     was_attached_to: [number, number | boolean] | undefined;
     smart_gapped: boolean;
     floating: boolean;
@@ -82,7 +83,7 @@ export class GShatterWindow implements ShatterWindow {
     blocked: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
-    was_attached_to?: [Fork, boolean | number];
+    was_attached_to?: [Fork, boolean | NodeLeaf];
     destroying: boolean = false;
 
     // True if this window is currently smart-gapped
@@ -98,8 +99,8 @@ export class GShatterWindow implements ShatterWindow {
 
     private border_size = 0;
 
-    get stack(): number | null {
-        return this.leaf?.idx ?? null;
+    get stack(): NodeLeaf | null {
+        return this.leaf?.tabbed ? this.leaf : null;
     }
 
     constructor(window_id: WindowID, window: Meta.Window, window_app: Shell.App, ext: Ext) {
@@ -141,13 +142,20 @@ export class GShatterWindow implements ShatterWindow {
             grab: this.grab,
             activate_after_move: this.activate_after_move,
             ignore_detach: this.ignore_detach,
-            was_attached_to: this.was_attached_to && [this.was_attached_to[0].id, this.was_attached_to[1]],
+            was_attached_to: this.saved_attachment(),
             smart_gapped: this.smart_gapped,
             floating: this.floating,
             force_tile: this.force_tile,
             blocked: this.blocked,
             prev_rect: this.prev_rect ? geom.rectToJson(this.prev_rect) : undefined,
         };
+    }
+
+    private saved_attachment(): [number, number | boolean] | undefined {
+        if (!this.was_attached_to) return undefined;
+        const [fork, at] = this.was_attached_to;
+        if (typeof at === 'boolean') return [fork.id, at];
+        return at.idx === null ? undefined : [fork.id, at.idx];
     }
 
     static fromJson(ext: Ext, json: GShatterWindowJson, meta: Meta.Window): GShatterWindow {
@@ -569,11 +577,11 @@ export class GShatterWindow implements ShatterWindow {
         }
 
         // Expand to enclose tab bar
-        const stack = this.stack !== null ? this.ext.gnome_forest?.forest.stacks.get(this.stack) : null;
         const expand_for_tabs = !inset && !this.grab;
-        if (stack && expand_for_tabs) {
-            border_rect.y -= stack.tab_height;
-            border_rect.height += stack.tab_height;
+        if (this.stack !== null && this.ext.gnome_forest && expand_for_tabs) {
+            const tab_height = TAB_HEIGHT_UNSCALED * this.ext.sizes.scale;
+            border_rect.y -= tab_height;
+            border_rect.height += tab_height;
         }
 
         this.border.set_position(border_rect.x, border_rect.y);
