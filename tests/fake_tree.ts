@@ -30,7 +30,7 @@ export function windows(): Map<number, ShatterWindow> {
 export function forest_of(focused: number | null = null) {
     const workspaces: Array<object> = [{ name: 'A' }, { name: 'B' }];
     const warnings: Array<string> = [];
-    const forest = new Forest<FakeTabBar>(
+    const forest = new Forest(
         {
             index_of: w => workspaceID(workspaces.indexOf(w)),
             at: i => workspaces[i] ?? null,

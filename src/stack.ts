@@ -9,12 +9,11 @@ import * as a from './core/arena.js';
 const Arena = a.Arena;
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
-
-import { type MtkRectangleJson, rectFromJson, rectToJson } from './core/geom.js';
 
 enum TabActive {
     active,
@@ -139,10 +138,6 @@ const TabButton = GObject.registerClass(
     },
 );
 
-export type StackJson = {
-    rect: MtkRectangleJson;
-};
-
 export class Stack implements TabBar {
     ext: Ext;
 
@@ -167,6 +162,15 @@ export class Stack implements TabBar {
 
     private focus_watcher: SignalID = global.display.connect('notify::focus-window', () => this.update_focus());
 
+    private workspace_watchers: Array<SignalID> = [
+        global.workspace_manager.connect('active-workspace-changed', () => this.restack_for_a_while()),
+        global.workspace_manager.connect('workspace-removed', () => this.restack_for_a_while()),
+    ];
+
+    private restacking: number | null = null;
+
+    private shown_active: WindowID | null = null;
+
     private tabs_destroy: SignalID;
 
     constructor(ext: Ext, node: NodeLeaf) {
@@ -182,18 +186,6 @@ export class Stack implements TabBar {
         this.reposition();
 
         this.tabs_destroy = this.widgets.tabs.connect('destroy', () => this.recreate_widgets());
-    }
-
-    toJson(): StackJson {
-        return { rect: rectToJson(this.rect) };
-    }
-
-    static fromJson(ext: Ext, json: StackJson, node: NodeLeaf): Stack {
-        const stack = new Stack(ext, node);
-        node.give_tabs(() => stack);
-        stack.sync();
-        stack.update_positions(rectFromJson(json.rect));
-        return stack;
     }
 
     get active(): WindowID {
@@ -298,6 +290,12 @@ export class Stack implements TabBar {
         }
 
         this.reset_visibility(permitted);
+
+        // The tab bar goes above the window that it shows
+        if (this.shown_active !== this.active) {
+            this.shown_active = this.active;
+            this.restack();
+        }
     }
 
     /** Connects `on_window_changed` callbacks to the newly-active window */
@@ -392,6 +390,9 @@ export class Stack implements TabBar {
     destroy() {
         global.display.disconnect(this.restacker);
         global.display.disconnect(this.focus_watcher);
+        for (const id of this.workspace_watchers) global.workspace_manager.disconnect(id);
+        if (this.restacking !== null) GLib.source_remove(this.restacking);
+        this.restacking = null;
         this.active_disconnect();
 
         // Disconnect stack signals from each window, and unhide them.
@@ -541,6 +542,24 @@ export class Stack implements TabBar {
         });
     }
 
+    // GNOME Shell shows the windows that a stack hides for a while after the workspace changes
+    private restack_for_a_while() {
+        if (this.restacking !== null) GLib.source_remove(this.restacking);
+
+        let attempts = 0;
+        this.restacking = GLib.timeout_add(GLib.PRIORITY_LOW, 50, () => {
+            this.restack();
+
+            if (attempts < 10) {
+                ++attempts;
+                return GLib.SOURCE_CONTINUE;
+            }
+
+            this.restacking = null;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     /** Draws the tabs at half opacity unless the stack has the focused window, as libadwaita does with unfocused header bars. */
     private update_focus() {
         const focus_window = global.display.focus_window;
@@ -553,7 +572,7 @@ export class Stack implements TabBar {
     }
 
     /** Changes visibility of the stack's actors */
-    set_visible(visible: boolean) {
+    private set_visible(visible: boolean) {
         if (!this.widgets) return;
 
         this.widgets.tabs.visible = visible;
@@ -622,6 +641,12 @@ export class Stack implements TabBar {
                     }
                 });
             }),
+
+            window.meta.connect('notify::fullscreen', () => this.set_visible(!window.meta.is_fullscreen())),
+
+            window.meta.connect('notify::maximized-horizontally', () => this.restack()),
+
+            window.meta.connect('notify::maximized-vertically', () => this.restack()),
         ];
     }
 
