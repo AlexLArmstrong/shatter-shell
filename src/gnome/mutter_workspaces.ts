@@ -1,4 +1,4 @@
-import type { WorkspaceList } from '../core/workspace_list.js';
+import type { WorkspaceList } from '../core/tree/workspace_list.js';
 
 import { workspaceID } from '../core/ids.js';
 

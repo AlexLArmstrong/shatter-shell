@@ -1,13 +1,13 @@
 import Mtk from 'gi://Mtk';
 
-import type { Fork } from '../src/core/fork.js';
-import type { LayoutSource } from '../src/core/layout.js';
 import type { ShatterWindow } from '../src/core/shatter_window.js';
-import type { TabBar } from '../src/core/tab_bar.js';
+import type { Fork } from '../src/core/tree/fork.js';
+import type { LayoutSource } from '../src/core/tree/layout.js';
+import type { TabBar } from '../src/core/tree/tab_bar.js';
 
-import { Forest } from '../src/core/forest.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { LayoutSizes } from '../src/core/layout_sizes.js';
+import { Forest } from '../src/core/tree/forest.js';
 
 export class FakeTabBar implements TabBar {
     updates = 0;
