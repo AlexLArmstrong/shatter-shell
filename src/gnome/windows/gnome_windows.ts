@@ -18,6 +18,7 @@ import { GShatterWindow, window_tracker } from './g_shatter_window.js';
 
 const { WindowEventType } = Events;
 const { modalActorFocusStack, overview } = Main;
+const sessionMode = Main.sessionMode as typeof Main.sessionMode & { isLocked?: boolean };
 const display = global.display;
 const wim = global.window_manager;
 const wom = global.workspace_manager;
@@ -497,6 +498,119 @@ export class GnomeWindows {
         // Re-register existing windows
         for (const window of this.windows.values()) {
             this.ext.register({ tag: 'window_create', window: window.meta, is_new_window: false });
+        }
+    }
+
+    remember_place(window: WindowID) {
+        const w = this.windows.get(window);
+        if (w && w.prev_rect === null) {
+            w.prev_rect = w.meta.get_frame_rect();
+        }
+    }
+
+    restore_place(win: WindowID) {
+        // Users can opt-out of restoring previous positions
+        if (!this.ext.settings.get_untile_reset_windows()) return;
+        // Extension gets temporarily disabled on lock screen, don't reset windows here.
+        if (sessionMode.isLocked) return;
+
+        const window = this.windows.get(win);
+        if (window?.prev_rect && !window.ignore_detach) {
+            this.ext.register(Events.window_move(this.ext, window, window.prev_rect));
+            window.prev_rect = null;
+        }
+    }
+
+    /** Handle window maximization notifications */
+    on_maximize(win: GShatterWindow) {
+        if (win.is_maximized()) {
+            // Raise maximized to top so stacks won't appear over them.
+            const actor = win.meta.get_compositor_private<Meta.WindowActor | null>();
+            if (actor) global.window_group.set_child_above_sibling(actor, null);
+
+            this.on_monitor_changed(win, () => {
+                win.ignore_detach = true;
+                this.ext.gnome_forest?.detach_window(win);
+            });
+        } else {
+            // Retile on unmaximize after waiting for other events to complete, such as animations
+            this.ext.register_fn(() => {
+                if (this.ext.gnome_forest) {
+                    const fork = win.leaf?.parent ?? null;
+                    if (fork) this.ext.gnome_forest.tile(fork, fork.area);
+                }
+            });
+        }
+    }
+
+    /** Handle window minimization notifications */
+    on_minimize(win: GShatterWindow) {
+        if (this.get_focused_window() == win && this.ext.settings.get_active_hint()) {
+            if (win.meta.minimized) {
+                win.hide_border();
+            } else {
+                this.show_border_on_focused();
+            }
+        }
+
+        if (this.ext.gnome_forest) {
+            if (win.meta.minimized) {
+                if (!win.remember_return()) return;
+                this.ext.gnome_forest.detach_window(win);
+            } else if (!win.floating) {
+                const gnome_forest = this.ext.gnome_forest;
+                const place = win.take_return();
+                if (place && 'left' in place) {
+                    gnome_forest.forest.attach_fork(place.fork, win, place.left);
+                    this.remember_place(win.id);
+                    gnome_forest.tile(place.fork, place.fork.area);
+                    return;
+                } else if (place) {
+                    this.remember_place(win.id);
+                    place.tabs.insert(win, true);
+                    place.tabs.activate(win.id);
+                    gnome_forest.tile(place.fork, place.fork.area);
+                    return;
+                }
+
+                this.ext.gnome_forest.auto_tile(win, false);
+            }
+        }
+    }
+
+    /** Handles the event of a window moving from one monitor to another. */
+    on_monitor_changed(
+        win: GShatterWindow,
+        func: (exp_mon: MonitorID | null, act_mon: MonitorID, act_work: WorkspaceID) => void,
+    ) {
+        const actual_monitor = win.monitor_id();
+        const actual_workspace = win.workspace_id();
+        const [expected_monitor, expected_workspace] = this.ext.placement(win);
+
+        if (expected_monitor != actual_monitor || actual_workspace != expected_workspace) {
+            func(expected_monitor, actual_monitor, actual_workspace);
+        }
+    }
+
+    /** Called when a window changes workspace/monitor */
+    on_workspace_changed(win: GShatterWindow) {
+        if (this.ext.gnome_forest && !win.floating) {
+            const id = this.ext.workspace_id(win);
+            const [monitor, workspace] = this.ext.placement(win);
+            const tiled = win.leaf !== null;
+            if (!tiled || id[0] != monitor || id[1] != workspace) {
+                win.ignore_detach = true;
+                if (win.is_tilable()) {
+                    this.ext.gnome_forest.detach_window(win);
+                    this.ext.gnome_forest.attach_to_workspace(win, id);
+                }
+            }
+
+            if (win.meta.minimized) {
+                this.size_signals_block(win);
+                win.meta.unminimize();
+                this.size_signals_unblock(win);
+            }
         }
     }
 }
