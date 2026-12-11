@@ -1,24 +1,24 @@
 import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import type { Fork } from './core/fork.js';
 import type { ExtEvent } from './events.js';
-import type { Fork } from './fork.js';
 
 import * as Config from './config.js';
+import * as node from './core/node.js';
 import * as Events from './events.js';
 import * as exec from './executor.js';
 import * as Focus from './focus.js';
 import * as Window from './gnome/g_shatter_window.js';
 import { GnomeForest, type GnomeForestJson } from './gnome/gnome_forest.js';
 import { GnomeGrab } from './gnome/gnome_grab.js';
+import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import * as Keybindings from './keybindings.js';
 import * as Lib from './lib.js';
-import * as node from './node.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
 import * as stack from './stack.js';
-import * as utils from './utils.js';
 
 const display = global.display;
 const wim = global.window_manager;
@@ -68,8 +68,8 @@ type ExtJson = {
     displays: [primaryMonitor: MonitorID, monitors: Array<[monitorID: MonitorID, monitorInfo: MonitorInfoJson]>];
 };
 type MonitorInfoJson = {
-    area: utils.MtkRectangleJson;
-    ws: utils.MtkRectangleJson;
+    area: geom.MtkRectangleJson;
+    ws: geom.MtkRectangleJson;
 };
 
 export class Ext {
@@ -113,6 +113,8 @@ export class Ext {
     readonly gnome_grab = new GnomeGrab(this, this.grab);
 
     readonly gnome_sizes = new GnomeSizes(this);
+
+    readonly gnome_layout = new GnomeLayout(this);
 
     /** A display config update is triggered on a workspace addition */
     private ignore_display_update: boolean = false;
@@ -178,8 +180,8 @@ export class Ext {
                 Array.from(this.displays[1].entries()).map(([monitorID, monitorInfo]) => [
                     monitorID,
                     {
-                        area: utils.rectToJson(monitorInfo.area),
-                        ws: utils.rectToJson(monitorInfo.ws),
+                        area: geom.rectToJson(monitorInfo.area),
+                        ws: geom.rectToJson(monitorInfo.ws),
                     },
                 ]),
             ],
@@ -204,7 +206,8 @@ export class Ext {
             ext.snapped = new Set(json.snapped.filter(id => ext.windows.has(id)));
 
             const forks = new Map<number, Fork>();
-            if (json.gnome_forest) ext.gnome_forest = GnomeForest.fromJson(ext, json.gnome_forest, forks);
+            if (json.gnome_forest)
+                ext.gnome_forest = GnomeForest.fromJson(ext, json.gnome_forest, ext.gnome_auto_tiling.forest(), forks);
 
             // A minimized window goes back to its fork if that fork was revived
             for (const { id, was_attached_to } of json.windows) {
@@ -219,8 +222,8 @@ export class Ext {
                     json.displays[1].map(([monitorID, { area, ws }]) => [
                         monitorID,
                         {
-                            area: utils.rectFromJson(area),
-                            ws: utils.rectFromJson(ws),
+                            area: geom.rectFromJson(area),
+                            ws: geom.rectFromJson(ws),
                         },
                     ]),
                 ),
@@ -694,7 +697,7 @@ export class Ext {
                 const remaining = stack_node.windows[0];
                 if (remaining !== undefined && remaining.id !== win && remaining.id !== prev) {
                     this.focus_history.restart_from(remaining.id);
-                    remaining.request_activate();
+                    this.windows.get(remaining.id)?.request_activate();
                 }
             }
         }
@@ -901,7 +904,7 @@ export class Ext {
                     // The fork may have left the tree while the window was minimized
                     if (!fork.detached) {
                         if (typeof attachment === 'boolean') {
-                            gnome_forest.forest.attach_fork(this, fork, win, attachment);
+                            gnome_forest.forest.attach_fork(fork, win, attachment);
                             this.remember_place(win.id);
                             gnome_forest.tile(fork, fork.area);
                             return;
@@ -1422,7 +1425,11 @@ export class Ext {
                         wom.append_new_workspace(false, global.get_current_time());
                     }
 
-                    fork.migrate(this, forest, work_area, monitor, workspace);
+                    if (this.gnome_forest && fork.is_root) {
+                        const primary = global.display.get_primary_monitor() === monitor;
+                        const area = this.sizes.outer_area(work_area);
+                        fork.tree.migrate(this.gnome_layout.layout(), monitor, workspace, primary, area);
+                    }
 
                     return GLib.SOURCE_CONTINUE;
                 },

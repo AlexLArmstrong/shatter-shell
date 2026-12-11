@@ -2,9 +2,12 @@ import type Meta from 'gi://Meta';
 
 import type { Ext } from '../extension.js';
 import type { ExtensionSettings } from '../settings.js';
+import type { Stack } from '../stack.js';
 
-import { Forest } from '../forest.js';
+import { Forest } from '../core/forest.js';
+import { Log } from '../log.js';
 import { GnomeForest } from './gnome_forest.js';
+import { MutterWorkspaces } from './mutter_workspaces.js';
 
 /** Switches auto-tiling on and off, keeping the setting and GNOME's edge tiling in step */
 export class GnomeAutoTiling {
@@ -15,8 +18,18 @@ export class GnomeAutoTiling {
 
     /** An auto-tiler over a new, empty forest */
     private create(): GnomeForest {
+        return new GnomeForest(this.ext, this.forest());
+    }
+
+    /** A new, empty forest */
+    forest(): Forest<Stack> {
         const { ext } = this;
-        return new GnomeForest(ext, new Forest());
+        return new Forest<Stack>(
+            new MutterWorkspaces(),
+            ext.sizes,
+            { has_focus: window => ext.windows.get(window)?.meta.has_focus() ?? false },
+            message => Log.warn(message),
+        );
     }
 
     /** Re-initializes auto-tiling after restoring from a saved state. */

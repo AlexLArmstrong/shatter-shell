@@ -1,20 +1,20 @@
-import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { NodeLeaf } from '../core/node.js';
 import type { Ext } from '../extension.js';
-import type { NodeLeaf } from '../node.js';
 
+import { Fork } from '../core/fork.js';
 import * as geom from '../core/geom.js';
 import { monitorID } from '../core/ids.js';
 import * as movement from '../core/movement.js';
+import * as Node from '../core/node.js';
+import { Orientation } from '../core/orientation.js';
 import * as exec from '../executor.js';
-import { Fork } from '../fork.js';
 import * as Lib from '../lib.js';
 import { Log } from '../log.js';
-import * as Node from '../node.js';
 import * as window from './g_shatter_window.js';
 const { GShatterWindow } = window;
 
@@ -245,19 +245,12 @@ export class GnomeTilingMode {
 
         if (fork.is_root && fork.smart_gapped) {
             fork.smart_gapped = false;
-            const rect = this.ext.monitor_work_area(fork.monitor);
-
-            rect.x += this.ext.sizes.gap_outer;
-            rect.y += this.ext.sizes.gap_outer;
-            rect.width -= this.ext.sizes.gap_outer * 2;
-            rect.height -= this.ext.sizes.gap_outer * 2;
-
-            fork.set_area(rect);
+            fork.set_area(this.ext.sizes.outer_area(this.ext.monitor_work_area(fork.monitor)));
         }
 
-        let orientation: Clutter.Orientation, reverse: boolean;
+        let orientation: Orientation, reverse: boolean;
 
-        const { HORIZONTAL, VERTICAL } = Clutter.Orientation;
+        const { HORIZONTAL, VERTICAL } = Orientation;
 
         switch (direction) {
             case Direction.Left:
@@ -328,19 +321,12 @@ export class GnomeTilingMode {
 
         if (fork.is_root && fork.smart_gapped) {
             fork.smart_gapped = false;
-            const rect = this.ext.monitor_work_area(fork.monitor);
-
-            rect.x += this.ext.sizes.gap_outer;
-            rect.y += this.ext.sizes.gap_outer;
-            rect.width -= this.ext.sizes.gap_outer * 2;
-            rect.height -= this.ext.sizes.gap_outer * 2;
-
-            fork.set_area(rect);
+            fork.set_area(this.ext.sizes.outer_area(this.ext.monitor_work_area(fork.monitor)));
         }
 
         const focused_id = focused.id;
 
-        const detach = (orientation: Clutter.Orientation, reverse: boolean) => {
+        const detach = (orientation: Orientation, reverse: boolean) => {
             if (!this.ext.gnome_forest) return;
 
             if (fork.right) {
@@ -371,29 +357,29 @@ export class GnomeTilingMode {
             case Direction.Left:
                 if (force_detach) {
                     inner.remove(focused_id);
-                    detach(Clutter.Orientation.HORIZONTAL, false);
+                    detach(Orientation.HORIZONTAL, false);
                 } else if (!inner.move_left(focused_id)) {
-                    detach(Clutter.Orientation.HORIZONTAL, false);
+                    detach(Orientation.HORIZONTAL, false);
                 }
                 break;
 
             case Direction.Right:
                 if (force_detach) {
                     inner.remove(focused_id);
-                    detach(Clutter.Orientation.HORIZONTAL, true);
+                    detach(Orientation.HORIZONTAL, true);
                 } else if (!inner.move_right(focused_id)) {
-                    detach(Clutter.Orientation.HORIZONTAL, true);
+                    detach(Orientation.HORIZONTAL, true);
                 }
                 break;
 
             case Direction.Up:
                 inner.remove(focused_id);
-                detach(Clutter.Orientation.VERTICAL, false);
+                detach(Orientation.VERTICAL, false);
                 break;
 
             case Direction.Down:
                 inner.remove(focused_id);
-                detach(Clutter.Orientation.VERTICAL, true);
+                detach(Orientation.VERTICAL, true);
                 break;
         }
 
@@ -429,8 +415,8 @@ export class GnomeTilingMode {
                 ) => {
                     if (func(toparea, crect, mov) || crect.equal(last)) return;
 
-                    this.ext.gnome_forest!.forest.resize(
-                        this.ext,
+                    this.ext.gnome_layout.resize(
+                        this.ext.gnome_forest!.forest,
                         fork,
                         this.window!,
                         movement.calculate(last, crect),
@@ -441,8 +427,6 @@ export class GnomeTilingMode {
 
                 resize(mov1, callback);
                 resize(mov2, callback);
-
-                this.ext.gnome_forest.forest.arrange(this.ext);
 
                 this.ext.register_fn(() => this.ext.set_overlay(window.frame()));
             }
@@ -759,11 +743,7 @@ export class GnomeTilingMode {
                             tree_swapped = true;
                             this.ext.gnome_forest.attach_swap(meta_swap, meta);
                         } else {
-                            this.ext.size_signals_block(meta_swap);
-
-                            meta_swap.move(meta.frame(), () => {
-                                this.ext.size_signals_unblock(meta_swap);
-                            });
+                            meta_swap.move(meta.frame());
                         }
 
                         this.ext.register_fn(() => meta.request_activate(true));
@@ -771,7 +751,6 @@ export class GnomeTilingMode {
                 }
 
                 if (!tree_swapped) {
-                    this.ext.size_signals_block(meta);
                     const overlay = this.ext.overlay;
                     const movement = new Mtk.Rectangle({
                         x: overlay.x,
@@ -779,9 +758,7 @@ export class GnomeTilingMode {
                         width: overlay.width,
                         height: overlay.height,
                     });
-                    meta.move(movement, () => {
-                        this.ext.size_signals_unblock(meta);
-                    });
+                    meta.move(movement);
                 }
             }
         }

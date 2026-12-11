@@ -1,13 +1,11 @@
 import Mtk from 'gi://Mtk';
 
-import type { TabBar } from './core/tab_bar.js';
-import type { Ext } from './extension.js';
-import type { Forest } from './forest.js';
 import type { Fork, ForkJson } from './fork.js';
+import type { Layout } from './layout.js';
+import type { ShatterWindow } from './shatter_window.js';
+import type { TabBar } from './tab_bar.js';
 
-import { GShatterWindow } from './gnome/g_shatter_window.js';
-import { TAB_HEIGHT_UNSCALED } from './stack.js';
-import { MtkRectangleJson, rectFromJson, rectToJson } from './utils.js';
+import { type MtkRectangleJson, rectFromJson, rectToJson } from './geom.js';
 
 export enum NodeKind {
     FORK = 1,
@@ -26,25 +24,25 @@ export class NodeLeaf {
     rect: Mtk.Rectangle | null = null;
     parent: Fork | null = null;
 
-    private readonly _windows: Array<GShatterWindow>;
-    private _active: GShatterWindow;
-    private _prev_active: GShatterWindow | null = null;
+    private readonly _windows: Array<ShatterWindow>;
+    private _active: ShatterWindow;
+    private _prev_active: ShatterWindow | null = null;
     private _bar: TabBar | null = null;
 
-    constructor(window: GShatterWindow) {
+    constructor(window: ShatterWindow) {
         this._windows = [window];
         this._active = window;
     }
 
-    get windows(): ReadonlyArray<GShatterWindow> {
+    get windows(): ReadonlyArray<ShatterWindow> {
         return this._windows;
     }
 
-    get active(): GShatterWindow {
+    get active(): ShatterWindow {
         return this._active;
     }
 
-    get prev_active(): GShatterWindow | null {
+    get prev_active(): ShatterWindow | null {
         return this._prev_active;
     }
 
@@ -86,7 +84,7 @@ export class NodeLeaf {
         this._bar?.update();
     }
 
-    insert(window: GShatterWindow, at_end: boolean) {
+    insert(window: ShatterWindow, at_end: boolean) {
         if (at_end) {
             this._windows.push(window);
         } else {
@@ -117,7 +115,7 @@ export class NodeLeaf {
         return idx;
     }
 
-    replace(old: WindowID, window: GShatterWindow) {
+    replace(old: WindowID, window: ShatterWindow) {
         const idx = this.find(old);
         const previous = idx === null ? undefined : this._windows[idx];
         if (idx === null || !previous) return;
@@ -205,7 +203,7 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     /** Without its tabs; null once none of its windows are open any more */
-    static fromJson(json: LeafJson, window_of: (id: WindowID) => GShatterWindow | null): Node<NodeLeaf> | null {
+    static fromJson(json: LeafJson, window_of: (id: WindowID) => ShatterWindow | null): Node<NodeLeaf> | null {
         const windows = json.ids.map(window_of).filter(window => window !== null);
         const active = window_of(json.active) ?? windows[0];
         if (!active) return null;
@@ -225,7 +223,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node({ kind: NodeKind.FORK, fork });
     }
 
-    static window(window: GShatterWindow): Node<NodeLeaf> {
+    static window(window: ShatterWindow): Node<NodeLeaf> {
         return new Node(new NodeLeaf(window));
     }
 
@@ -250,37 +248,29 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.has(window_id) && !this.inner.tabbed;
     }
 
-    lone_window(): GShatterWindow | null {
+    lone_window(): ShatterWindow | null {
         return this.is_leaf() && !this.inner.tabbed ? (this.inner.windows[0] ?? null) : null;
     }
 
     /** Calculates the future arrangement of windows in this node */
-    measure(
-        tiler: Forest,
-        ext: Ext,
-        parent: Fork,
-        area: Mtk.Rectangle,
-        record: (win: WindowID, parent: Fork, area: Mtk.Rectangle) => void,
-    ) {
+    measure(layout: Layout, area: Mtk.Rectangle) {
         switch (this.inner.kind) {
             case NodeKind.FORK:
-                this.inner.fork.measure(tiler, ext, area, record);
+                this.inner.fork.measure(layout, area);
                 break;
             case NodeKind.LEAF:
                 this.inner.rect = area.copy();
                 if (this.inner.tabbed) {
-                    const tab_height = ext.sizes.scale * TAB_HEIGHT_UNSCALED;
-                    this.inner.rect.y += tab_height;
-                    this.inner.rect.height -= tab_height;
+                    const tab_height = layout.tab_height();
+                    this.inner.rect.y = Math.trunc(this.inner.rect.y + tab_height);
+                    this.inner.rect.height = Math.trunc(this.inner.rect.height - tab_height);
                 }
 
                 for (const window of this.inner.windows) {
-                    record(window.id, parent, this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
+                    window.move(this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
                 }
 
-                if (this.inner.tabbed && ext.gnome_forest) {
-                    ext.gnome_forest.forest.stack_updates.push([this.inner, parent]);
-                }
+                if (this.inner.tabbed) this.inner.bar?.update();
         }
     }
 }

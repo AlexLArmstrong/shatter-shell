@@ -1,10 +1,10 @@
+import type { NodeLeaf } from './core/node.js';
 import type { TabBar } from './core/tab_bar.js';
 import type { Ext } from './extension.js';
 import type { GShatterWindow } from './gnome/g_shatter_window.js';
-import type { NodeLeaf } from './node.js';
 import type * as Settings from './settings.js';
 
-import * as a from './arena.js';
+import * as a from './core/arena.js';
 
 const Arena = a.Arena;
 import Atk from 'gi://Atk';
@@ -14,7 +14,7 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
-import { MtkRectangleJson, rectFromJson, rectToJson } from './utils.js';
+import { type MtkRectangleJson, rectFromJson, rectToJson } from './core/geom.js';
 
 enum TabActive {
     active,
@@ -226,7 +226,8 @@ export class Stack implements TabBar {
 
         if (!same) {
             this.clear();
-            for (const window of windows) this.add(window);
+            // The extension's leaves only hold GShatterWindows
+            for (const window of windows) this.add(window as GShatterWindow);
         }
 
         this.show_active();

@@ -1,6 +1,5 @@
 import type { Misc } from '@girs/gnome-shell';
 import type GObject from 'gi://GObject';
-import type Mtk from 'gi://Mtk';
 
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -200,10 +199,9 @@ export class GnomeGrab {
 
         const neighbour_rect = (side: EdgeSide) => ext.focus_selector.toward(ext, side, win)?.frame() ?? null;
         if (movement_is_valid(movement, win.frame(), neighbour_rect)) {
-            forest.resize(ext, fork, win.id, movement, crect);
-            forest.arrange(ext);
+            ext.gnome_layout.resize(forest, fork, win.id, movement, crect);
         } else {
-            forest.tile(ext, fork, fork.area);
+            ext.gnome_layout.tile(fork, fork.area);
         }
     }
 
@@ -257,18 +255,14 @@ export class GnomeGrab {
             const left = fork.left.lone_window();
             const right = fork.right?.lone_window() ?? null;
             if (left && right) {
-                attach_to = left.id === win.id ? right : left;
+                attach_to = ext.windows.get((left.id === win.id ? right : left).id) ?? null;
             }
         }
 
-        let empty_area: Mtk.Rectangle | null = null;
-        if (at.largest_on_workspace(monitor, workspace) === null) {
-            empty_area = ext.monitor_work_area(monitor);
-            empty_area.x += ext.sizes.gap_outer;
-            empty_area.y += ext.sizes.gap_outer;
-            empty_area.width -= ext.sizes.gap_outer * 2;
-            empty_area.height -= ext.sizes.gap_outer * 2;
-        }
+        const empty_area =
+            at.largest_on_workspace(monitor, workspace) === null
+                ? ext.sizes.outer_area(ext.monitor_work_area(monitor))
+                : null;
 
         const target: Target | null = attach_to && {
             frame: attach_to.meta.get_frame_rect(),
