@@ -12,7 +12,7 @@ import { Placements } from '../../core/tree/placements.js';
 import { resize } from '../../core/tree/resize.js';
 import { Log } from '../common/log.js';
 import { GShatterWindow } from '../windows/g_shatter_window.js';
-import { TAB_HEIGHT_UNSCALED } from './tab_button.js';
+import { get_tab_height } from './gnome_tab_bar.js';
 
 export class GnomeLayout {
     /** What was measured since the last arrange. */
@@ -26,7 +26,7 @@ export class GnomeLayout {
             get gap_inner_half() {
                 return ext.sizes.gap_inner_half;
             },
-            tab_height: () => ext.sizes.scale * TAB_HEIGHT_UNSCALED,
+            tab_height: () => get_tab_height(ext),
             manually_moved: () => ext.grab.window !== null || ext.gnome_tiling_mode.resizing_window,
         });
     }

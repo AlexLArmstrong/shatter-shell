@@ -12,10 +12,10 @@ export enum TabActive {
     urgent,
 }
 
-export const TAB_HEIGHT_UNSCALED = 43 as const;
+const TAB_ICON_SIZE = 17 as const;
 
-/** Space between the tab bar and the window. This is already included in {@link TAB_HEIGHT_UNSCALED}. */
-export const TAB_SEPARATION_UNSCALED = 3 as const;
+/** With 4 pixels of padding, this makes the close button a 24 pixel circle, as in libadwaita. */
+const CLOSE_ICON_SIZE = 16 as const;
 
 export const TabButton = GObject.registerClass(
     {
@@ -23,12 +23,13 @@ export const TabButton = GObject.registerClass(
     },
     class TabButton extends St.Button {
         declare _title: St.Label;
+        declare _inner: St.BoxLayout;
         declare _settings: Settings.ExtensionSettings;
 
         override _init(window: GShatterWindow, settings: Settings.ExtensionSettings) {
             this._settings = settings;
 
-            const icon = window.icon(Math.floor(TAB_HEIGHT_UNSCALED * 0.4));
+            const icon = window.icon(TAB_ICON_SIZE);
             icon.set_x_align(Clutter.ActorAlign.START);
             icon.set_style('padding: 4px; margin-left: 4px;');
 
@@ -44,7 +45,7 @@ export const TabButton = GObject.registerClass(
             const close_button = new St.Button({
                 child: new St.Icon({
                     icon_name: 'window-close-symbolic',
-                    icon_size: Math.floor(TAB_HEIGHT_UNSCALED * 0.4),
+                    icon_size: CLOSE_ICON_SIZE,
                     y_align: Clutter.ActorAlign.CENTER,
                 }),
                 y_expand: true,
@@ -57,11 +58,11 @@ export const TabButton = GObject.registerClass(
                 close_button.disconnect(on_close);
             });
 
-            const container = new St.BoxLayout({
+            const container = (this._inner = new St.BoxLayout({
                 y_expand: true,
-                y_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.FILL,
                 style_class: 'shatter-shell-tab-inner',
-            });
+            }));
             container.add_child(icon);
             container.add_child(title);
             container.add_child(close_button);
@@ -69,7 +70,7 @@ export const TabButton = GObject.registerClass(
             super._init({
                 x_expand: true,
                 y_expand: true,
-                y_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.FILL,
                 toggle_mode: true,
                 child: container,
                 accessible_role: Atk.Role.PAGE_TAB,
@@ -83,10 +84,17 @@ export const TabButton = GObject.registerClass(
                 window.meta.delete(global.get_current_time());
                 return Clutter.EVENT_STOP;
             });
+
+            this.update_style();
         }
 
         set_title(text: string) {
             this._title.text = text;
+        }
+
+        /** Applies the current tab settings. St already applies the display scale to style pixels. */
+        update_style() {
+            this._inner.set_style(`border-radius: ${this._settings.get_tab_border_radius()}px;`);
         }
 
         set_active(tabActive: TabActive) {

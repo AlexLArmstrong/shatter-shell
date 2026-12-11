@@ -8,13 +8,36 @@ import St from 'gi://St';
 import type { Leaf } from '../../core/tree/leaf.js';
 import type { TabBar } from '../../core/tree/tab_bar.js';
 import type { Ext } from '../../ext.js';
+import type * as Settings from '../settings/settings.js';
 
 import { Log } from '../common/log.js';
 import { GShatterWindow } from '../windows/g_shatter_window.js';
-import { TAB_HEIGHT_UNSCALED, TAB_SEPARATION_UNSCALED, TabActive, TabButton } from './tab_button.js';
+import { TabActive, TabButton } from './tab_button.js';
 
 /** How far, in pixels, a pressed tab must move along the bar before it's dragged rather than clicked */
 const TAB_DRAG_THRESHOLD = 8;
+
+/** Space between the tab bar and the window. */
+function get_tab_separation(ext: Ext): number {
+    return ext.settings.get_tab_bar_gap() * ext.settings.get_size_unit() * ext.sizes.scale;
+}
+
+/** The tab bar's inline style. St already applies the display scale to style pixels. */
+function get_tab_bar_style(settings: Settings.ExtensionSettings): string {
+    const unit = settings.get_size_unit();
+    const vertical = settings.get_tab_margin_vertical() * unit;
+    const horizontal = settings.get_tab_margin_horizontal() * unit;
+
+    // Spacing between tabs matches the margin at either end, rather than adding up to twice that
+    let style = `border-radius: ${settings.get_tab_bar_border_radius()}px;`;
+    style += ` padding: ${vertical}px ${horizontal}px; spacing: ${horizontal}px;`;
+    return style;
+}
+
+/** Space a stack reserves above its windows: the tab bar plus the gap below it. */
+export function get_tab_height(ext: Ext): number {
+    return ext.settings.get_tab_bar_height() * ext.settings.get_size_unit() * ext.sizes.scale + get_tab_separation(ext);
+}
 
 interface Tab {
     id: WindowID;
@@ -27,9 +50,10 @@ interface StackWidgets {
     tabs: St.Widget;
 }
 
-function stack_widgets_new(): StackWidgets {
+function stack_widgets_new(style: string): StackWidgets {
     const tabs = new St.BoxLayout({
         style_class: 'shatter-shell-stack',
+        style,
         x_expand: true,
         accessible_role: Atk.Role.PAGE_TAB_LIST,
     });
@@ -71,15 +95,25 @@ export class GnomeTabBar implements TabBar {
 
     private shown_active: WindowID | null = null;
 
+    /** Restyles the bar when a setting of its look changes */
+    private style_watchers: Array<SignalID>;
+
     private tabs_destroy: SignalID;
 
     constructor(ext: Ext, node: Leaf) {
         this.ext = ext;
         this.node = node;
-        this.tab_height = TAB_HEIGHT_UNSCALED * this.ext.sizes.scale;
-        this.tab_separation = TAB_SEPARATION_UNSCALED * this.ext.sizes.scale;
+        this.tab_height = get_tab_height(this.ext);
+        this.tab_separation = get_tab_separation(this.ext);
+        this.style_watchers = [
+            'size-unit',
+            'tab-bar-border-radius',
+            'tab-margin-horizontal',
+            'tab-margin-vertical',
+            'tab-border-radius',
+        ].map(key => ext.settings.ext.connect(`changed::${key}`, () => this.update_style()));
 
-        this.widgets = stack_widgets_new();
+        this.widgets = stack_widgets_new(get_tab_bar_style(this.ext.settings));
 
         global.window_group.add_child(this.widgets.tabs);
 
@@ -275,6 +309,7 @@ export class GnomeTabBar implements TabBar {
         global.display.disconnect(this.restacker);
         global.display.disconnect(this.focus_watcher);
         for (const id of this.workspace_watchers) global.workspace_manager.disconnect(id);
+        for (const id of this.style_watchers) this.ext.settings.ext.disconnect(id);
         if (this.restacking !== null) GLib.source_remove(this.restacking);
         this.restacking = null;
         this.active_disconnect();
@@ -317,7 +352,7 @@ export class GnomeTabBar implements TabBar {
     recreate_widgets() {
         if (this.widgets !== null) {
             this.widgets.tabs.disconnect(this.tabs_destroy);
-            this.widgets = stack_widgets_new();
+            this.widgets = stack_widgets_new(get_tab_bar_style(this.ext.settings));
 
             global.window_group.add_child(this.widgets.tabs);
 
@@ -461,14 +496,22 @@ export class GnomeTabBar implements TabBar {
         }
     }
 
+    /** Applies the current tab bar settings to the stack's actors */
+    update_style() {
+        if (!this.widgets) return;
+
+        this.widgets.tabs.set_style(get_tab_bar_style(this.ext.settings));
+        for (const tab of this.tabs) tab.button.update_style();
+    }
+
     /** Updates the dimensions and positions of the stack's actors */
     update_positions(rect: Mtk.Rectangle) {
         if (!this.widgets) return;
 
         this.rect = rect;
 
-        this.tab_height = TAB_HEIGHT_UNSCALED * this.ext.sizes.scale;
-        this.tab_separation = TAB_SEPARATION_UNSCALED * this.ext.sizes.scale;
+        this.tab_height = get_tab_height(this.ext);
+        this.tab_separation = get_tab_separation(this.ext);
 
         this.stack_rect = new Mtk.Rectangle({
             x: rect.x,
