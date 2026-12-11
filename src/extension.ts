@@ -2,11 +2,22 @@ import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensi
 
 import type { Fork } from './core/tree/fork.js';
 import type { ShatterWindow } from './core/windows/shatter_window.js';
-import type { ExtEvent } from './events.js';
 
 import * as Config from './config.js';
 import { Dispatcher } from './core/events/dispatcher.js';
-import * as Events from './events.js';
+import {
+    Later,
+    MonitorsChanged,
+    OverviewShown,
+    type ShatterEvent,
+    WindowChanged,
+    WindowFullscreenChanged,
+    WindowMaximizeChanged,
+    WindowMinimizeChanged,
+    WindowMoveDue,
+    WindowResized,
+    WindowWorkspaceChanged,
+} from './core/events/events.js';
 import * as Focus from './focus.js';
 import { GnomeMainLoop } from './gnome/common/gnome_main_loop.js';
 import { GnomeMonitors } from './gnome/desktop/gnome_monitors.js';
@@ -18,6 +29,7 @@ import { GnomeLayout } from './gnome/tree/gnome_layout.js';
 import * as Window from './gnome/windows/g_shatter_window.js';
 import { GnomeGrab } from './gnome/windows/gnome_grab.js';
 import { GnomeWindows } from './gnome/windows/gnome_windows.js';
+import { WindowCreated } from './gnome/windows/window_created.js';
 import * as Keybindings from './keybindings.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
@@ -29,7 +41,6 @@ import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
-const { GlobalEvent, WindowEventType } = Events;
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const { layoutManager, overview, panel, screenShield } = Main;
 import type { Misc } from '@girs/gnome-shell';
@@ -65,7 +76,7 @@ type MonitorInfoJson = {
 };
 
 export class Ext {
-    private readonly dispatcher = new Dispatcher<ExtEvent>(new GnomeMainLoop(), event => this.run(event));
+    private readonly dispatcher = new Dispatcher(new GnomeMainLoop(), event => this.run(event));
 
     /** Mechanism for managing keybindings */
     keybindings: Keybindings.Keybindings = new Keybindings.Keybindings(this);
@@ -122,9 +133,6 @@ export class Ext {
     readonly signals = new Signals<GObject.Object | Misc.signals.EventEmitter>();
 
     readonly window_animations = new WindowAnimationController(this.signals);
-
-    /** Stores movements that have been queued */
-    movements: Map<WindowID, Mtk.Rectangle> = new Map();
 
     /** Set to true if a window is snapped to the grid */
     snapped: Set<WindowID> = new Set();
@@ -270,7 +278,7 @@ export class Ext {
     // System interface
 
     /** Registers an event to be executed in the event loop */
-    register(event: ExtEvent) {
+    register(event: ShatterEvent) {
         this.dispatcher.push(event);
     }
 
@@ -281,111 +289,50 @@ export class Ext {
 
     /** Registers a generic callback to be executed in the event loop. */
     register_fn(callback: () => void, name?: string) {
-        this.register({ tag: 'callback', callback, name });
+        this.register(new Later(callback, name));
     }
 
-    /** Executes an event on the system */
-    run(event: ExtEvent) {
-        switch (event.tag) {
-            case 'callback':
-                event.callback();
-                break;
+    /** Handles an event from the event loop */
+    run(event: ShatterEvent) {
+        if (event instanceof Later) {
+            event.callback();
+        } else if (event instanceof WindowMoveDue) {
+            this.gnome_windows.apply_move(Window.GShatterWindow.of(event.window));
+        } else if (event instanceof WindowChanged) {
+            const win = Window.GShatterWindow.of(event.window);
 
-            case 'window_move': {
-                const window = event.window;
+            /** Validate that the window's actor still exists. */
+            if (!win.actor_exists()) return;
 
-                /** Validate that the window's actor still exists. */
-                if (!window.actor_exists()) return;
-
-                const movement = this.movements.get(window.id);
-                this.movements.delete(window.id);
-                if (!movement) return;
-
-                const actor = window.meta.get_compositor_private<Meta.WindowActor | null>();
-                if (!actor) {
-                    this.gnome_forest?.detach_window(window);
-                    return;
+            if (event instanceof WindowMaximizeChanged) {
+                this.gnome_grab.cancel();
+                this.gnome_windows.on_maximize(win);
+            } else if (event instanceof WindowMinimizeChanged) {
+                this.gnome_grab.cancel();
+                this.gnome_windows.on_minimize(win);
+            } else if (event instanceof WindowResized) {
+                if (this.gnome_forest && !win.is_maximized() && !win.meta.is_fullscreen()) {
+                    this.gnome_forest.reflow(win);
                 }
-
-                if (window.shouldnt_animate_next_movement) {
-                    this.window_animations.stop(actor);
-                    window.maybe_animate_next_movement();
-                } else if (!this.settings.get_animate_windows()) {
-                    this.window_animations.stop(actor);
-                } else {
-                    this.window_animations.start(window, actor, movement);
+            } else if (event instanceof WindowWorkspaceChanged) {
+                this.gnome_windows.on_workspace_changed(win);
+            } else if (event instanceof WindowFullscreenChanged) {
+                if (this.gnome_forest) {
+                    const attachment = win.leaf?.parent ?? null;
+                    if (attachment) {
+                        if (!win.meta.is_fullscreen()) this.gnome_forest.reflow(win);
+                    }
                 }
-
-                window.meta.move_resize_frame(false, movement.x, movement.y, movement.width, movement.height);
-
-                if (window.activate_after_move) {
-                    window.activate_after_move = false;
-                    window.request_activate();
-                }
-                break;
             }
+        } else if (event instanceof WindowCreated) {
+            const actor = event.meta.get_compositor_private<Meta.WindowActor | null>();
+            if (!actor) return;
 
-            case 'window_event':
-                const win = event.window;
-
-                /** Validate that the window's actor still exists. */
-                if (!win.actor_exists()) return;
-
-                switch (event.event) {
-                    case WindowEventType.Maximize:
-                        this.gnome_grab.cancel();
-                        this.gnome_windows.on_maximize(win);
-                        break;
-
-                    case WindowEventType.Minimize:
-                        this.gnome_grab.cancel();
-                        this.gnome_windows.on_minimize(win);
-                        break;
-
-                    case WindowEventType.Size:
-                        if (this.gnome_forest && !win.is_maximized() && !win.meta.is_fullscreen()) {
-                            this.gnome_forest.reflow(win);
-                        }
-                        break;
-
-                    case WindowEventType.Workspace:
-                        this.gnome_windows.on_workspace_changed(win);
-                        break;
-
-                    case WindowEventType.Fullscreen:
-                        if (this.gnome_forest) {
-                            const attachment = win.leaf?.parent ?? null;
-                            if (attachment) {
-                                if (!win.meta.is_fullscreen()) this.gnome_forest.reflow(win);
-                            }
-                        }
-
-                        break;
-                }
-
-                break;
-
-            /** Window Create Event */
-            case 'window_create':
-                const actor = event.window.get_compositor_private<Meta.WindowActor | null>();
-                if (!actor) return;
-
-                this.gnome_windows.on_window_create(event.window, actor, event.is_new_window);
-                break;
-
-            /** Stateless global events */
-            case 'global':
-                switch (event.event) {
-                    case GlobalEvent.MonitorsChanged:
-                        this.gnome_monitors.update_display_configuration();
-                        break;
-
-                    case GlobalEvent.OverviewShown:
-                        this.on_overview_shown();
-                        break;
-                }
-
-                break;
+            this.gnome_windows.on_window_create(event.meta, actor, event.is_new_window);
+        } else if (event instanceof MonitorsChanged) {
+            this.gnome_monitors.update_display_configuration();
+        } else if (event instanceof OverviewShown) {
+            this.on_overview_shown();
         }
     }
 
@@ -495,7 +442,7 @@ export class Ext {
 
         this.signals.connect_with(overview, () =>
             overview.connect('showing', () => {
-                this.register(Events.global(GlobalEvent.OverviewShown));
+                this.register(new OverviewShown());
             }),
         );
 
@@ -564,23 +511,6 @@ export class Ext {
         for (const window of this.gnome_windows.windows.values()) {
             if (window.is_tilable()) this.gnome_tiling_mode.snap(window);
         }
-    }
-
-    /** Calls a function once windows are no longer queued for movement. */
-    when_movements_empty(func: () => void) {
-        if (this.movements.size === 0) {
-            return func();
-        }
-        const source = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
-            if (this.movements.size === 0) {
-                func();
-                this.timeouts.delete(source);
-                return GLib.SOURCE_REMOVE;
-            } else {
-                return GLib.SOURCE_CONTINUE;
-            }
-        });
-        this.timeouts.add(source);
     }
 
     placement(win: Window.GShatterWindow): MonitorWorkspaceID {
