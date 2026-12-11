@@ -1422,7 +1422,14 @@ export class Ext {
                         wom.append_new_workspace(false, global.get_current_time());
                     }
 
-                    fork.migrate(this, forest, work_area, monitor, workspace);
+                    if (this.gnome_forest && fork.is_root) {
+                        work_area.x += this.sizes.gap_outer;
+                        work_area.y += this.sizes.gap_outer;
+                        work_area.width -= this.sizes.gap_outer * 2;
+                        work_area.height -= this.sizes.gap_outer * 2;
+
+                        fork.tree.migrate(forest.layout(this), monitor, workspace, work_area);
+                    }
 
                     return GLib.SOURCE_CONTINUE;
                 },
