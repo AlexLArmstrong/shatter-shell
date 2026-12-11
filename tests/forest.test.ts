@@ -8,6 +8,7 @@ import { monitorID, workspaceID } from '../src/core/ids.js';
 import { Forest } from '../src/core/tree/forest.js';
 import { NodeKind } from '../src/core/tree/node.js';
 import { Orientation } from '../src/core/tree/orientation.js';
+import { Placements } from '../src/core/tree/placements.js';
 import { AUTO, FakeTabBar, at, fork_of, forest_of, forest_with_one, lone, source } from './fake_tree.js';
 
 describe('Forest', () => {
@@ -172,18 +173,6 @@ describe('Forest', () => {
         );
     });
 
-    test('its layout keeps where windows go, and which tab bars need placing', () => {
-        const { forest, top, win } = forest_with_one();
-        forest.attach_window(win(1), win(2), AUTO, false);
-        const layout = forest.layout(source());
-
-        top.measure(layout, top.area);
-
-        assert.deepEqual(forest.requested.get(1)?.rect, at(0, 0, 500, 500));
-        assert.equal(forest.requested.get(2)?.parent, top);
-        assert.deepEqual(forest.stack_updates, []);
-    });
-
     describe('trees', () => {
         test('a tree is found by its monitor and workspace', () => {
             const { forest, w } = forest_of();
@@ -246,7 +235,7 @@ describe('Forest', () => {
                 const pick = <T>(items: Array<T>): T | undefined => items[Math.floor(next() * items.length)];
                 const { forest, w } = forest_of();
                 const all = [...w.values()];
-                const layout = forest.layout(source(20));
+                const layout = new Placements(source(20));
 
                 for (let step = 0; step < 300; step++) {
                     const tiled = all.filter(each => scan_fork_of(forest, each.id) !== null);
