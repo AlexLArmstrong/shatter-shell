@@ -1,17 +1,22 @@
 import Mtk from 'gi://Mtk';
 
 import type { ShatterWindow } from '../shatter_window.js';
-import type { Fork, ForkJson } from './fork.js';
+import type { Fork } from './fork.js';
 import type { Layout } from './layout.js';
 import type { TabBar } from './tab_bar.js';
 
 import { type MtkRectangleJson, rectFromJson, rectToJson } from '../geom.js';
 
-/** A node of a tree: a fork, which splits its area between two nodes, or a leaf, which holds windows */
-export type Node = Fork | NodeLeaf;
+export type LeafJson = {
+    kind: 'leaf';
+    tabbed: boolean;
+    ids: Array<WindowID>;
+    active: WindowID;
+    rect?: MtkRectangleJson;
+};
 
 /** A window, or windows shown one at a time under a tab bar */
-export class NodeLeaf {
+export class Leaf {
     rect: Mtk.Rectangle | null = null;
     parent: Fork | null = null;
 
@@ -36,13 +41,13 @@ export class NodeLeaf {
     }
 
     /** Without its tabs; null once none of its windows are open any more */
-    static fromJson(json: LeafJson, window_of: (id: WindowID) => ShatterWindow | null): NodeLeaf | null {
+    static fromJson(json: LeafJson, window_of: (id: WindowID) => ShatterWindow | null): Leaf | null {
         const windows = json.ids.map(window_of).filter(window => window !== null);
         const active = window_of(json.active) ?? windows[0];
         if (!active) return null;
 
         // Built around its active window, so it has no tab that was active before it
-        const leaf = new NodeLeaf(active);
+        const leaf = new Leaf(active);
         const at = windows.indexOf(active);
         for (const window of windows.slice(0, at).toReversed()) leaf.insert(window, false);
         for (const window of windows.slice(at + 1)) leaf.insert(window, true);
@@ -72,7 +77,7 @@ export class NodeLeaf {
     }
 
     /** Gives the leaf tabs, and a bar made for it, unless it has them */
-    give_tabs(make_bar: (leaf: NodeLeaf) => TabBar) {
+    give_tabs(make_bar: (leaf: Leaf) => TabBar) {
         if (!this._bar) this._bar = make_bar(this);
     }
 
@@ -223,13 +228,3 @@ export class NodeLeaf {
         this._bar?.update();
     }
 }
-
-export type LeafJson = {
-    kind: 'leaf';
-    tabbed: boolean;
-    ids: Array<WindowID>;
-    active: WindowID;
-    rect?: MtkRectangleJson;
-};
-
-export type NodeJson = ForkJson | LeafJson;

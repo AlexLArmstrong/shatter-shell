@@ -4,7 +4,6 @@ import type { Fork } from './core/tree/fork.js';
 import type { ExtEvent } from './events.js';
 
 import * as Config from './config.js';
-import * as node from './core/tree/node.js';
 import * as Events from './events.js';
 import * as exec from './executor.js';
 import * as Focus from './focus.js';
@@ -36,6 +35,8 @@ const { layoutManager, modalActorFocusStack, overview, panel, screenShield } = M
 import type { Misc } from '@girs/gnome-shell';
 
 import { ScreenShield } from 'resource:///org/gnome/shell/ui/screenShield.js';
+
+import type { Leaf } from './core/tree/leaf.js';
 
 import { FocusHistory } from './core/focus_history.js';
 import * as geom from './core/geom.js';
@@ -523,7 +524,7 @@ export class Ext {
         return meta ? this.get_window(meta) : null;
     }
 
-    stack_select(select: (id: number, stack: node.NodeLeaf) => WindowID | null | undefined, focus_shift: () => void) {
+    stack_select(select: (id: number, stack: Leaf) => WindowID | null | undefined, focus_shift: () => void) {
         const switched = this.stack_switch(stack => {
             if (stack.tabbed) {
                 const id = stack.find(stack.active.id);
@@ -548,7 +549,7 @@ export class Ext {
         }
     }
 
-    stack_switch(apply: (stack: node.NodeLeaf) => boolean): boolean {
+    stack_switch(apply: (stack: Leaf) => boolean): boolean {
         if (!this.gnome_forest) return false;
 
         const window = this.get_focused_window();
@@ -868,7 +869,7 @@ export class Ext {
                 const fork = win.leaf?.parent ?? null;
                 if (!fork) return;
 
-                let attachment: boolean | node.NodeLeaf;
+                let attachment: boolean | Leaf;
                 if (win.stack !== null) {
                     attachment = win.stack;
                 } else {
@@ -896,7 +897,7 @@ export class Ext {
                             if (active) {
                                 const stack_info = gnome_forest.find_stack(active);
                                 if (stack_info) {
-                                    const stack_node: node.NodeLeaf = stack_info[1];
+                                    const stack_node: Leaf = stack_info[1];
 
                                     this.remember_place(win.id);
                                     stack_node.insert(win, true);

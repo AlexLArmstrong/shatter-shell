@@ -1,7 +1,7 @@
 import type Mtk from 'gi://Mtk';
 
 import type { Fork } from './fork.js';
-import type { NodeLeaf } from './node.js';
+import type { Leaf } from './leaf.js';
 
 export interface Layout {
     readonly gap_inner: number;
@@ -14,7 +14,7 @@ export interface Layout {
 
     place(window: WindowID, parent: Fork, rect: Mtk.Rectangle): void;
 
-    restack(leaf: NodeLeaf, parent: Fork): void;
+    restack(leaf: Leaf, parent: Fork): void;
 }
 
 export type LayoutSource = Omit<Layout, 'place' | 'restack'>;

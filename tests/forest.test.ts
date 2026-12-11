@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import { monitorID, workspaceID } from '../src/core/ids.js';
 import { Forest } from '../src/core/tree/forest.js';
 import { Fork } from '../src/core/tree/fork.js';
-import { NodeLeaf } from '../src/core/tree/node.js';
+import { Leaf } from '../src/core/tree/leaf.js';
 import { Orientation } from '../src/core/tree/orientation.js';
 import { Placements } from '../src/core/tree/placements.js';
 import { AUTO, FakeTabBar, at, fork_of, forest_of, forest_with_one, lone, source } from './fake_tree.js';
@@ -122,7 +122,7 @@ describe('Forest', () => {
         forest.attach_window(win(2), win(3), AUTO, false);
         forest.attach_window(win(1), win(4), AUTO, false);
         const name = (n: ReturnType<typeof forest.iter> extends Iterable<infer N> ? N : never) =>
-            n instanceof NodeLeaf ? String(n.windows[0]?.id) : 'fork';
+            n instanceof Leaf ? String(n.windows[0]?.id) : 'fork';
 
         assert.deepEqual([...forest.iter(top)].map(name), ['fork', 'fork', '2', '3', '1', '4']);
     });
@@ -131,13 +131,13 @@ describe('Forest', () => {
         function stacked(focused: number | null = null) {
             const made = forest_with_one(focused);
             const leaf = made.top.left;
-            assert.ok(leaf instanceof NodeLeaf);
+            assert.ok(leaf instanceof Leaf);
             const bar = new FakeTabBar();
             leaf.give_tabs(() => bar);
             return { ...made, leaf, bar };
         }
 
-        const ids = (leaf: NodeLeaf) => leaf.windows.map(window => window.id);
+        const ids = (leaf: Leaf) => leaf.windows.map(window => window.id);
 
         test('a window attached to a window in a stack joins the stack', () => {
             const { forest, top, leaf, bar, win } = stacked();
@@ -180,7 +180,7 @@ describe('Forest', () => {
         const { forest, top, win } = forest_with_one();
         forest.attach_window(win(1), win(2), AUTO, false);
         forest.attach_window(win(1), win(3), AUTO, false);
-        const found = [...forest.iter(top)].filter(n => n instanceof NodeLeaf).map(n => n.windows[0]?.id ?? 0);
+        const found = [...forest.iter(top)].filter(n => n instanceof Leaf).map(n => n.windows[0]?.id ?? 0);
         assert.deepEqual(
             found.sort((a, b) => a - b),
             [1, 2, 3],

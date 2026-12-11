@@ -3,13 +3,17 @@ import Mtk from 'gi://Mtk';
 import type { LayoutSizes } from '../layout_sizes.js';
 import type { ShatterWindow } from '../shatter_window.js';
 import type { Layout } from './layout.js';
-import type { Node, NodeJson } from './node.js';
 import type { TabBar } from './tab_bar.js';
 import type { Tree } from './tree.js';
 
 import { rectToJson, rectFromJson, type MtkRectangleJson } from '../geom.js';
-import { NodeLeaf } from './node.js';
+import { Leaf, type LeafJson } from './leaf.js';
 import { Orientation } from './orientation.js';
+
+/** A node of a tree: a fork, which splits its area between two nodes, or a leaf, which holds windows */
+export type Node = Fork | Leaf;
+
+export type NodeJson = ForkJson | LeafJson;
 
 const XPOS = 'x' as const;
 const YPOS = 'y' as const;
@@ -165,11 +169,11 @@ export class Fork {
         if (this._right) this.let_go(this._right);
     }
 
-    hold_window(leaf: NodeLeaf, window: ShatterWindow) {
+    hold_window(leaf: Leaf, window: ShatterWindow) {
         window.leaf = leaf;
     }
 
-    let_go_window(leaf: NodeLeaf, window: ShatterWindow) {
+    let_go_window(leaf: Leaf, window: ShatterWindow) {
         if (window.leaf === leaf) window.leaf = null;
     }
 
@@ -180,7 +184,7 @@ export class Fork {
 
     private hold(branch: Node) {
         branch.parent = this;
-        if (branch instanceof NodeLeaf) {
+        if (branch instanceof Leaf) {
             for (const window of branch.windows) this.hold_window(branch, window);
         }
     }
@@ -188,7 +192,7 @@ export class Fork {
     private let_go(branch: Node) {
         if (branch.parent !== this) return;
         branch.parent = null;
-        if (branch instanceof NodeLeaf) {
+        if (branch instanceof Leaf) {
             for (const window of branch.windows) this.let_go_window(branch, window);
         }
     }
@@ -222,9 +226,9 @@ export class Fork {
     }
 
     /** The leaf on either side of this fork that holds a window */
-    find_branch(window_id: WindowID): NodeLeaf | null {
+    find_branch(window_id: WindowID): Leaf | null {
         for (const branch of [this.left, this.right]) {
-            if (branch instanceof NodeLeaf && branch.has(window_id)) return branch;
+            if (branch instanceof Leaf && branch.has(window_id)) return branch;
         }
         return null;
     }
@@ -233,7 +237,7 @@ export class Fork {
      * Toggles the tabs of the leaf that holds `window`: a lone window gets tabs if `toggled`, and a stack of only
      * that window loses them. Returns whether they changed.
      */
-    unstack(window: WindowID, toggled: boolean, make_bar: (leaf: NodeLeaf) => TabBar): boolean {
+    unstack(window: WindowID, toggled: boolean, make_bar: (leaf: Leaf) => TabBar): boolean {
         const leaf = this.find_branch(window);
         if (!leaf) return false;
 
@@ -249,7 +253,7 @@ export class Fork {
     }
 
     /** Gives the leaf of a lone `window` tabs. Returns whether it got them. */
-    create_stack(window: WindowID, make_bar: (leaf: NodeLeaf) => TabBar): boolean {
+    create_stack(window: WindowID, make_bar: (leaf: Leaf) => TabBar): boolean {
         const leaf = this.find_branch(window);
         if (!leaf || leaf.tabbed) return false;
 
@@ -369,7 +373,7 @@ export class Fork {
     }
 
     private measure_branch(layout: Layout, branch: Node, area: Mtk.Rectangle) {
-        if (branch instanceof NodeLeaf) {
+        if (branch instanceof Leaf) {
             branch.measure(layout, this, area);
         } else {
             branch.measure(layout, area);
