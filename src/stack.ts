@@ -373,7 +373,7 @@ export class Stack implements TabBar {
         const window = this.ext.windows.get(c.entity);
         if (window) {
             for (const s of c.signals) window.meta.disconnect(s);
-            if (this.on_active_workspace()) window.visibility.fade_in();
+            if (this.permitted_to_show()) window.visibility.fade_in();
         }
 
         c.signals = [];
@@ -396,7 +396,7 @@ export class Stack implements TabBar {
         // Disconnect stack signals from each window, and unhide them.
         for (const c of this.tabs) {
             this.tab_disconnect(c);
-            if (this.on_active_workspace()) this.ext.windows.get(c.entity)?.visibility.fade_in();
+            if (this.permitted_to_show()) this.ext.windows.get(c.entity)?.visibility.fade_in();
         }
 
         for (const b of this.buttons.values()) {
@@ -492,10 +492,6 @@ export class Stack implements TabBar {
         } else {
             parent.set_child_below_sibling(this.widgets.tabs, actor);
         }
-    }
-
-    private on_active_workspace(): boolean {
-        return this.active_meta()?.get_workspace() === global.workspace_manager.get_active_workspace();
     }
 
     /** Whether the stack is permitted to show on the active workspace. */
