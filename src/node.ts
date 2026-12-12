@@ -11,11 +11,9 @@ import { GShatterWindow } from './gnome/g_shatter_window.js';
 import { TAB_HEIGHT_UNSCALED } from './stack.js';
 import { MtkRectangleJson, rectFromJson, rectToJson } from './utils.js';
 
-/** A node is either a fork, a window, or a stack. */
 export enum NodeKind {
     FORK = 1,
-    WINDOW = 2,
-    STACK = 3,
+    LEAF = 3,
 }
 
 export interface NodeFork {
@@ -23,24 +21,10 @@ export interface NodeFork {
     fork: Fork;
 }
 
-/** Identifies this node as a window */
-export interface NodeWindow {
-    kind: NodeKind.WINDOW;
-    window: GShatterWindow;
-    parent: Fork | null;
-}
-
-export function window_set(node: NodeWindow, window: GShatterWindow) {
-    const previous = node.window;
-    node.window = window;
-    node.parent?.hold_window(node, window);
-    node.parent?.let_go_window(node, previous);
-}
-
-/** Windows shown one at a time, under a tab bar */
-export class NodeStack {
-    readonly kind: NodeKind.STACK = NodeKind.STACK;
-    idx: number;
+/** A window, or windows shown one at a time under a tab bar */
+export class NodeLeaf {
+    readonly kind: NodeKind.LEAF = NodeKind.LEAF;
+    idx: number | null = null;
     rect: Mtk.Rectangle | null = null;
     parent: Fork | null = null;
 
@@ -49,10 +33,9 @@ export class NodeStack {
     private _prev_active: GShatterWindow | null = null;
     private _bar: TabBar | null = null;
 
-    constructor(window: GShatterWindow, idx: number) {
+    constructor(window: GShatterWindow) {
         this._windows = [window];
         this._active = window;
-        this.idx = idx;
     }
 
     get windows(): ReadonlyArray<GShatterWindow> {
@@ -67,16 +50,21 @@ export class NodeStack {
         return this._prev_active;
     }
 
+    /** The tab bar, which the leaf has exactly while it has tabs */
     get bar(): TabBar | null {
         return this._bar;
     }
 
-    /** Gives the stack its tab bar, made for it, unless it has one */
-    give_tabs(make_bar: (stack: NodeStack) => TabBar) {
+    get tabbed(): boolean {
+        return this._bar !== null;
+    }
+
+    /** Gives the leaf tabs, and a bar made for it, unless it has them */
+    give_tabs(make_bar: (leaf: NodeLeaf) => TabBar) {
         if (!this._bar) this._bar = make_bar(this);
     }
 
-    /** Takes the stack's tab bar, and destroys it */
+    /** Takes the leaf's tabs, and destroys its bar */
     take_tabs() {
         this._bar?.destroy();
         this._bar = null;
@@ -185,13 +173,15 @@ export class NodeStack {
     }
 }
 
-export type NodeLeaf = NodeWindow | NodeStack;
+export type NodeADT = NodeFork | NodeLeaf;
 
-export type NodeADT = NodeFork | NodeWindow | NodeStack;
-
-export type LeafJson =
-    | { kind: NodeKind.WINDOW; entity: Entity }
-    | { kind: NodeKind.STACK; idx: number; entities: Array<Entity>; active: Entity; rect?: MtkRectangleJson };
+export type LeafJson = {
+    kind: NodeKind.LEAF;
+    idx: number | null;
+    entities: Array<Entity>;
+    active: Entity;
+    rect?: MtkRectangleJson;
+};
 
 export type NodeJson = { kind: NodeKind.FORK; entity: Entity } | LeafJson;
 
@@ -205,41 +195,32 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     toJson(): NodeJson {
-        switch (this.inner.kind) {
-            case NodeKind.FORK:
-                return { kind: NodeKind.FORK, entity: this.inner.fork.entity };
-            case NodeKind.WINDOW:
-                return { kind: NodeKind.WINDOW, entity: this.inner.window.entity };
-            case NodeKind.STACK:
-                const { idx, windows, active, rect } = this.inner;
-                return {
-                    kind: NodeKind.STACK,
-                    idx,
-                    entities: windows.map(window => window.entity),
-                    active: active.entity,
-                    rect: rect ? rectToJson(rect) : undefined,
-                };
-        }
+        if (this.inner.kind === NodeKind.FORK) return { kind: NodeKind.FORK, entity: this.inner.fork.entity };
+
+        const { idx, windows, active, rect } = this.inner;
+        return {
+            kind: NodeKind.LEAF,
+            idx,
+            entities: windows.map(window => window.entity),
+            active: active.entity,
+            rect: rect ? rectToJson(rect) : undefined,
+        };
     }
 
-    /** null once none of its windows are open any more */
-    static fromJson(json: LeafJson, window_of: (entity: Entity) => GShatterWindow | null): Node | null {
-        if (json.kind === NodeKind.WINDOW) {
-            const window = window_of(json.entity);
-            return window ? Node.window(window) : null;
-        }
-
+    /** Without its tabs; null once none of its windows are open any more */
+    static fromJson(json: LeafJson, window_of: (entity: Entity) => GShatterWindow | null): Node<NodeLeaf> | null {
         const windows = json.entities.map(window_of).filter(window => window !== null);
         const active = window_of(json.active) ?? windows[0];
         if (!active) return null;
 
         // Built around its active window, so it has no tab that was active before it
-        const stack = new NodeStack(active, json.idx);
+        const leaf = new NodeLeaf(active);
         const at = windows.indexOf(active);
-        for (const window of windows.slice(0, at).toReversed()) stack.insert(window, false);
-        for (const window of windows.slice(at + 1)) stack.insert(window, true);
-        stack.rect = json.rect ? rectFromJson(json.rect) : null;
-        return new Node(stack);
+        for (const window of windows.slice(0, at).toReversed()) leaf.insert(window, false);
+        for (const window of windows.slice(at + 1)) leaf.insert(window, true);
+        leaf.idx = json.idx;
+        leaf.rect = json.rect ? rectFromJson(json.rect) : null;
+        return new Node(leaf);
     }
 
     /** Create a fork variant of a `Node` */
@@ -247,28 +228,20 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node({ kind: NodeKind.FORK, fork });
     }
 
-    /** Create the window variant of a `Node` */
-    static window(window: GShatterWindow): Node<NodeWindow> {
-        return new Node({ kind: NodeKind.WINDOW, window, parent: null });
+    static window(window: GShatterWindow): Node<NodeLeaf> {
+        return new Node(new NodeLeaf(window));
     }
 
-    static stacked(window: GShatterWindow, idx: number): Node<NodeStack> {
-        return new Node(new NodeStack(window, idx));
+    is_leaf(): this is Node<NodeLeaf> {
+        return this.inner.kind === NodeKind.LEAF;
     }
 
-    has(entity: Entity): boolean {
-        return this.is_window(entity) || this.is_in_stack(entity);
+    has(entity: Entity): this is Node<NodeLeaf> {
+        return this.is_leaf() && this.inner.windows.some(other => Ecs.entity_eq(entity, other.entity));
     }
 
-    /** Check if the entity exists as a child of this stack */
-    is_in_stack(entity: Entity): this is Node<T> & { inner: NodeStack } {
-        if (this.inner.kind === NodeKind.STACK) {
-            for (const compare of this.inner.windows) {
-                if (Ecs.entity_eq(entity, compare.entity)) return true;
-            }
-        }
-
-        return false;
+    is_in_stack(entity: Entity): this is Node<NodeLeaf> {
+        return this.has(entity) && this.inner.tabbed;
     }
 
     /** Asks if this fork is the fork we are looking for */
@@ -276,9 +249,12 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.inner.kind === NodeKind.FORK && Ecs.entity_eq(this.inner.fork.entity, entity);
     }
 
-    /** Asks if this window is the window we are looking for */
-    is_window(entity: Entity): boolean {
-        return this.inner.kind === NodeKind.WINDOW && Ecs.entity_eq(this.inner.window.entity, entity);
+    is_window(entity: Entity): this is Node<NodeLeaf> {
+        return this.has(entity) && !this.inner.tabbed;
+    }
+
+    lone_window(): GShatterWindow | null {
+        return this.is_leaf() && !this.inner.tabbed ? (this.inner.windows[0] ?? null) : null;
     }
 
     /** Calculates the future arrangement of windows in this node */
@@ -293,21 +269,19 @@ export class Node<T extends NodeADT = NodeADT> {
             case NodeKind.FORK:
                 this.inner.fork.measure(tiler, ext, area, record);
                 break;
-            case NodeKind.WINDOW:
-                record(this.inner.window.entity, parent, area.copy());
-                break;
-            case NodeKind.STACK:
-                const tab_height = ext.sizes.scale * TAB_HEIGHT_UNSCALED;
-
+            case NodeKind.LEAF:
                 this.inner.rect = area.copy();
-                this.inner.rect.y += tab_height;
-                this.inner.rect.height -= tab_height;
-
-                for (const window of this.inner.windows) {
-                    record(window.entity, parent, this.inner.rect);
+                if (this.inner.tabbed) {
+                    const tab_height = ext.sizes.scale * TAB_HEIGHT_UNSCALED;
+                    this.inner.rect.y += tab_height;
+                    this.inner.rect.height -= tab_height;
                 }
 
-                if (ext.gnome_forest) {
+                for (const window of this.inner.windows) {
+                    record(window.entity, parent, this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
+                }
+
+                if (this.inner.tabbed && ext.gnome_forest) {
                     ext.gnome_forest.forest.stack_updates.push([this.inner, parent]);
                 }
         }
