@@ -11,7 +11,7 @@ import { Forest, type ForestJson, type MoveBy, type MoveByCursor } from '../fore
 import * as lib from '../lib.js';
 import * as node from '../node.js';
 import { Result, Ok, Err } from '../result.js';
-import { Stack } from '../stack.js';
+import { StackTabBar } from '../stack_tab_bar.js';
 import * as tiling from './gnome_tiling_mode.js';
 
 const { NodeKind } = node;
@@ -579,7 +579,7 @@ export class GnomeForest {
     private new_stack(window: GShatterWindow): node.Node<node.NodeStack> {
         const leaf = node.Node.stacked(window, 0);
         leaf.inner.give_tabs(stack => {
-            const bar = new Stack(this.ext, stack);
+            const bar = new StackTabBar(this.ext, stack);
             stack.idx = this.forest.stacks.insert(bar);
             return bar;
         });

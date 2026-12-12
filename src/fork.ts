@@ -9,7 +9,7 @@ import type { Node, NodeLeaf } from './node.js';
 import * as Ecs from './ecs.js';
 import { GShatterWindow } from './gnome/g_shatter_window.js';
 import * as node from './node.js';
-import { TAB_HEIGHT_UNSCALED } from './stack.js';
+import { TAB_HEIGHT_UNSCALED } from './stack_tab_bar.js';
 import { rectToJson, rectFromJson, type MtkRectangleJson } from './utils.js';
 const { NodeKind } = node;
 

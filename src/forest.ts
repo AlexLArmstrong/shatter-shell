@@ -14,7 +14,7 @@ import * as Fork from './fork.js';
 import { GShatterWindow } from './gnome/g_shatter_window.js';
 import { Log } from './log.js';
 import * as Node from './node.js';
-import { Stack, StackJson } from './stack.js';
+import { StackTabBar, StackTabBarJson } from './stack_tab_bar.js';
 import { rectFromJson, rectToJson, type MtkRectangleJson } from './utils.js';
 
 const { Arena } = arena;
@@ -48,7 +48,7 @@ export type ForestJson = {
     requested: [Entity, { parent: Entity; rect: MtkRectangleJson }][];
     forks: Ecs.StorageStore<Fork.ForkJson>;
     string_reps: Ecs.StorageStore<string>;
-    stacks: Array<StackJson | null>;
+    stacks: Array<StackTabBarJson | null>;
     entities: Entity[];
     tags: Tags[][];
     free_slots: number[];
@@ -81,7 +81,7 @@ export class Forest extends Ecs.World {
     /** Needed when we're storing the entities in a map, because JS limitations. */
     string_reps: Ecs.Storage<string> = this.register_storage();
 
-    stacks: arena.Arena<Stack> = new Arena();
+    stacks: arena.Arena<StackTabBar> = new Arena();
 
     toJson(): ForestJson {
         return {
@@ -170,7 +170,7 @@ export class Forest extends Ecs.World {
         forest.stacks = Arena.fromJson(
             json.stacks.map((saved, idx) => {
                 const node = stacks.get(idx);
-                return saved && node ? Stack.fromJson(ext, saved, node) : null;
+                return saved && node ? StackTabBar.fromJson(ext, saved, node) : null;
             }),
         );
 

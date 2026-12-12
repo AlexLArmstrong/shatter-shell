@@ -139,11 +139,11 @@ class TabButton extends St.Button {
     }
 }
 
-export type StackJson = {
+export type StackTabBarJson = {
     rect: MtkRectangleJson;
 };
 
-export class Stack implements TabBar {
+export class StackTabBar implements TabBar {
     ext: Ext;
 
     widgets: StackWidgets | null = null;
@@ -184,16 +184,16 @@ export class Stack implements TabBar {
         this.tabs_destroy = this.widgets.tabs.connect('destroy', () => this.recreate_widgets());
     }
 
-    toJson(): StackJson {
+    toJson(): StackTabBarJson {
         return { rect: rectToJson(this.rect) };
     }
 
-    static fromJson(ext: Ext, json: StackJson, node: NodeStack): Stack {
-        const stack = new Stack(ext, node);
-        node.give_tabs(() => stack);
-        stack.sync();
-        stack.update_positions(rectFromJson(json.rect));
-        return stack;
+    static fromJson(ext: Ext, json: StackTabBarJson, node: NodeStack): StackTabBar {
+        const bar = new StackTabBar(ext, node);
+        node.give_tabs(() => bar);
+        bar.sync();
+        bar.update_positions(rectFromJson(json.rect));
+        return bar;
     }
 
     get active(): Entity {

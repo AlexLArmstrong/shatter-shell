@@ -2,6 +2,7 @@ import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensi
 
 import type { Entity } from './ecs.js';
 import type { ExtEvent } from './events.js';
+import type { StackTabBar } from './stack_tab_bar.js';
 
 import * as Config from './config.js';
 import * as Ecs from './ecs.js';
@@ -19,7 +20,6 @@ import * as Lib from './lib.js';
 import * as node from './node.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
-import * as stack from './stack.js';
 import * as utils from './utils.js';
 
 const display = global.display;
@@ -575,7 +575,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         return meta ? this.get_window(meta) : null;
     }
 
-    stack_select(select: (id: number, stack: stack.Stack) => Entity | null | undefined, focus_shift: () => void) {
+    stack_select(select: (id: number, stack: StackTabBar) => Entity | null | undefined, focus_shift: () => void) {
         const switched = this.stack_switch(stack => {
             const stack_con = this.gnome_forest?.forest.stacks.get(stack.idx);
             if (stack_con) {

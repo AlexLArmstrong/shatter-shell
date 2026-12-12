@@ -8,7 +8,7 @@ import type { Fork } from './fork.js';
 
 import * as Ecs from './ecs.js';
 import { GShatterWindow } from './gnome/g_shatter_window.js';
-import { TAB_HEIGHT_UNSCALED } from './stack.js';
+import { TAB_HEIGHT_UNSCALED } from './stack_tab_bar.js';
 import { MtkRectangleJson, rectFromJson, rectToJson } from './utils.js';
 
 /** A node is either a fork, a window, or a stack. */
