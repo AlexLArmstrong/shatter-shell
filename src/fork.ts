@@ -284,7 +284,7 @@ export class Fork {
         tiler: Forest,
         ext: Ext,
         area: Mtk.Rectangle,
-        record: (win: WindowId, parent: Entity, area: Mtk.Rectangle) => void,
+        record: (win: WindowId, parent: Fork, area: Mtk.Rectangle) => void,
     ) {
         let ratio = null;
 
@@ -344,14 +344,14 @@ export class Fork {
 
             region[l] = length - ext.sizes.gap_inner_half;
 
-            this.left.measure(tiler, ext, this.entity, region, record);
+            this.left.measure(tiler, ext, this, region, record);
 
             region[p] = region[p] + length + ext.sizes.gap_inner_half;
             region[l] = this.area[l] - length - ext.sizes.gap_inner_half;
 
-            this.right.measure(tiler, ext, this.entity, region, record);
+            this.right.measure(tiler, ext, this, region, record);
         } else {
-            this.left.measure(tiler, ext, this.entity, this.area, record);
+            this.left.measure(tiler, ext, this, this.area, record);
         }
     }
 
@@ -365,7 +365,7 @@ export class Fork {
 
             const blocked = [];
 
-            for (const child of forest.iter(this.entity)) {
+            for (const child of forest.iter(this)) {
                 switch (child.inner.kind) {
                     case NodeKind.FORK:
                         // Its monitor and workspace are the tree's, which have already changed
