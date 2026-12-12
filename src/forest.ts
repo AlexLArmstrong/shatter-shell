@@ -14,7 +14,7 @@ import * as Fork from './fork.js';
 import { GShatterWindow } from './gnome/g_shatter_window.js';
 import { Log } from './log.js';
 import * as Node from './node.js';
-import { Stack, StackJson } from './stack.js';
+import { StackTabBar, StackTabBarJson } from './stack_tab_bar.js';
 import { rectFromJson, rectToJson, type MtkRectangleJson } from './utils.js';
 
 const { Arena } = arena;
@@ -48,7 +48,7 @@ export type ForestJson = {
     requested: [Entity, { parent: Entity; rect: MtkRectangleJson }][];
     forks: Ecs.StorageStore<Fork.ForkJson>;
     string_reps: Ecs.StorageStore<string>;
-    stacks: Array<StackJson | null>;
+    stacks: Array<StackTabBarJson | null>;
     entities: Entity[];
     tags: Tags[][];
     free_slots: number[];
@@ -81,7 +81,7 @@ export class Forest extends Ecs.World {
     /** Needed when we're storing the entities in a map, because JS limitations. */
     string_reps: Ecs.Storage<string> = this.register_storage();
 
-    stacks: arena.Arena<Stack> = new Arena();
+    stacks: arena.Arena<StackTabBar> = new Arena();
 
     toJson(): ForestJson {
         return {
@@ -109,13 +109,13 @@ export class Forest extends Ecs.World {
         );
         forest.unregister_storage(forest.string_reps);
         forest.string_reps = forest.register_storage(Ecs.Storage.fromJson<string>(json.string_reps));
-        forest.stacks = Arena.fromJson(json.stacks, obj => Stack.fromJson(ext, obj));
         forest.entities_ = json.entities;
         forest.tags_ = json.tags.map(tags => new Set(tags));
         forest.free_slots = json.free_slots;
 
         const saved_fork = (entity: Entity) => json.forks[entity[0]]?.[1] ?? null;
         const window_of = (entity: Entity) => ext.windows.get(entity) ?? null;
+        const stacks = new Map<number, Node.NodeStack>();
 
         // Windows closed while the extension was off are left out, and a fork that
         // loses a branch to them gives way to its other branch
@@ -125,7 +125,7 @@ export class Forest extends Ecs.World {
                 return saved ? revive_fork(saved, false) : null;
             }
             const leaf = Node.Node.fromJson(json, window_of);
-            if (!leaf && json.kind === Node.NodeKind.STACK) forest.stacks.remove(json.idx)?.destroy();
+            if (leaf?.inner.kind === Node.NodeKind.STACK) stacks.set(leaf.inner.idx, leaf.inner);
             return leaf;
         };
 
@@ -166,6 +166,14 @@ export class Forest extends Ecs.World {
             forest.string_reps.with(fork.entity, sid => fork.set_toplevel(forest, fork.entity, sid, id));
         }
 
+        // Each stack keeps its slot, which minimized windows remember it by
+        forest.stacks = Arena.fromJson(
+            json.stacks.map((saved, idx) => {
+                const node = stacks.get(idx);
+                return saved && node ? StackTabBar.fromJson(ext, saved, node) : null;
+            }),
+        );
+
         return forest;
     }
 
@@ -205,7 +213,7 @@ export class Forest extends Ecs.World {
         this.requested.clear();
 
         for (const [stack] of this.stack_updates.splice(0)) {
-            ext.gnome_forest?.update_stack(stack);
+            stack.bar?.update();
         }
     }
 
@@ -250,16 +258,13 @@ export class Forest extends Ecs.World {
         new_entity: Entity,
         stack_from_left: boolean,
     ): [Entity, Fork.Fork] | null {
-        const container = this.stacks.get(stack.idx);
-        if (container) {
+        if (stack.bar) {
             const window = ext.windows.get(new_entity);
             if (window) {
-                Node.stack_add(stack, window, !stack_from_left);
-
-                ext.gnome_forest?.update_stack(stack);
+                stack.insert(window, stack_from_left);
 
                 if (window.meta.has_focus()) {
-                    container.activate(new_entity);
+                    stack.activate(new_entity);
                 }
 
                 return [fork.entity, fork];
@@ -456,7 +461,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Detaches an entity from the a fork, re-arranging the fork's tree as necessary */
-    detach(ext: Ext, fork_entity: Entity, window: Entity): [Entity, Fork.Fork] | null {
+    detach(fork_entity: Entity, window: Entity): [Entity, Fork.Fork] | null {
         const fork = this.forks.get(fork_entity);
         if (!fork) return null;
 
@@ -490,7 +495,7 @@ export class Forest extends Ecs.World {
             reflow_fork = [fork_entity, fork];
             stack_detach = true;
 
-            this.remove_from_stack(ext, fork.left.inner, window, () => {
+            this.remove_from_stack(fork.left.inner, window, () => {
                 if (fork.right) {
                     fork.left = fork.right;
                     fork.right = null;
@@ -527,7 +532,7 @@ export class Forest extends Ecs.World {
                 reflow_fork = [fork_entity, fork];
                 stack_detach = true;
 
-                this.remove_from_stack(ext, fork.right.inner, window, () => {
+                this.remove_from_stack(fork.right.inner, window, () => {
                     fork.right = null;
                     this.reassign_to_parent(fork, fork.left);
                 });
@@ -742,15 +747,13 @@ export class Forest extends Ecs.World {
     }
 
     /** Removes window from stack, destroying the stack if it was the last window. */
-    private remove_from_stack(ext: Ext, stack: Node.NodeStack, window: Entity, on_last: () => void) {
+    private remove_from_stack(stack: Node.NodeStack, window: Entity, on_last: () => void) {
         if (stack.windows.length === 1) {
-            this.stacks.remove(stack.idx)?.destroy();
+            this.stacks.remove(stack.idx);
+            stack.take_tabs();
             on_last();
         } else {
-            const s = this.stacks.get(stack.idx);
-            if (s) {
-                Node.stack_remove(this, stack, window);
-            }
+            stack.remove(window);
         }
     }
 
