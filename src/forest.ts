@@ -167,11 +167,12 @@ export class Forest extends Ecs.World {
         }
 
         // Each stack keeps its slot, which minimized windows remember it by
-        const slots = json.stacks.map((saved, idx) => {
-            const node = stacks.get(idx);
-            return saved && node ? { saved, node } : null;
-        });
-        forest.stacks = Arena.fromJson(slots, ({ saved, node }) => Stack.fromJson(ext, saved, node));
+        forest.stacks = Arena.fromJson(
+            json.stacks.map((saved, idx) => {
+                const node = stacks.get(idx);
+                return saved && node ? Stack.fromJson(ext, saved, node) : null;
+            }),
+        );
 
         return forest;
     }
