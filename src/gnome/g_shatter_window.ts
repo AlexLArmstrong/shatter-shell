@@ -16,8 +16,8 @@ import { ShatterWindow } from '../core/shatter_window.js';
 import * as Events from '../events.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
-import { TAB_HEIGHT_UNSCALED } from '../stack_tab_bar.js';
 import { GVisibility } from './g_visibility.js';
+import { TAB_HEIGHT_UNSCALED } from './tree/tab_button.js';
 
 const wom = global.workspace_manager;
 
