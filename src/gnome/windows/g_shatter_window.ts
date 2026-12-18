@@ -265,18 +265,14 @@ export class GShatterWindow extends ShatterWindow {
         this.update_border_style();
     }
 
-    icon(size: number) {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion (Inferred manually from gnome-shell code)
-        let icon = this.window_app.create_icon_texture(size) as St.Icon | null;
+    icon(size: number): St.Icon {
+        const icon = this.window_app.create_icon_texture(size);
+        if (icon instanceof St.Icon) return icon;
 
-        if (!icon) {
-            icon = new St.Icon({
-                icon_name: 'applications-other',
-                icon_size: size,
-            });
-        }
-
-        return icon;
+        return new St.Icon({
+            icon_name: 'applications-other',
+            icon_size: size,
+        });
     }
 
     /** Gets the window's minimum size based on mutter hints and borders */
@@ -754,10 +750,8 @@ function place_pointer_on(ext: Ext, win: Meta.Window) {
     let x = rect.x;
     let y = rect.y;
 
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const keys = Object.keys(FocusPosition) as (keyof typeof FocusPosition)[];
-    const key = keys[ext.settings.get_mouse_cursor_focus_location()]!;
-    const pointer_position_ = FocusPosition[key];
+    const pointer_position_ =
+        Object.values(FocusPosition)[ext.settings.get_mouse_cursor_focus_location()] ?? FocusPosition.TopLeft;
 
     switch (pointer_position_) {
         case FocusPosition.TopLeft:
@@ -780,9 +774,6 @@ function place_pointer_on(ext: Ext, win: Meta.Window) {
             x += rect.width / 2 + 8;
             y += rect.height / 2 + 8;
             break;
-        default:
-            x += 8;
-            y += 8;
     }
 
     global.stage.get_context().get_backend().get_default_seat().warp_pointer(x, y);
