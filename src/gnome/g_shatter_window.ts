@@ -46,7 +46,8 @@ export type GShatterWindowJson = {
     grab: boolean;
     activate_after_move: boolean;
     ignore_detach: boolean;
-    was_attached_to: number | [fork_id: number, is_left: boolean] | undefined;
+    /** The fork it was minimized from and its side, or a window of its stack, as saved */
+    was_attached_to: WindowID | [fork_id: number, is_left: boolean] | undefined;
     smart_gapped: boolean;
     floating: boolean;
     force_tile: boolean;
@@ -151,7 +152,7 @@ export class GShatterWindow implements ShatterWindow {
         const place = this.was_attached_to;
         if (!place) return undefined;
         if (Array.isArray(place)) return [place[0].id, place[1]];
-        return place.tabbed ? (place.tab_bar_idx ?? undefined) : undefined;
+        return place.tabbed ? place.active.id : undefined;
     }
 
     /** null if the window has no app, as such windows aren't managed */

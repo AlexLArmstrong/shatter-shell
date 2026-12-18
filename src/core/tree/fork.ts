@@ -129,17 +129,20 @@ export class Fork extends Node {
     /**
      * Null once none of its windows are open any more, and only the other branch if one
      * branch's windows are all closed, unless it's the root. Fills `revived` with each
-     * revived fork by the id it was saved with.
+     * revived fork by the id it was saved with, and `tabbed` with each leaf that had a tab bar.
      */
     static fromJson(
         json: ForkJson,
         tree: Tree,
         window_of: (id: WindowID) => ShatterWindow | null,
         revived: Map<number, Fork>,
+        tabbed: Leaf[],
         is_root = false,
     ): Branch | null {
         const revive = (side: NodeJson) =>
-            side.kind === 'fork' ? Fork.fromJson(side, tree, window_of, revived) : Leaf.fromJson(side, window_of);
+            side.kind === 'fork'
+                ? Fork.fromJson(side, tree, window_of, revived, tabbed)
+                : Leaf.fromJson(side, window_of, tabbed);
 
         let left = revive(json.left);
         let right = json.right ? revive(json.right) : null;

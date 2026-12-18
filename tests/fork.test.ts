@@ -129,7 +129,7 @@ describe('Tree', () => {
 
         const revive = (...open: Array<number>) => {
             const windows = new Map(open.map(id => [id, window(id)]));
-            return Tree.fromJson(saved, new FakeWorkspaces(), true, id => windows.get(id) ?? null, revived);
+            return Tree.fromJson(saved, new FakeWorkspaces(), true, id => windows.get(id) ?? null, revived, []);
         };
 
         test('brings back the same forks, which all share the tree', () => {

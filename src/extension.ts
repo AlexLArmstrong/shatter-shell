@@ -217,7 +217,7 @@ export class Ext {
                 if (!win || place === undefined) continue;
 
                 if (typeof place === 'number') {
-                    win.was_attached_to = ext.gnome_forest?.forest.stacks.get(place)?.node;
+                    win.was_attached_to = ext.windows.get(place)?.leaf ?? undefined;
                 } else {
                     const [fork_id, is_left] = place;
                     const fork = forks.get(fork_id);
@@ -652,9 +652,8 @@ export class Ext {
         // If destroyed window belonged to a stack, ensure that the next window
         // to be focused is also a window in the same stack
         if (this.gnome_forest && stack !== null) {
-            const bar = this.gnome_forest.forest.tab_bar_of(stack);
             const prev = this.focus_history.current;
-            if (bar && prev !== null) {
+            if (stack.tabbed && prev !== null) {
                 const prev_window = this.windows.get(prev);
                 if (prev_window) {
                     if (prev_window.stack !== stack) {
@@ -662,7 +661,7 @@ export class Ext {
                         Window.GShatterWindow.of(stack.active).request_activate();
                     }
                 }
-            } else if (!bar && prev !== null && this.windows.has(prev) && stack_node) {
+            } else if (!stack.tabbed && prev !== null && this.windows.has(prev) && stack_node) {
                 // The stack dissolved, leaving just this window
                 const remaining = stack_node.windows[0];
                 if (remaining !== undefined && remaining !== window && remaining.id !== prev) {

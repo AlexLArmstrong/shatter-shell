@@ -9,7 +9,7 @@ import { Node } from './node.js';
 
 export type LeafJson = {
     kind: 'leaf';
-    tab_bar_idx: number | null;
+    tabbed: boolean;
     ids: Array<WindowID>;
     active: WindowID;
     rect?: MtkRectangleJson;
@@ -17,7 +17,6 @@ export type LeafJson = {
 
 /** A window, or windows shown one at a time under a tab bar */
 export class Leaf extends Node {
-    tab_bar_idx: number | null = null;
     rect: Mtk.Rectangle | null = null;
 
     private readonly _windows: Array<ShatterWindow>;
@@ -34,15 +33,18 @@ export class Leaf extends Node {
     toJson(): LeafJson {
         return {
             kind: 'leaf',
-            tab_bar_idx: this.tab_bar_idx,
+            tabbed: this.tabbed,
             ids: this._windows.map(window => window.id),
             active: this._active.id,
             rect: this.rect ? rectToJson(this.rect) : undefined,
         };
     }
 
-    /** Without its tab bar; null once none of its windows are open any more */
-    static fromJson(json: LeafJson, window_of: (id: WindowID) => ShatterWindow | null): Leaf | null {
+    /**
+     * Null once none of its windows are open any more. A leaf that had a tab bar comes back
+     * without one, and is added to `tabbed`.
+     */
+    static fromJson(json: LeafJson, window_of: (id: WindowID) => ShatterWindow | null, tabbed: Leaf[]): Leaf | null {
         const windows = json.ids.map(window_of).filter(window => window !== null);
         const active = window_of(json.active) ?? windows[0];
         if (!active) return null;
@@ -52,8 +54,8 @@ export class Leaf extends Node {
         const at = windows.indexOf(active);
         for (const window of windows.slice(0, at).toReversed()) leaf.insert(window, false);
         for (const window of windows.slice(at + 1)) leaf.insert(window, true);
-        leaf.tab_bar_idx = json.tab_bar_idx;
         leaf.rect = json.rect ? rectFromJson(json.rect) : null;
+        if (json.tabbed) tabbed.push(leaf);
         return leaf;
     }
 

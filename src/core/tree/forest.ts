@@ -1,21 +1,18 @@
 import Mtk from 'gi://Mtk';
 
 import type { LayoutSizes } from '../layout_sizes.js';
-import type { Logger } from '../logger.js';
 import type { EdgeSide } from '../movement.js';
 import type { ShatterWindow } from '../shatter_window.js';
 import type { Branch } from './node.js';
 import type { TabBar } from './tab_bar.js';
 import type { WorkspaceList } from './workspace_list.js';
 
-import * as arena from '../arena.js';
 import { Fork } from './fork.js';
 import { Leaf } from './leaf.js';
 import { Orientation } from './orientation.js';
 import { place, place_by_keyboard } from './placement.js';
 import { Tree, type TreeJson } from './tree.js';
 
-const { Arena } = arena;
 interface MoveBySide {
     side: EdgeSide;
 }
@@ -45,16 +42,13 @@ export type ForestJson = {
  * forks will be dynamically removed and created to accomodate the new
  * arrangement.
  */
-export class Forest<B extends TabBar = TabBar> {
+export class Forest {
     constructor(
         private readonly workspaces: WorkspaceList,
         private readonly sizes: LayoutSizes,
-        private readonly log: Logger,
     ) {}
 
     private readonly _trees = new Set<Tree>();
-
-    stacks: arena.Arena<B> = new Arena();
 
     toJson(): ForestJson {
         return {
@@ -68,32 +62,21 @@ export class Forest<B extends TabBar = TabBar> {
      */
     revive(
         json: ForestJson,
-        make_tab_bar: (leaf: Leaf) => B,
+        make_tab_bar: (leaf: Leaf) => TabBar,
         window_of: (id: WindowID) => ShatterWindow | null,
         on_primary: (monitor: MonitorID) => boolean,
         revived: Map<number, Fork>,
     ) {
+        const tabbed: Leaf[] = [];
         for (const saved of json.trees) {
-            const tree = Tree.fromJson(saved, this.workspaces, on_primary(saved.monitor), window_of, revived);
+            const tree = Tree.fromJson(saved, this.workspaces, on_primary(saved.monitor), window_of, revived, tabbed);
             if (tree) this._trees.add(tree);
         }
 
-        // Each stack keeps its slot, which minimized windows remember it by
-        const slots: Array<B | null> = [];
-        for (const { root } of this.trees) {
-            for (const leaf of this.iter(root)) {
-                if (!leaf.is_leaf() || leaf.tab_bar_idx === null) continue;
-
-                const idx = leaf.tab_bar_idx;
-                leaf.create_tab_bar(leaf => (slots[idx] = make_tab_bar(leaf)));
-                leaf.tab_bar?.redraw();
-            }
+        for (const leaf of tabbed) {
+            leaf.create_tab_bar(make_tab_bar);
+            leaf.tab_bar?.redraw();
         }
-        this.stacks = Arena.fromJson(slots);
-    }
-
-    tab_bar_of(leaf: Leaf): B | null {
-        return leaf.tab_bar_idx === null ? null : this.stacks.get(leaf.tab_bar_idx);
     }
 
     attach_fork(fork: Fork, window: ShatterWindow, is_left: boolean) {
@@ -117,11 +100,6 @@ export class Forest<B extends TabBar = TabBar> {
     }
 
     attach_stack(stack: Leaf, fork: Fork, window: ShatterWindow, stack_from_left: boolean): Fork | null {
-        if (!stack.tab_bar) {
-            this.log.warn('attempted to attach to stack that does not exist');
-            return null;
-        }
-
         stack.insert(window, stack_from_left);
         if (window.has_focus()) stack.activate(window);
 
@@ -221,7 +199,6 @@ export class Forest<B extends TabBar = TabBar> {
             stack_detach = true;
             branch.remove(window);
         } else if (branch?.is_leaf()) {
-            if (branch.tab_bar_idx !== null) this.stacks.remove(branch.tab_bar_idx);
             branch.destroy_tab_bar();
 
             if (on_left) {

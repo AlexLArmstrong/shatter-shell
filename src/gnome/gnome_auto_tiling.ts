@@ -3,7 +3,6 @@ import type Meta from 'gi://Meta';
 import type { Fork } from '../core/tree/fork.js';
 import type { Ext } from '../extension.js';
 import type { ExtensionSettings } from '../settings.js';
-import type { StackTabBar } from '../stack_tab_bar.js';
 
 import { Forest } from '../core/tree/forest.js';
 import { Log } from '../log.js';
@@ -20,7 +19,7 @@ export class GnomeAutoTiling {
     /** An auto-tiler over a new, empty forest */
     private create(): GnomeForest {
         const { ext } = this;
-        return new GnomeForest(ext, new Forest<StackTabBar>(new MutterWorkspaces(), ext.sizes, Log));
+        return new GnomeForest(ext, new Forest(new MutterWorkspaces(), ext.sizes));
     }
 
     /** An auto-tiler over the saved trees; fills `revived` with each revived fork by the id it was saved with */

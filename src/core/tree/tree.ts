@@ -2,6 +2,7 @@ import type Mtk from 'gi://Mtk';
 
 import type { ShatterWindow } from '../shatter_window.js';
 import type { Layout } from './layout.js';
+import type { Leaf } from './leaf.js';
 import type { Workspace, WorkspaceList } from './workspace_list.js';
 
 import { Fork, type ForkJson } from './fork.js';
@@ -43,10 +44,11 @@ export class Tree {
         on_primary_display: boolean,
         window_of: (id: WindowID) => ShatterWindow | null,
         revived: Map<number, Fork>,
+        tabbed: Leaf[],
     ): Tree | null {
         const workspace = workspaces.at(json.workspace) ?? workspaces.active();
         const tree = new Tree(json.monitor, workspace, on_primary_display, workspaces);
-        const root = Fork.fromJson(json.root, tree, window_of, revived, true);
+        const root = Fork.fromJson(json.root, tree, window_of, revived, tabbed, true);
         if (!root || root.is_leaf()) return null;
 
         tree.root = root;
