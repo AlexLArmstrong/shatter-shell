@@ -70,6 +70,27 @@ export class ExtensionSettings {
     get_snap_to_grid() { return this.ext.get_boolean('snap-to-grid'); }
     set_snap_to_grid(value: boolean) { this.ext.set_boolean('snap-to-grid', value); }
 
+    get_size_unit() { return this.ext.get_uint('size-unit'); }
+    set_size_unit(value: number) { this.ext.set_uint('size-unit', value); }
+
+    get_tab_bar_gap() { return this.ext.get_uint('tab-bar-gap'); }
+    set_tab_bar_gap(value: number) { this.ext.set_uint('tab-bar-gap', value); }
+
+    get_tab_bar_border_radius() { return this.ext.get_uint('tab-bar-border-radius'); }
+    set_tab_bar_border_radius(value: number) { this.ext.set_uint('tab-bar-border-radius', value); }
+
+    get_tab_bar_height() { return this.ext.get_uint('tab-bar-height'); }
+    set_tab_bar_height(value: number) { this.ext.set_uint('tab-bar-height', value); }
+
+    get_tab_margin_horizontal() { return this.ext.get_uint('tab-margin-horizontal'); }
+    set_tab_margin_horizontal(value: number) { this.ext.set_uint('tab-margin-horizontal', value); }
+
+    get_tab_margin_vertical() { return this.ext.get_uint('tab-margin-vertical'); }
+    set_tab_margin_vertical(value: number) { this.ext.set_uint('tab-margin-vertical', value); }
+
+    get_tab_border_radius() { return this.ext.get_uint('tab-border-radius'); }
+    set_tab_border_radius(value: number) { this.ext.set_uint('tab-border-radius', value); }
+
     get_tile_by_default() { return this.ext.get_boolean('tile-by-default'); }
     set_tile_by_default(value: boolean) { this.ext.set_boolean('tile-by-default', value); }
 
