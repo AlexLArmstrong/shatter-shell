@@ -11,6 +11,15 @@ import type { Signals } from '../../core/signals.js';
 import type { Ext } from '../../ext.js';
 
 import {
+    monitorID,
+    workspaceID,
+    type MonitorID,
+    type MonitorWorkspaceID,
+    type WindowID,
+    type WorkspaceID,
+    type SignalID,
+} from '../../core/common/ids.js';
+import {
     WindowFullscreenChanged,
     WindowMaximizeChanged,
     WindowMinimizeChanged,
@@ -19,7 +28,6 @@ import {
     WindowWorkspaceChanged,
 } from '../../core/events/events.js';
 import * as geom from '../../core/geom.js';
-import { monitorID } from '../../core/ids.js';
 import { focus_after_close } from '../../core/windows/focus_after_close.js';
 import { Log } from '../common/log.js';
 import { GShatterWindow, window_tracker } from './g_shatter_window.js';
@@ -673,7 +681,7 @@ export class GnomeWindows {
             : [this.ext.gnome_monitors.active_monitor(), this.ext.gnome_workspaces.active_workspace()];
 
         if (id[0] < 0) id[0] = monitorID(0);
-        if (id[1] < 0) id[1] = 0;
+        if (id[1] < 0) id[1] = workspaceID(0);
 
         return id;
     }
