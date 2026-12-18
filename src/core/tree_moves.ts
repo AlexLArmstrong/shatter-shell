@@ -1,3 +1,4 @@
+import type { MonitorID, WorkspaceID } from './common/ids.js';
 export interface TreePlace {
     readonly monitor: MonitorID;
     readonly workspace: WorkspaceID;

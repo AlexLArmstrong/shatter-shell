@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { monitorID, workspaceID } from '../src/core/ids.js';
+import { monitorID, workspaceID } from '../src/core/common/ids.js';
 import { type TreePlace, plan_tree_moves } from '../src/core/tree_moves.js';
 
 const tree = (workspace: number, window_workspaces: number[], monitor = 0): TreePlace => ({

@@ -13,6 +13,15 @@ import type { TreePlace } from '../../core/tree_moves.js';
 import type { Ext } from '../../ext.js';
 
 import {
+    monitorID,
+    type MonitorID,
+    type MonitorWorkspaceID,
+    windowID,
+    type WindowID,
+    type WorkspaceID,
+    type SignalID,
+} from '../../core/common/ids.js';
+import {
     WindowFullscreenChanged,
     WindowMaximizeChanged,
     WindowMinimizeChanged,
@@ -21,7 +30,6 @@ import {
     WindowWorkspaceChanged,
 } from '../../core/events/events.js';
 import * as geom from '../../core/geom.js';
-import { monitorID, windowID } from '../../core/ids.js';
 import { plan_tree_moves } from '../../core/tree_moves.js';
 import { focus_after_close } from '../../core/windows/focus_after_close.js';
 import { Log } from '../common/log.js';

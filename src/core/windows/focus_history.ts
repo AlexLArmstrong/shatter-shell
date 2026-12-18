@@ -1,3 +1,4 @@
+import type { WindowID, WorkspaceID } from '../common/ids.js';
 /**
  * Which windows were focused most recently, overall and on each workspace.
  */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { windowID, workspaceID } from '../src/core/ids.js';
+import { windowID, workspaceID } from '../src/core/common/ids.js';
 import { FocusHistory } from '../src/core/windows/focus_history.js';
 
 /** A history where 1 and then 2 were focused on workspace 0 */

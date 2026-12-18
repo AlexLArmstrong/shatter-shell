@@ -7,6 +7,7 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { WorkspaceID, SignalID } from '../../core/common/ids.js';
 import type { EdgeSide } from '../../core/movement.js';
 import type { Signals } from '../../core/signals.js';
 import type { Grab, Target } from '../../core/windows/grab.js';

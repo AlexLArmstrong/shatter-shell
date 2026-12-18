@@ -14,9 +14,9 @@ import type { Tree } from '../../core/tree/tree.js';
 import type { Ext } from '../../ext.js';
 import type { GShatterWindow } from '../windows/g_shatter_window.js';
 
+import { monitorID, type MonitorID, type SignalID } from '../../core/common/ids.js';
 import { match_monitors, plan_migrations, snapshot_monitors } from '../../core/desktop/monitor_changes.js';
 import { MonitorsChanged } from '../../core/events/events.js';
-import { monitorID } from '../../core/ids.js';
 import * as exec from '../common/executor.js';
 
 type Migration = _Migration<Fork>;

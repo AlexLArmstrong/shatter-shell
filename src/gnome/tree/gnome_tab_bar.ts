@@ -4,6 +4,7 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
+import type { SignalID } from '../../core/common/ids.js';
 import type { Leaf } from '../../core/tree/leaf.js';
 import type { TabBar } from '../../core/tree/tab_bar.js';
 import type { ShatterWindow } from '../../core/windows/shatter_window.js';
