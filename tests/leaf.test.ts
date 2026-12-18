@@ -7,7 +7,6 @@ import type { TabBar } from '../src/core/tree/tab_bar.js';
 
 import { windowID } from '../src/core/ids.js';
 import { Leaf } from '../src/core/tree/leaf.js';
-import { Node } from '../src/core/tree/node.js';
 
 function window(id: number): ShatterWindow {
     return {
@@ -47,20 +46,20 @@ const ids = (leaf: Leaf) => leaf.windows.map(window => window.id);
 
 describe('Node', () => {
     test('a window is a leaf of one window, without tabs', () => {
-        const leaf = Node.window(a);
+        const leaf = new Leaf(a);
         assert.equal(leaf.is_leaf(), true);
         assert.equal(leaf.has(a), true);
         assert.equal(leaf.has(b), false);
-        assert.equal(leaf.inner.tabbed, false);
-        assert.equal(leaf.inner.active, a);
+        assert.equal(leaf.tabbed, false);
+        assert.equal(leaf.active, a);
     });
 
     test('a tabbed leaf holds its windows in a stack', () => {
-        const leaf = Node.window(a);
-        leaf.inner.create_tab_bar(counting);
-        leaf.inner.insert(b, true);
-        assert.equal(leaf.inner.tabbed, true);
-        assert.deepEqual(ids(leaf.inner), [a.id, b.id]);
+        const leaf = new Leaf(a);
+        leaf.create_tab_bar(counting);
+        leaf.insert(b, true);
+        assert.equal(leaf.tabbed, true);
+        assert.deepEqual(ids(leaf), [a.id, b.id]);
     });
 });
 

@@ -13,7 +13,6 @@ import { FocusPosition } from '../core/focus_position.js';
 import * as geom from '../core/geom.js';
 import { monitorID, workspaceID } from '../core/ids.js';
 import { ShatterWindow } from '../core/shatter_window.js';
-import { NodeKind } from '../core/tree/node.js';
 import * as Events from '../events.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
@@ -90,7 +89,7 @@ export class GShatterWindow implements ShatterWindow {
     private border_size = 0;
 
     get stack(): number | null {
-        return this.leaf?.kind === NodeKind.LEAF ? this.leaf.tab_bar_idx : null;
+        return this.leaf?.tab_bar_idx ?? null;
     }
 
     /** Throws unless `window` is a GShatterWindow */

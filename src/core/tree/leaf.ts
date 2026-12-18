@@ -1,14 +1,14 @@
 import Mtk from 'gi://Mtk';
 
 import type { ShatterWindow } from '../shatter_window.js';
-import type { Fork } from './fork.js';
+import type { Layout } from './layout.js';
 import type { TabBar } from './tab_bar.js';
 
 import { type MtkRectangleJson, rectFromJson, rectToJson } from '../geom.js';
-import { NodeKind } from './node.js';
+import { Node } from './node.js';
 
 export type LeafJson = {
-    kind: NodeKind.LEAF;
+    kind: 'leaf';
     tab_bar_idx: number | null;
     ids: Array<WindowID>;
     active: WindowID;
@@ -16,11 +16,9 @@ export type LeafJson = {
 };
 
 /** A window, or windows shown one at a time under a tab bar */
-export class Leaf {
-    readonly kind: NodeKind.LEAF = NodeKind.LEAF;
+export class Leaf extends Node {
     tab_bar_idx: number | null = null;
     rect: Mtk.Rectangle | null = null;
-    parent: Fork | null = null;
 
     private readonly _windows: Array<ShatterWindow>;
     private _active: ShatterWindow;
@@ -28,13 +26,14 @@ export class Leaf {
     private _tab_bar: TabBar | null = null;
 
     constructor(window: ShatterWindow) {
+        super();
         this._windows = [window];
         this._active = window;
     }
 
     toJson(): LeafJson {
         return {
-            kind: NodeKind.LEAF,
+            kind: 'leaf',
             tab_bar_idx: this.tab_bar_idx,
             ids: this._windows.map(window => window.id),
             active: this._active.id,
@@ -56,6 +55,47 @@ export class Leaf {
         leaf.tab_bar_idx = json.tab_bar_idx;
         leaf.rect = json.rect ? rectFromJson(json.rect) : null;
         return leaf;
+    }
+
+    override is_leaf(): this is Leaf {
+        return true;
+    }
+
+    override has(window: ShatterWindow): this is Leaf {
+        return this._windows.includes(window);
+    }
+
+    windows_below(): Iterable<ShatterWindow> {
+        return this._windows;
+    }
+
+    /** The largest minimum size of its windows, plus the tab bar's height when it has tabs */
+    minimum_size(layout: Layout): [number, number] {
+        if (!this.tabbed) return this._active.minimum_size();
+
+        let width = 0;
+        let height = 0;
+        for (const window of this._windows) {
+            const [window_width, window_height] = window.minimum_size();
+            width = Math.max(width, window_width);
+            height = Math.max(height, window_height);
+        }
+        return [width, height + layout.tab_height()];
+    }
+
+    lay_out(layout: Layout, area: Mtk.Rectangle) {
+        this.rect = area.copy();
+        if (this.tabbed) {
+            const tab_height = layout.tab_height();
+            this.rect.y = Math.trunc(this.rect.y + tab_height);
+            this.rect.height = Math.trunc(this.rect.height - tab_height);
+        }
+
+        for (const window of this._windows) {
+            window.move(this.tabbed ? this.rect : this.rect.copy());
+        }
+
+        this._tab_bar?.redraw();
     }
 
     get windows(): ReadonlyArray<ShatterWindow> {

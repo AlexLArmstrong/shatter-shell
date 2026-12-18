@@ -5,14 +5,11 @@ import type { Fork } from '../../core/tree/fork.js';
 import type { Leaf } from '../../core/tree/leaf.js';
 import type { Ext } from '../../extension.js';
 
-import * as node from '../../core/tree/node.js';
 import * as gaps from '../../core/tree/smart_gaps.js';
+import { Log } from '../../log.js';
 import { Result, Ok, Err } from '../../result.js';
 import { StackTabBar } from '../../stack_tab_bar.js';
 import { GShatterWindow } from '../g_shatter_window.js';
-
-const { NodeKind } = node;
-import { Log } from '../../log.js';
 
 export type GnomeForestJson = {
     forest: ForestJson;
@@ -84,7 +81,7 @@ export class GnomeForest {
     update_tree(fork: Fork, monitor: MonitorID, smart_gaps: boolean) {
         gaps.refit(fork, smart_gaps, this.ext.sizes, this.ext.monitor_work_area(monitor));
 
-        const left = fork.left.is_leaf() && !fork.left.inner.tabbed ? fork.left.inner.active : null;
+        const left = fork.left.is_leaf() && !fork.left.tabbed ? fork.left.active : null;
         if (left) GShatterWindow.of(left).smart_gapped = fork.smart_gapped;
 
         this.tile(fork, fork.area);
@@ -169,7 +166,7 @@ export class GnomeForest {
         for (const { root: fork } of this.forest.trees) {
             for (const node of this.forest.iter(fork)) {
                 if (node.is_leaf()) {
-                    for (const window of node.inner.windows) {
+                    for (const window of node.windows) {
                         this.ext.restore_place(GShatterWindow.of(window));
                     }
                 }
@@ -185,7 +182,7 @@ export class GnomeForest {
 
     /** Detaches the window from a tiling branch, if it is attached to one. */
     detach_window(win: GShatterWindow) {
-        const stack = this.find_stack(win)?.[1].inner;
+        const stack = this.find_stack(win)?.[1];
 
         if (win.leaf?.parent) {
             const reflow_fork = this.forest.detach(win);
@@ -201,7 +198,7 @@ export class GnomeForest {
             win.ignore_detach = false;
         }
 
-        if (stack?.kind === NodeKind.LEAF) this.dissolve_single_stack(stack);
+        if (stack) this.dissolve_single_stack(stack);
     }
 
     /** Turns a stack back into a plain window once only one window is left in it. */
@@ -214,11 +211,11 @@ export class GnomeForest {
         if (fork) this.unstack(fork, window);
     }
 
-    find_stack(win: GShatterWindow): [Fork, node.Node<Leaf>, boolean] | null {
+    find_stack(win: GShatterWindow): [Fork, Leaf, boolean] | null {
         const leaf = win.leaf;
         const fork = leaf?.tabbed ? leaf.parent : null;
         if (fork) {
-            const branch = fork.left.inner === leaf ? fork.left : fork.right;
+            const branch = fork.left === leaf ? fork.left : fork.right;
             if (branch?.is_leaf()) return [fork, branch, branch === fork.left];
         }
 
@@ -247,7 +244,7 @@ export class GnomeForest {
         };
 
         for (const node of this.forest.iter(fork)) {
-            if (node.is_leaf()) window_compare(GShatterWindow.of(node.inner.windows[0]!));
+            if (node.is_leaf()) window_compare(GShatterWindow.of(node.windows[0]!));
         }
 
         return largest_window;
@@ -329,7 +326,7 @@ export class GnomeForest {
         } else if (leaf?.tabbed && leaf.windows.length === 1) {
             this.remove_tab_bar(leaf);
             this.tile(fork, fork.area);
-            if (fork.left.inner === leaf && !fork.right) this.forest.reassign_to_parent(fork, fork.left);
+            if (fork.left === leaf && !fork.right) this.forest.reassign_to_parent(fork, fork.left);
         }
 
         this.tile(fork, fork.area);
@@ -423,11 +420,10 @@ export class GnomeForest {
         this.tile(fork, fork.area);
 
         for (const child of this.forest.iter(fork)) {
-            if (child.inner.kind != NodeKind.FORK) continue;
+            if (child.is_leaf()) continue;
 
-            const child_fork = child.inner.fork;
-            child_fork.rebalance_orientation();
-            this.tile(child_fork, child_fork.area);
+            child.rebalance_orientation();
+            this.tile(child, child.area);
         }
 
         return Ok(void 0);

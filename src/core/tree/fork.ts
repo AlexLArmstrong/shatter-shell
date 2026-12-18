@@ -3,11 +3,11 @@ import Mtk from 'gi://Mtk';
 import type { LayoutSizes } from '../layout_sizes.js';
 import type { ShatterWindow } from '../shatter_window.js';
 import type { Layout } from './layout.js';
-import type { Leaf } from './leaf.js';
 import type { Tree } from './tree.js';
 
 import { rectToJson, rectFromJson, type MtkRectangleJson } from '../geom.js';
-import { Node, NodeKind, type NodeJson } from './node.js';
+import { Leaf } from './leaf.js';
+import { type Branch, Node, type NodeJson } from './node.js';
 import { Orientation } from './orientation.js';
 
 const XPOS = 'x' as const;
@@ -16,6 +16,7 @@ const WIDTH = 'width' as const;
 const HEIGHT = 'height' as const;
 
 export type ForkJson = {
+    kind: 'fork';
     id: number;
     left: NodeJson;
     right?: NodeJson;
@@ -37,11 +38,9 @@ let next_fork_id = 1;
  *
  * These nodes may either be windows, or sub-forks. Only a tree's root fork may have one child, its left.
  */
-export class Fork {
-    private _left: Node;
-    private _right: Node | null;
-
-    parent: Fork | null = null;
+export class Fork extends Node {
+    private _left: Branch;
+    private _right: Branch | null;
 
     area: Mtk.Rectangle;
 
@@ -62,7 +61,14 @@ export class Fork {
     /** Tracks toggle count so that we may swap branches when toggled twice */
     private n_toggled: number = 0;
 
-    constructor(left: Node, right: Node | null, area: Mtk.Rectangle, tree: Tree, orientation = Orientation.HORIZONTAL) {
+    constructor(
+        left: Branch,
+        right: Branch | null,
+        area: Mtk.Rectangle,
+        tree: Tree,
+        orientation = Orientation.HORIZONTAL,
+    ) {
+        super();
         this.area = area;
         this._left = left;
         this._right = right;
@@ -104,6 +110,7 @@ export class Fork {
 
     toJson(): ForkJson {
         return {
+            kind: 'fork',
             id: this.id,
             left: this.left.toJson(),
             right: this.right?.toJson(),
@@ -130,9 +137,12 @@ export class Fork {
         window_of: (id: WindowID) => ShatterWindow | null,
         revived: Map<number, Fork>,
         is_root = false,
-    ): Node | null {
-        let left = Node.fromJson(json.left, tree, window_of, revived);
-        let right = json.right ? Node.fromJson(json.right, tree, window_of, revived) : null;
+    ): Branch | null {
+        const revive = (side: NodeJson) =>
+            side.kind === 'fork' ? Fork.fromJson(side, tree, window_of, revived) : Leaf.fromJson(side, window_of);
+
+        let left = revive(json.left);
+        let right = json.right ? revive(json.right) : null;
         const kept = left ? json.left : json.right;
         if (right && !left) {
             // Swap so that left is not null
@@ -145,11 +155,11 @@ export class Fork {
         }
 
         // A root that keeps only a fork takes that fork's branches, as detaching does
-        if (!right && left.inner.kind === NodeKind.FORK) {
-            const child = left.inner.fork;
+        if (!right && !left.is_leaf()) {
+            const child = left;
             left = child.left;
             right = child.right;
-            if (kept?.kind === NodeKind.FORK) revived.delete(kept.fork.id);
+            if (kept?.kind === 'fork') revived.delete(kept.id);
         }
 
         const fork = new Fork(left, right, rectFromJson(json.area), tree, json.orientation);
@@ -161,24 +171,24 @@ export class Fork {
         fork.smart_gapped = json.smart_gapped;
         fork.n_toggled = json.n_toggled;
         revived.set(json.id, fork);
-        return Node.fork(fork);
+        return fork;
     }
 
-    get left(): Node {
+    get left(): Branch {
         return this._left;
     }
 
-    set left(branch: Node) {
+    set left(branch: Branch) {
         const previous = this._left;
         this._left = branch;
         this.replaced(previous, branch);
     }
 
-    get right(): Node | null {
+    get right(): Branch | null {
         return this._right;
     }
 
-    set right(branch: Node | null) {
+    set right(branch: Branch | null) {
         const previous = this._right;
         this._right = branch;
         this.replaced(previous, branch);
@@ -202,33 +212,24 @@ export class Fork {
         if (window.leaf === leaf) window.leaf = null;
     }
 
-    private replaced(previous: Node | null, branch: Node | null) {
+    private replaced(previous: Branch | null, branch: Branch | null) {
         if (branch) this.hold(branch);
         if (previous && previous !== this._left && previous !== this._right) this.let_go(previous);
     }
 
-    private hold(branch: Node) {
-        const inner = branch.inner;
-        switch (inner.kind) {
-            case NodeKind.FORK:
-                inner.fork.parent = this;
-                break;
-            case NodeKind.LEAF:
-                inner.parent = this;
-                for (const window of inner.windows) this.hold_window(inner, window);
-                break;
+    private hold(branch: Branch) {
+        branch.parent = this;
+        if (branch.is_leaf()) {
+            for (const window of branch.windows) this.hold_window(branch, window);
         }
     }
 
-    private let_go(branch: Node) {
-        const inner = branch.inner;
-        if (inner.kind === NodeKind.FORK) {
-            if (inner.fork.parent === this) inner.fork.parent = null;
-            return;
+    private let_go(branch: Branch) {
+        if (branch.parent !== this) return;
+        branch.parent = null;
+        if (branch.is_leaf()) {
+            for (const window of branch.windows) this.let_go_window(branch, window);
         }
-        if (inner.parent !== this) return;
-        inner.parent = null;
-        for (const window of inner.windows) this.let_go_window(inner, window);
     }
 
     /** The calculated left area of this fork */
@@ -259,19 +260,20 @@ export class Fork {
         return this.is_horizontal() ? this.area.height : this.area.width;
     }
 
-    find_branch(window: ShatterWindow): Node | null {
-        if (this.left.has(window)) {
-            return this.left;
-        } else if (this.right?.has(window)) {
-            return this.right;
-        } else {
-            return null;
-        }
+    /** The leaf on either side of this fork that holds a window */
+    find_branch(window: ShatterWindow): Leaf | null {
+        if (this.left.has(window)) return this.left;
+        return this.right?.has(window) ? this.right : null;
+    }
+
+    *windows_below(): Iterable<ShatterWindow> {
+        yield* this.left.windows_below();
+        if (this.right) yield* this.right.windows_below();
     }
 
     /** The window beside `window`, when each branch is a window without tabs */
     sibling_of(window: ShatterWindow): ShatterWindow | null {
-        const lone = (branch: Node | null) => (branch?.is_leaf() && !branch.inner.tabbed ? branch.inner.active : null);
+        const lone = (branch: Branch | null) => (branch?.is_leaf() && !branch.tabbed ? branch.active : null);
         const left = lone(this.left);
         const right = lone(this.right);
         if (!left || !right) return null;
@@ -289,10 +291,9 @@ export class Fork {
 
     /** Replaces the association of a window in a fork with another */
     replace_window(a: ShatterWindow, b: ShatterWindow): (() => void) | null {
-        const branch = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
-        if (!branch?.is_leaf()) return null;
+        const leaf = this.find_branch(a);
+        if (!leaf) return null;
 
-        const leaf = branch.inner;
         return () => leaf.replace(a, b);
     }
 
@@ -358,9 +359,9 @@ export class Fork {
             }
 
             const gap = layout.gap_inner_half;
-            const left_size = minimum_size(layout, this.left);
+            const left_size = this.left.minimum_size(layout);
             const left_min = left_size[this.is_horizontal() ? 0 : 1];
-            const right_size = minimum_size(layout, this.right);
+            const right_size = this.right.minimum_size(layout);
             const right_min = right_size[this.is_horizontal() ? 0 : 1];
             const lower_bound = left_min + gap;
             const upper_bound = this.area[l] - right_min - gap;
@@ -382,6 +383,19 @@ export class Fork {
             this.right.lay_out(layout, region);
         } else {
             this.left.lay_out(layout, this.area);
+        }
+    }
+
+    /** The smallest size this fork can have: its sides' minimum sizes, and the gap between them */
+    minimum_size(layout: Layout): [number, number] {
+        const [left_width, left_height] = this.left.minimum_size(layout);
+        if (!this.right) return [left_width, left_height];
+
+        const [right_width, right_height] = this.right.minimum_size(layout);
+        if (this.is_horizontal()) {
+            return [left_width + right_width + layout.gap_inner, Math.max(left_height, right_height)];
+        } else {
+            return [Math.max(left_width, right_width), left_height + right_height + layout.gap_inner];
         }
     }
 
@@ -420,40 +434,5 @@ export class Fork {
         } else {
             this.n_toggled += 1;
         }
-    }
-}
-
-function minimum_size(layout: Layout, branch: Node): [number, number] {
-    switch (branch.inner.kind) {
-        case NodeKind.LEAF:
-            if (!branch.inner.tabbed) return branch.inner.windows[0]!.minimum_size();
-            return stack_minimum_size(layout, branch.inner.windows);
-        case NodeKind.FORK:
-            return fork_minimum_size(layout, branch.inner.fork);
-    }
-}
-
-/** Gets the stack's minimum size based on its windows and the tab bar. */
-function stack_minimum_size(layout: Layout, windows: ReadonlyArray<ShatterWindow>): [number, number] {
-    let width = 0;
-    let height = 0;
-    for (const window of windows) {
-        const [window_width, window_height] = window.minimum_size();
-        width = Math.max(width, window_width);
-        height = Math.max(height, window_height);
-    }
-    return [width, height + layout.tab_height()];
-}
-
-/** Gets the fork's minimum size based on its left and right nodes. */
-function fork_minimum_size(layout: Layout, fork: Fork): [number, number] {
-    const [left_width, left_height] = minimum_size(layout, fork.left);
-    if (!fork.right) return [left_width, left_height];
-
-    const [right_width, right_height] = minimum_size(layout, fork.right);
-    if (fork.is_horizontal()) {
-        return [left_width + right_width + layout.gap_inner, Math.max(left_height, right_height)];
-    } else {
-        return [Math.max(left_width, right_width), left_height + right_height + layout.gap_inner];
     }
 }

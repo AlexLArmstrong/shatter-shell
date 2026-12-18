@@ -5,7 +5,6 @@ import type { Layout } from './layout.js';
 import type { Workspace, WorkspaceList } from './workspace_list.js';
 
 import { Fork, type ForkJson } from './fork.js';
-import { NodeKind } from './node.js';
 
 export type TreeJson = {
     root: ForkJson;
@@ -48,9 +47,9 @@ export class Tree {
         const workspace = workspaces.at(json.workspace) ?? workspaces.active();
         const tree = new Tree(json.monitor, workspace, on_primary_display, workspaces);
         const root = Fork.fromJson(json.root, tree, window_of, revived, true);
-        if (root?.inner.kind !== NodeKind.FORK) return null;
+        if (!root || root.is_leaf()) return null;
 
-        tree.root = root.inner.fork;
+        tree.root = root;
         return tree;
     }
 
@@ -76,8 +75,8 @@ export class Tree {
         this.root.lay_out(layout, area);
     }
 
-    windows(): Generator<ShatterWindow> {
-        return windows_of(this.root);
+    windows(): Iterable<ShatterWindow> {
+        return this.root.windows_below();
     }
 
     /** -1 once the workspace has been removed */
@@ -87,12 +86,5 @@ export class Tree {
 
     is_on(workspace: WorkspaceID): boolean {
         return this.workspaces.at(workspace) === this.workspace;
-    }
-}
-
-function* windows_of(fork: Fork): Generator<ShatterWindow> {
-    for (const node of [fork.left, fork.right]) {
-        if (node?.inner.kind === NodeKind.FORK) yield* windows_of(node.inner.fork);
-        else if (node) yield* node.inner.windows;
     }
 }
