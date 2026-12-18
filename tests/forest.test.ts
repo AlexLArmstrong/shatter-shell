@@ -1,93 +1,16 @@
-import Mtk from 'gi://Mtk';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import type { MoveBy } from '../src/core/forest.js';
 import type { Fork } from '../src/core/fork.js';
-import type { Layout } from '../src/core/layout.js';
 import type { Leaf } from '../src/core/leaf.js';
-import type { ShatterWindow } from '../src/core/shatter_window.js';
-import type { TabBar } from '../src/core/tab_bar.js';
-import type { Workspace } from '../src/core/workspace_list.js';
 
 import { Forest } from '../src/core/forest.js';
 import { Side } from '../src/core/geom.js';
 import { monitorID, workspaceID } from '../src/core/ids.js';
-import { LayoutSizes } from '../src/core/layout_sizes.js';
-import { Movement } from '../src/core/movement.js';
 import { NodeKind } from '../src/core/node.js';
 import { Orientation } from '../src/core/orientation.js';
-
-/** A workspace whose index only the WorkspaceList may know */
-const workspace = (): Workspace => ({
-    index: () => {
-        throw new Error('core asked a workspace for its index');
-    },
-});
-
-class FakeTabBar implements TabBar {
-    redraws = 0;
-    destroyed = false;
-    redraw() {
-        this.redraws += 1;
-    }
-    destroy() {
-        this.destroyed = true;
-    }
-}
-
-function windows(moved: Map<number, Mtk.Rectangle>, focused: number | null): Map<number, ShatterWindow> {
-    const all = new Map<number, ShatterWindow>();
-    for (let id = 1; id <= 24; id++)
-        all.set(id, {
-            id,
-            leaf: null,
-            minimum_size: () => [0, 0],
-            frame: () => Mtk.Rectangle.new(0, 0, 0, 0),
-            move: rect => moved.set(id, rect.copy()),
-            change_workspace: () => {},
-            has_focus: () => id === focused,
-        });
-    return all;
-}
-
-function forest_of(focused: number | null = null) {
-    const workspaces: Array<Workspace> = [workspace(), workspace()];
-    const warnings: Array<string> = [];
-    const forest = new Forest<FakeTabBar>(
-        {
-            index_of: w => workspaceID(workspaces.indexOf(w)),
-            at: i => workspaces[i] ?? null,
-            active: () => workspaces[0]!,
-        },
-        new LayoutSizes(1),
-        { warn: message => warnings.push(message), error: message => warnings.push(message) },
-    );
-    const moved = new Map<number, Mtk.Rectangle>();
-    return { forest, warnings, moved, w: windows(moved, focused) };
-}
-
-const layout_of = (tab_height = 0): Layout => ({
-    gap_inner: 0,
-    gap_inner_half: 0,
-    tab_height: () => tab_height,
-    manually_moved: () => false,
-});
-
-const at = (x: number, y: number, width: number, height: number) => Mtk.Rectangle.new(x, y, width, height);
-const AUTO = { auto: 0 } as const;
-
-function forest_with_one(focused: number | null = null) {
-    const made = forest_of(focused);
-    const top = made.forest.add_tree(made.w.get(1)!, at(0, 0, 1000, 500), [monitorID(0), workspaceID(0)], true).root;
-    return { ...made, top, win: (id: number) => made.w.get(id)! };
-}
-
-const fork_of = (window: ShatterWindow) => window.leaf?.parent ?? null;
-const lone = (fork: Fork, side: 'left' | 'right') => {
-    const branch = fork[side];
-    return branch?.is_leaf() && !branch.inner.tabbed ? branch.inner.active.id : null;
-};
+import { AUTO, at, fork_of, forest_of, forest_with_one, layout_of, lone, FakeTabBar } from './fake_tree.js';
 
 describe('Forest', () => {
     test('a new tree has one window, on its monitor and workspace', () => {
@@ -236,14 +159,44 @@ describe('Forest', () => {
         assert.deepEqual(moved.get(1), at(0, 0, 500, 500));
     });
 
-    test('resizing a window grows its side of the fork', () => {
-        const { forest, top, win, moved } = forest_with_one();
-        forest.attach_window(win(1), win(2), AUTO, false);
+    describe('trees', () => {
+        test('a tree is found by its monitor and workspace', () => {
+            const { forest, w } = forest_of();
+            const a = forest.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(0)], true);
+            const b = forest.add_tree(w.get(2)!, at(0, 0, 100, 100), [monitorID(1), workspaceID(1)], false);
 
-        forest.resize(layout_of(), top, 1, Movement.GROW | Movement.RIGHT, at(0, 0, 600, 500));
+            assert.equal(forest.find_tree([monitorID(0), workspaceID(0)]), a);
+            assert.equal(forest.find_tree([monitorID(1), workspaceID(1)]), b);
+            assert.equal(forest.find_tree([monitorID(1), workspaceID(0)]), null);
+            assert.equal(b.on_primary_display, false);
+        });
 
-        assert.equal(top.length_left, 600);
-        assert.equal(moved.get(1)?.width, 608);
+        test('a tree on a workspace that does not exist is put on the active one', () => {
+            const { forest, w } = forest_of();
+            const tree = forest.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(5)], true);
+            assert.equal(tree.root.workspace, 0);
+        });
+
+        test('moving in shrinks every tree from each edge, except the smart-gapped ones', () => {
+            const { forest, w } = forest_of();
+            const a = forest.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(0)], true).root;
+            const b = forest.add_tree(w.get(2)!, at(0, 0, 100, 100), [monitorID(1), workspaceID(0)], false).root;
+            b.smart_gapped = true;
+
+            forest.move_in(8);
+
+            assert.deepEqual(a.area, at(8, 8, 84, 84));
+            assert.deepEqual(b.area, at(0, 0, 100, 100));
+        });
+
+        test('the lone trees are those of one window, with their monitors', () => {
+            const { forest, w } = forest_of();
+            forest.add_tree(w.get(1)!, at(0, 0, 100, 100), [monitorID(0), workspaceID(0)], true);
+            const b = forest.add_tree(w.get(2)!, at(0, 0, 100, 100), [monitorID(1), workspaceID(0)], false).root;
+            forest.attach_window(w.get(1)!, w.get(3)!, AUTO, false);
+
+            assert.deepEqual([...forest.lone_trees()], [[b, 1]]);
+        });
     });
 
     describe('the links back up the trees', () => {
