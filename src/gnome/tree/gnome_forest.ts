@@ -17,11 +17,13 @@ export type GnomeForestJson = {
 
 /** The GNOME side of the Forest: tiles windows into its trees and lays them out, while auto-tiling is on */
 export class GnomeForest {
-    forest: Forest<StackTabBar>;
+    forest: Forest;
+
+    private readonly make_tab_bar = (leaf: Leaf) => new StackTabBar(this.ext, leaf);
 
     constructor(
         private readonly ext: Ext,
-        forest: Forest<StackTabBar>,
+        forest: Forest,
     ) {
         this.forest = forest;
     }
@@ -179,10 +181,8 @@ export class GnomeForest {
             }
         }
 
-        for (const stack of this.forest.stacks.values()) stack.destroy();
         for (const fork of this.forest.forks()) fork.destroy();
 
-        this.forest.stacks.truncate(0);
         this.ext.show_border_on_focused();
     }
 
@@ -328,31 +328,8 @@ export class GnomeForest {
     }
 
     unstack(fork: Fork, win: GShatterWindow, toggled: boolean = false) {
-        const leaf = win.leaf;
-        if (toggled && leaf && !leaf.tabbed) {
-            this.add_tabs(leaf);
-            this.tile(fork, fork.area);
-        } else if (leaf?.tabbed && leaf.windows.length === 1) {
-            this.remove_tabs(leaf);
-            this.tile(fork, fork.area);
-            if (fork.left === leaf && !fork.right) this.forest.reassign_to_parent(fork, fork.left);
-        }
-
+        if (win.leaf?.unstack(toggled, this.make_tab_bar)) this.tile(fork, fork.area);
         this.tile(fork, fork.area);
-    }
-
-    private add_tabs(leaf: Leaf) {
-        leaf.create_tab_bar(stack => {
-            const bar = new StackTabBar(this.ext, stack);
-            stack.idx = this.forest.stacks.insert(bar);
-            return bar;
-        });
-    }
-
-    private remove_tabs(leaf: Leaf) {
-        if (leaf.idx !== null) this.forest.stacks.remove(leaf.idx);
-        leaf.destroy_tab_bar();
-        leaf.idx = null;
     }
 
     create_stack(window: GShatterWindow) {
@@ -360,7 +337,7 @@ export class GnomeForest {
         const fork = leaf?.parent ?? null;
         if (!leaf || !fork || leaf.tabbed) return;
 
-        this.add_tabs(leaf);
+        leaf.create_tab_bar(this.make_tab_bar);
         this.tile(fork, fork.area);
     }
 

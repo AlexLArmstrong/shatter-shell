@@ -9,7 +9,6 @@ import { Node } from './node.js';
 
 /** A window, or windows shown one at a time under a tab bar */
 export class Leaf extends Node {
-    idx: number | null = null;
     rect: Mtk.Rectangle | null = null;
 
     private readonly _windows: Array<ShatterWindow>;
@@ -26,7 +25,7 @@ export class Leaf extends Node {
     toJson(): LeafJson {
         return {
             kind: 'leaf',
-            idx: this.idx,
+            tabbed: this.tabbed,
             ids: this._windows.map(window => window.id),
             active: this._active.id,
             rect: this.rect ? rectToJson(this.rect) : undefined,
@@ -44,7 +43,6 @@ export class Leaf extends Node {
         const at = windows.indexOf(active);
         for (const window of windows.slice(0, at).toReversed()) leaf.insert(window, false);
         for (const window of windows.slice(at + 1)) leaf.insert(window, true);
-        leaf.idx = json.idx;
         leaf.rect = json.rect ? rectFromJson(json.rect) : null;
         return leaf;
     }
@@ -120,6 +118,22 @@ export class Leaf extends Node {
     destroy_tab_bar() {
         this._tab_bar?.destroy();
         this._tab_bar = null;
+    }
+
+    /**
+     * Toggles the leaf's tabs: a lone window gets them if `toggled`, and a stack of only one window loses them.
+     * Returns whether they changed.
+     */
+    unstack(toggled: boolean, make: (leaf: Leaf) => TabBar): boolean {
+        if (!this.tabbed) {
+            if (!toggled) return false;
+            this.create_tab_bar(make);
+        } else if (this._windows.length === 1) {
+            this.destroy_tab_bar();
+        } else {
+            return false;
+        }
+        return true;
     }
 
     find(window_id: WindowID): number | null {
@@ -227,7 +241,7 @@ export class Leaf extends Node {
 
 export type LeafJson = {
     kind: 'leaf';
-    idx: number | null;
+    tabbed: boolean;
     ids: Array<WindowID>;
     active: WindowID;
     rect?: MtkRectangleJson;

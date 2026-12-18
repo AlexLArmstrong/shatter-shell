@@ -136,7 +136,6 @@ describe('Forest', () => {
             assert.ok(leaf.is_leaf());
             const bar = new FakeTabBar();
             leaf.create_tab_bar(() => bar);
-            leaf.idx = made.forest.stacks.insert(bar);
             return { ...made, leaf, bar };
         }
 
@@ -154,6 +153,12 @@ describe('Forest', () => {
             const { forest, leaf, win } = stacked(2);
             forest.attach_window(win(1), win(2), AUTO, true);
             assert.equal(leaf.active.id, 2);
+        });
+
+        test('its tab stays hidden if it lacks the focus', () => {
+            const { forest, leaf, win } = stacked();
+            forest.attach_window(win(1), win(2), AUTO, true);
+            assert.equal(leaf.active.id, 1);
         });
 
         test('a window leaves a stack of several, which keeps its place', () => {
@@ -283,9 +288,7 @@ describe('Forest', () => {
                         case 3: {
                             const side = fork && win !== undefined ? fork.find_branch(win.id) : null;
                             if (!side?.is_leaf() || side.tabbed) break;
-                            const bar = new FakeTabBar();
-                            side.create_tab_bar(() => bar);
-                            side.idx = forest.stacks.insert(bar);
+                            side.create_tab_bar(() => new FakeTabBar());
                             fork!.lay_out(layout, fork!.area);
                             break;
                         }
