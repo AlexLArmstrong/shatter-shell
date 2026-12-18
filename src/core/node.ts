@@ -1,13 +1,11 @@
 import Mtk from 'gi://Mtk';
 
-import type { Ext } from './extension.js';
-import type { Forest } from './forest.js';
 import type { Fork, ForkJson } from './fork.js';
+import type { Layout } from './layout.js';
+import type { ShatterWindow } from './shatter_window.js';
 
-import { GShatterWindow } from './gnome/g_shatter_window.js';
+import { type MtkRectangleJson, rectFromJson, rectToJson } from './geom.js';
 import { Leaf } from './leaf.js';
-import { TAB_HEIGHT_UNSCALED } from './stack_tab_bar.js';
-import { MtkRectangleJson, rectFromJson, rectToJson } from './utils.js';
 
 export enum NodeKind {
     FORK = 1,
@@ -53,7 +51,7 @@ export class Node<T extends NodeADT = NodeADT> {
     }
 
     /** Without its tabs; null once none of its windows are open any more */
-    static fromJson(json: LeafJson, window_of: (id: WindowID) => GShatterWindow | null): Node<Leaf> | null {
+    static fromJson(json: LeafJson, window_of: (id: WindowID) => ShatterWindow | null): Node<Leaf> | null {
         const windows = json.ids.map(window_of).filter(window => window !== null);
         const active = window_of(json.active) ?? windows[0];
         if (!active) return null;
@@ -73,7 +71,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return new Node({ kind: NodeKind.FORK, fork });
     }
 
-    static window(window: GShatterWindow): Node<Leaf> {
+    static window(window: ShatterWindow): Node<Leaf> {
         return new Node(new Leaf(window));
     }
 
@@ -90,33 +88,25 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.inner.kind === NodeKind.FORK && this.inner.fork === fork;
     }
 
-    /** Calculates the future arrangement of windows in this node */
-    measure(
-        tiler: Forest,
-        ext: Ext,
-        parent: Fork,
-        area: Mtk.Rectangle,
-        record: (win: WindowID, parent: Fork, area: Mtk.Rectangle) => void,
-    ) {
+    /** Moves this node's windows into the area */
+    lay_out(layout: Layout, area: Mtk.Rectangle) {
         switch (this.inner.kind) {
             case NodeKind.FORK:
-                this.inner.fork.measure(tiler, ext, area, record);
+                this.inner.fork.lay_out(layout, area);
                 break;
             case NodeKind.LEAF:
                 this.inner.rect = area.copy();
                 if (this.inner.tabbed) {
-                    const tab_height = ext.sizes.scale * TAB_HEIGHT_UNSCALED;
-                    this.inner.rect.y += tab_height;
-                    this.inner.rect.height -= tab_height;
+                    const tab_height = layout.tab_height();
+                    this.inner.rect.y = Math.trunc(this.inner.rect.y + tab_height);
+                    this.inner.rect.height = Math.trunc(this.inner.rect.height - tab_height);
                 }
 
                 for (const window of this.inner.windows) {
-                    record(window.id, parent, this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
+                    window.move(this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
                 }
 
-                if (this.inner.tabbed && ext.gnome_forest) {
-                    ext.gnome_forest.forest.stack_updates.push([this.inner, parent]);
-                }
+                this.inner.tab_bar?.redraw();
         }
     }
 }

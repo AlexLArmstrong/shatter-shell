@@ -1,16 +1,15 @@
-import Clutter from 'gi://Clutter';
 import Mtk from 'gi://Mtk';
 
-import type { Ext } from './extension.js';
-import type { Forest } from './forest.js';
+import type { Layout } from './layout.js';
+import type { LayoutSizes } from './layout_sizes.js';
 import type { Leaf } from './leaf.js';
 import type { Node } from './node.js';
+import type { ShatterWindow } from './shatter_window.js';
 import type { Tree } from './tree.js';
 
-import { GShatterWindow } from './gnome/g_shatter_window.js';
+import { rectToJson, rectFromJson, type MtkRectangleJson } from './geom.js';
 import * as node from './node.js';
-import { TAB_HEIGHT_UNSCALED } from './stack_tab_bar.js';
-import { rectToJson, rectFromJson, type MtkRectangleJson } from './utils.js';
+import { Orientation } from './orientation.js';
 const { NodeKind } = node;
 
 const XPOS = 'x' as const;
@@ -27,7 +26,7 @@ export type ForkJson = {
     prev_length_left: number;
     prev_ratio: number;
     minimum_ratio: number;
-    orientation: Clutter.Orientation;
+    orientation: Orientation;
     orientation_changed: boolean;
     smart_gapped: boolean;
     n_toggled: number;
@@ -66,20 +65,14 @@ export class Fork {
     /** Tracks toggle count so that we may swap branches when toggled twice */
     private n_toggled: number = 0;
 
-    constructor(
-        left: Node,
-        right: Node | null,
-        area: Mtk.Rectangle,
-        tree: Tree,
-        orientation = Clutter.Orientation.HORIZONTAL,
-    ) {
+    constructor(left: Node, right: Node | null, area: Mtk.Rectangle, tree: Tree, orientation = Orientation.HORIZONTAL) {
         this.area = area;
         this._left = left;
         this._right = right;
         this.hold(left);
         if (right) this.hold(right);
         this.tree = tree;
-        this.length_left = orientation === Clutter.Orientation.HORIZONTAL ? this.area.width / 2 : this.area.height / 2;
+        this.length_left = orientation === Orientation.HORIZONTAL ? this.area.width / 2 : this.area.height / 2;
         this.prev_length_left = this.length_left;
         this.orientation = orientation;
     }
@@ -93,8 +86,7 @@ export class Fork {
     }
 
     set workspace(workspace: WorkspaceID) {
-        const found = global.workspace_manager.get_workspace_by_index(workspace);
-        if (found) this.tree.move_to(found);
+        this.tree.move_to(workspace);
     }
 
     get monitor(): MonitorID {
@@ -172,11 +164,11 @@ export class Fork {
         if (this._right) this.let_go(this._right);
     }
 
-    hold_window(leaf: Leaf, window: GShatterWindow) {
+    hold_window(leaf: Leaf, window: ShatterWindow) {
         window.leaf = leaf;
     }
 
-    let_go_window(leaf: Leaf, window: GShatterWindow) {
+    let_go_window(leaf: Leaf, window: ShatterWindow) {
         if (window.leaf === leaf) window.leaf = null;
     }
 
@@ -210,25 +202,25 @@ export class Fork {
     }
 
     /** The calculated left area of this fork */
-    area_of_left(ext: Ext): Mtk.Rectangle {
+    area_of_left(sizes: LayoutSizes): Mtk.Rectangle {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
-            width = this.length_left - ext.sizes.gap_inner_half;
+            width = this.length_left - sizes.gap_inner_half;
         } else {
-            height = this.length_left - ext.sizes.gap_inner_half;
+            height = this.length_left - sizes.gap_inner_half;
         }
         return new Mtk.Rectangle({ x, y, width, height });
     }
 
     /** The calculated right area of this fork */
-    area_of_right(ext: Ext): Mtk.Rectangle {
+    area_of_right(sizes: LayoutSizes): Mtk.Rectangle {
         let { x, y, width, height } = this.area;
         if (this.is_horizontal()) {
-            x = x + this.length_left + ext.sizes.gap_inner_half;
-            width = width - this.length_left - ext.sizes.gap_inner_half;
+            x = x + this.length_left + sizes.gap_inner_half;
+            width = width - this.length_left - sizes.gap_inner_half;
         } else {
-            y = y + this.length_left + ext.sizes.gap_inner_half;
-            height = height - this.length_left - ext.sizes.gap_inner_half;
+            y = y + this.length_left + sizes.gap_inner_half;
+            height = height - this.length_left - sizes.gap_inner_half;
         }
         return new Mtk.Rectangle({ x, y, width, height });
     }
@@ -247,7 +239,7 @@ export class Fork {
     }
 
     /** The window beside `window`, when each branch is a window without tabs */
-    sibling_of(window: GShatterWindow): GShatterWindow | null {
+    sibling_of(window: ShatterWindow): ShatterWindow | null {
         const lone = (branch: Node | null) => (branch?.is_leaf() && !branch.inner.tabbed ? branch.inner.active : null);
         const left = lone(this.left);
         const right = lone(this.right);
@@ -257,7 +249,7 @@ export class Fork {
 
     /** If this fork has a horizontal orientation */
     is_horizontal(): boolean {
-        return this.orientation == Clutter.Orientation.HORIZONTAL;
+        return this.orientation == Orientation.HORIZONTAL;
     }
 
     length(): number {
@@ -265,7 +257,7 @@ export class Fork {
     }
 
     /** Replaces the association of a window in a fork with another */
-    replace_window(a: GShatterWindow, b: GShatterWindow): (() => void) | null {
+    replace_window(a: ShatterWindow, b: ShatterWindow): (() => void) | null {
         const branch = this.left.has(a.id) ? this.left : this.right?.has(a.id) ? this.right : null;
         if (!branch?.is_leaf()) return null;
 
@@ -291,16 +283,11 @@ export class Fork {
         return this;
     }
 
-    /** Calculates the future arrangement of windows in this fork */
-    measure(
-        tiler: Forest,
-        ext: Ext,
-        area: Mtk.Rectangle,
-        record: (win: WindowID, parent: Fork, area: Mtk.Rectangle) => void,
-    ) {
+    /** Splits the area between the branches and moves their windows into it */
+    lay_out(layout: Layout, area: Mtk.Rectangle) {
         let ratio = null;
 
-        const manually_moved = ext.grab.window !== null || ext.gnome_tiling_mode.resizing_window;
+        const manually_moved = layout.manually_moved();
 
         if (!this.is_root) {
             if (this.orientation_changed) {
@@ -339,10 +326,10 @@ export class Fork {
                 if (length == 0) length = 32;
             }
 
-            const gap = ext.sizes.gap_inner_half;
-            const left_size = minimum_size(tiler, ext, this.left);
+            const gap = layout.gap_inner_half;
+            const left_size = minimum_size(layout, this.left);
             const left_min = left_size[this.is_horizontal() ? 0 : 1];
-            const right_size = minimum_size(tiler, ext, this.right);
+            const right_size = minimum_size(layout, this.right);
             const right_min = right_size[this.is_horizontal() ? 0 : 1];
             const lower_bound = left_min + gap;
             const upper_bound = this.area[l] - right_min - gap;
@@ -354,60 +341,24 @@ export class Fork {
                 }
             }
 
-            region[l] = length - ext.sizes.gap_inner_half;
+            region[l] = Math.trunc(length - layout.gap_inner_half);
 
-            this.left.measure(tiler, ext, this, region, record);
+            this.left.lay_out(layout, region);
 
-            region[p] = region[p] + length + ext.sizes.gap_inner_half;
-            region[l] = this.area[l] - length - ext.sizes.gap_inner_half;
+            region[p] = Math.trunc(region[p] + length + layout.gap_inner_half);
+            region[l] = Math.trunc(this.area[l] - length - layout.gap_inner_half);
 
-            this.right.measure(tiler, ext, this, region, record);
+            this.right.lay_out(layout, region);
         } else {
-            this.left.measure(tiler, ext, this, this.area, record);
-        }
-    }
-
-    migrate(ext: Ext, forest: Forest, area: Mtk.Rectangle, monitor: MonitorID, workspace: WorkspaceID) {
-        if (ext.gnome_forest && this.is_root) {
-            const primary = global.display.get_primary_monitor() === monitor;
-
-            this.monitor = monitor;
-            this.workspace = workspace;
-            this.on_primary_display = primary;
-
-            const blocked = [];
-
-            for (const child of forest.iter(this)) {
-                if (!child.is_leaf()) continue;
-                for (const window of child.inner.windows) {
-                    ext.size_signals_block(window);
-                    window.meta.change_workspace_by_index(workspace, true);
-                    blocked.push(window);
-                }
-            }
-
-            area.x += ext.sizes.gap_outer;
-            area.y += ext.sizes.gap_outer;
-            area.width -= ext.sizes.gap_outer * 2;
-            area.height -= ext.sizes.gap_outer * 2;
-
-            this.set_area(area.copy());
-            this.measure(forest, ext, area, forest.on_record());
-            forest.arrange(ext);
-
-            for (const window of blocked) {
-                ext.size_signals_unblock(window);
-            }
+            this.left.lay_out(layout, this.area);
         }
     }
 
     rebalance_orientation() {
-        this.set_orientation(
-            this.area.height > this.area.width ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL,
-        );
+        this.set_orientation(this.area.height > this.area.width ? Orientation.VERTICAL : Orientation.HORIZONTAL);
     }
 
-    set_orientation(o: Clutter.Orientation) {
+    set_orientation(o: Orientation) {
         if (o !== this.orientation) {
             this.orientation = o;
             this.orientation_changed = true;
@@ -425,10 +376,7 @@ export class Fork {
 
     /** Toggles the orientation of this fork */
     toggle_orientation() {
-        this.orientation =
-            this.orientation === Clutter.Orientation.HORIZONTAL
-                ? Clutter.Orientation.VERTICAL
-                : Clutter.Orientation.HORIZONTAL;
+        this.orientation = this.orientation === Orientation.HORIZONTAL ? Orientation.VERTICAL : Orientation.HORIZONTAL;
 
         this.orientation_changed = true;
         if (this.n_toggled === 1) {
@@ -444,18 +392,18 @@ export class Fork {
     }
 }
 
-function minimum_size(tiler: Forest, ext: Ext, branch: Node): [number, number] {
+function minimum_size(layout: Layout, branch: Node): [number, number] {
     switch (branch.inner.kind) {
         case NodeKind.LEAF:
             if (!branch.inner.tabbed) return branch.inner.windows[0]!.minimum_size();
-            return stack_minimum_size(ext, branch.inner.windows);
+            return stack_minimum_size(layout, branch.inner.windows);
         case NodeKind.FORK:
-            return fork_minimum_size(ext, tiler, branch.inner.fork);
+            return fork_minimum_size(layout, branch.inner.fork);
     }
 }
 
 /** Gets the stack's minimum size based on its windows and the tab bar. */
-function stack_minimum_size(ext: Ext, windows: ReadonlyArray<GShatterWindow>): [number, number] {
+function stack_minimum_size(layout: Layout, windows: ReadonlyArray<ShatterWindow>): [number, number] {
     let width = 0;
     let height = 0;
     for (const window of windows) {
@@ -463,18 +411,18 @@ function stack_minimum_size(ext: Ext, windows: ReadonlyArray<GShatterWindow>): [
         width = Math.max(width, window_width);
         height = Math.max(height, window_height);
     }
-    return [width, height + ext.sizes.scale * TAB_HEIGHT_UNSCALED];
+    return [width, height + layout.tab_height()];
 }
 
 /** Gets the fork's minimum size based on its left and right nodes. */
-function fork_minimum_size(ext: Ext, tiler: Forest, fork: Fork): [number, number] {
-    const [left_width, left_height] = minimum_size(tiler, ext, fork.left);
+function fork_minimum_size(layout: Layout, fork: Fork): [number, number] {
+    const [left_width, left_height] = minimum_size(layout, fork.left);
     if (!fork.right) return [left_width, left_height];
 
-    const [right_width, right_height] = minimum_size(tiler, ext, fork.right);
+    const [right_width, right_height] = minimum_size(layout, fork.right);
     if (fork.is_horizontal()) {
-        return [left_width + right_width + ext.sizes.gap_inner, Math.max(left_height, right_height)];
+        return [left_width + right_width + layout.gap_inner, Math.max(left_height, right_height)];
     } else {
-        return [Math.max(left_width, right_width), left_height + right_height + ext.sizes.gap_inner];
+        return [Math.max(left_width, right_width), left_height + right_height + layout.gap_inner];
     }
 }

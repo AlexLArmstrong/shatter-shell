@@ -6,17 +6,18 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import type { Fork } from '../core/fork.js';
+import type { Leaf } from '../core/leaf.js';
 import type { Ext } from '../extension.js';
-import type { Fork } from '../fork.js';
-import type { Leaf } from '../leaf.js';
 
 import { FocusPosition } from '../core/focus_position.js';
+import * as geom from '../core/geom.js';
 import { monitorID, workspaceID } from '../core/ids.js';
+import { NodeKind } from '../core/node.js';
 import { ShatterWindow } from '../core/shatter_window.js';
 import * as Events from '../events.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
-import { NodeKind } from '../node.js';
 import { DEFAULT_HINT_COLOR } from '../settings.js';
 import * as utils from '../utils.js';
 import { GVisibility } from './g_visibility.js';
@@ -54,7 +55,7 @@ export type GShatterWindowJson = {
     floating: boolean;
     force_tile: boolean;
     blocked: boolean;
-    prev_rect?: utils.MtkRectangleJson;
+    prev_rect?: geom.MtkRectangleJson;
 };
 
 /**
@@ -144,7 +145,7 @@ export class GShatterWindow implements ShatterWindow {
             floating: this.floating,
             force_tile: this.force_tile,
             blocked: this.blocked,
-            prev_rect: this.prev_rect ? utils.rectToJson(this.prev_rect) : undefined,
+            prev_rect: this.prev_rect ? geom.rectToJson(this.prev_rect) : undefined,
         };
     }
 
@@ -157,7 +158,7 @@ export class GShatterWindow implements ShatterWindow {
         win.floating = json.floating;
         win.force_tile = json.force_tile;
         win.blocked = json.blocked;
-        if (json.prev_rect) win.prev_rect = utils.rectFromJson(json.prev_rect);
+        if (json.prev_rect) win.prev_rect = geom.rectFromJson(json.prev_rect);
         return win;
     }
 
@@ -374,14 +375,23 @@ export class GShatterWindow implements ShatterWindow {
         const actor = meta.get_compositor_private<Meta.WindowActor | null>();
 
         if (actor) {
+            const { ext } = this;
+            // Tiling mode's overlay stays on its window when the tree moves it
+            const follow_overlay = ext.gnome_tiling_mode.window === this.id;
+
+            ext.size_signals_block(this);
             if (this.is_maximized()) {
                 meta.unmaximize();
             }
             if (!this.shouldnt_animate_next_movement) this.visibility.stop_transitions();
 
-            this.ext.register(Events.window_move(this.ext, this, rect));
+            ext.register(Events.window_move(ext, this, rect));
 
-            if (on_complete) this.ext.register_fn(on_complete);
+            ext.register_fn(() => {
+                on_complete?.();
+                if (follow_overlay) ext.set_overlay(this.frame());
+                ext.size_signals_unblock(this);
+            });
             if (meta.appears_focused) {
                 this.update_border_rect();
                 this.ext.show_border_on_focused();
@@ -391,6 +401,12 @@ export class GShatterWindow implements ShatterWindow {
         }
     }
 
+    change_workspace(workspace: WorkspaceID) {
+        this.ext.size_signals_block(this);
+        this.meta.change_workspace_by_index(workspace, true);
+        this.ext.size_signals_unblock(this);
+    }
+
     name(): string {
         return this.name_;
     }
@@ -398,6 +414,10 @@ export class GShatterWindow implements ShatterWindow {
     private on_style_changed() {
         if (!this.border) return;
         this.border_size = this.border.get_theme_node().get_border_width(St.Side.TOP);
+    }
+
+    has_focus(): boolean {
+        return this.meta.has_focus();
     }
 
     frame(): Mtk.Rectangle {
