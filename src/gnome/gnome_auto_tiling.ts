@@ -80,6 +80,11 @@ export class GnomeAutoTiling {
     /** Switches auto-tiling on and tiles the open windows */
     on() {
         const { ext, settings } = this;
+        if (ext.gnome_forest) {
+            Log.warn('auto-tiling is already on');
+            return;
+        }
+
         settings.set_edge_tiling(false);
 
         const original_workspace = ext.active_workspace();
