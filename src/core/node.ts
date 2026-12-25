@@ -1,12 +1,11 @@
 import Mtk from 'gi://Mtk';
 
-import type { Ext } from './extension.js';
-import type { Forest } from './forest.js';
-import type { Fork, ForkJson } from './fork.js';
-import type { GShatterWindow } from './gnome/g_shatter_window.js';
+import type { Layout } from './layout.js';
+import type { ShatterWindow } from './shatter_window.js';
+import type { Tree } from './tree.js';
 
+import { Fork, type ForkJson } from './fork.js';
 import { Leaf, type LeafJson } from './leaf.js';
-import { TAB_HEIGHT_UNSCALED } from './stack_tab_bar.js';
 
 export enum NodeKind {
     FORK = 1,
@@ -38,12 +37,24 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.inner.toJson();
     }
 
+    static fromJson(
+        json: NodeJson,
+        tree: Tree,
+        window_of: (id: WindowID) => ShatterWindow | null,
+        revived: Map<number, Fork>,
+    ): Node | null {
+        if (json.kind === NodeKind.FORK) return Fork.fromJson(json.fork, tree, window_of, revived);
+
+        const leaf = Leaf.fromJson(json, window_of);
+        return leaf ? new Node(leaf) : null;
+    }
+
     /** Create a fork variant of a `Node` */
     static fork(fork: Fork): Node<NodeFork> {
         return new Node({ kind: NodeKind.FORK, fork });
     }
 
-    static window(window: GShatterWindow): Node<Leaf> {
+    static window(window: ShatterWindow): Node<Leaf> {
         return new Node(new Leaf(window));
     }
 
@@ -51,7 +62,7 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.inner.kind === NodeKind.LEAF;
     }
 
-    has(window: GShatterWindow): this is Node<Leaf> {
+    has(window: ShatterWindow): this is Node<Leaf> {
         return this.is_leaf() && this.inner.windows.includes(window);
     }
 
@@ -60,33 +71,25 @@ export class Node<T extends NodeADT = NodeADT> {
         return this.inner.kind === NodeKind.FORK && this.inner.fork === fork;
     }
 
-    /** Calculates the future arrangement of windows in this node */
-    measure(
-        tiler: Forest,
-        ext: Ext,
-        parent: Fork,
-        area: Mtk.Rectangle,
-        record: (win: WindowID, parent: Fork, area: Mtk.Rectangle) => void,
-    ) {
+    /** Moves this node's windows into the area */
+    lay_out(layout: Layout, area: Mtk.Rectangle) {
         switch (this.inner.kind) {
             case NodeKind.FORK:
-                this.inner.fork.measure(tiler, ext, area, record);
+                this.inner.fork.lay_out(layout, area);
                 break;
             case NodeKind.LEAF:
                 this.inner.rect = area.copy();
                 if (this.inner.tabbed) {
-                    const tab_height = ext.sizes.scale * TAB_HEIGHT_UNSCALED;
-                    this.inner.rect.y += tab_height;
-                    this.inner.rect.height -= tab_height;
+                    const tab_height = layout.tab_height();
+                    this.inner.rect.y = Math.trunc(this.inner.rect.y + tab_height);
+                    this.inner.rect.height = Math.trunc(this.inner.rect.height - tab_height);
                 }
 
                 for (const window of this.inner.windows) {
-                    record(window.id, parent, this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
+                    window.move(this.inner.tabbed ? this.inner.rect : this.inner.rect.copy());
                 }
 
-                if (this.inner.tabbed && ext.gnome_forest) {
-                    ext.gnome_forest.forest.stack_updates.push([this.inner, parent]);
-                }
+                this.inner.tab_bar?.redraw();
         }
     }
 }

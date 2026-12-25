@@ -1,6 +1,5 @@
 import type { Misc } from '@girs/gnome-shell';
 import type GObject from 'gi://GObject';
-import type Mtk from 'gi://Mtk';
 
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -10,7 +9,6 @@ import type { Grab, Target } from '../core/grab.js';
 import type { EdgeSide } from '../core/movement.js';
 import type { Signals } from '../core/signals.js';
 import type { Ext } from '../extension.js';
-import type { GShatterWindow } from './g_shatter_window.js';
 import type { GnomeForest } from './gnome_forest.js';
 
 import * as geom from '../core/geom.js';
@@ -19,6 +17,7 @@ import { Movement, movement_is_valid } from '../core/movement.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import { TAB_HEIGHT_UNSCALED } from '../stack_tab_bar.js';
+import { GShatterWindow } from './g_shatter_window.js';
 
 const { overview } = Main;
 
@@ -200,10 +199,9 @@ export class GnomeGrab {
 
         const neighbour_rect = (side: EdgeSide) => ext.focus_selector.toward(ext, side, win)?.frame() ?? null;
         if (movement_is_valid(movement, win.frame(), neighbour_rect)) {
-            forest.resize(ext, win, movement, crect);
-            forest.arrange(ext);
+            forest.resize(ext.gnome_layout.layout(), win, movement, crect);
         } else {
-            forest.tile(ext, fork, fork.area);
+            at.tile(fork, fork.area);
         }
     }
 
@@ -253,16 +251,15 @@ export class GnomeGrab {
         const fork = at.get_parent_fork(win);
         if (!fork) return GLib.SOURCE_CONTINUE;
 
-        attach_to ??= fork.sibling_of(win);
-
-        let empty_area: Mtk.Rectangle | null = null;
-        if (at.largest_on_workspace(monitor, workspace) === null) {
-            empty_area = ext.monitor_work_area(monitor);
-            empty_area.x += ext.sizes.gap_outer;
-            empty_area.y += ext.sizes.gap_outer;
-            empty_area.width -= ext.sizes.gap_outer * 2;
-            empty_area.height -= ext.sizes.gap_outer * 2;
+        if (attach_to === null) {
+            const sibling = fork.sibling_of(win);
+            if (sibling) attach_to = GShatterWindow.of(sibling);
         }
+
+        const empty_area =
+            at.largest_on_workspace(monitor, workspace) === null
+                ? ext.sizes.outer_area(ext.monitor_work_area(monitor))
+                : null;
 
         const target: Target | null = attach_to && {
             frame: attach_to.meta.get_frame_rect(),
