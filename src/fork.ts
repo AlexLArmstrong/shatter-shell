@@ -1,7 +1,6 @@
 import Clutter from 'gi://Clutter';
 import Mtk from 'gi://Mtk';
 
-import type { Entity } from './ecs.js';
 import type { Ext } from './extension.js';
 import type { Forest } from './forest.js';
 import type { Leaf } from './leaf.js';
@@ -20,7 +19,7 @@ const WIDTH = 'width' as const;
 const HEIGHT = 'height' as const;
 
 export type ForkJson = {
-    entity: Entity;
+    id: number;
     left: node.NodeJson;
     right?: node.NodeJson;
     area: MtkRectangleJson;
@@ -34,19 +33,23 @@ export type ForkJson = {
     n_toggled: number;
 };
 
+let next_fork_id = 1;
+
 /**
  * A tiling fork contains two children nodes.
  *
  * These nodes may either be windows, or sub-forks. Only a tree's root fork may have one child, its left.
  */
 export class Fork {
-    entity: Entity;
     private _left: Node;
     private _right: Node | null;
 
     parent: Fork | null = null;
 
     area: Mtk.Rectangle;
+
+    readonly id: number = next_fork_id++;
+
     private _detached = false;
     readonly tree: Tree;
     length_left: number;
@@ -63,7 +66,6 @@ export class Fork {
     private n_toggled: number = 0;
 
     constructor(
-        entity: Entity,
         left: Node,
         right: Node | null,
         area: Mtk.Rectangle,
@@ -78,12 +80,11 @@ export class Fork {
         this.tree = tree;
         this.length_left = orientation === Clutter.Orientation.HORIZONTAL ? this.area.width / 2 : this.area.height / 2;
         this.prev_length_left = this.length_left;
-        this.entity = entity;
         this.orientation = orientation;
     }
 
     get is_root(): boolean {
-        return this.tree.root === this;
+        return !this._detached && this.tree.root === this;
     }
 
     get workspace(): WorkspaceID {
@@ -113,7 +114,7 @@ export class Fork {
 
     toJson(): ForkJson {
         return {
-            entity: this.entity,
+            id: this.id,
             left: this.left.toJson(),
             right: this.right?.toJson(),
             area: rectToJson(this.area),
@@ -129,7 +130,7 @@ export class Fork {
     }
 
     static fromJson(json: ForkJson, left: Node, right: Node | null, tree: Tree) {
-        let fork = new Fork(json.entity, left, right, rectFromJson(json.area), tree, json.orientation);
+        let fork = new Fork(left, right, rectFromJson(json.area), tree, json.orientation);
         fork.length_left = json.length_left;
         fork.prev_length_left = json.prev_length_left;
         fork.prev_ratio = json.prev_ratio;
@@ -235,10 +236,10 @@ export class Fork {
         return this.is_horizontal() ? this.area.height : this.area.width;
     }
 
-    find_branch(entity: Entity): Node | null {
-        if (this.left.has(entity)) {
+    find_branch(window: GShatterWindow): Node | null {
+        if (this.left.has(window)) {
             return this.left;
-        } else if (this.right?.has(entity)) {
+        } else if (this.right?.has(window)) {
             return this.right;
         } else {
             return null;
@@ -265,11 +266,11 @@ export class Fork {
 
     /** Replaces the association of a window in a fork with another */
     replace_window(a: GShatterWindow, b: GShatterWindow): (() => void) | null {
-        const branch = this.left.has(a.entity) ? this.left : this.right?.has(a.entity) ? this.right : null;
+        const branch = this.left.has(a) ? this.left : this.right?.has(a) ? this.right : null;
         if (!branch?.is_leaf()) return null;
 
         const leaf = branch.inner;
-        return () => leaf.replace(a.entity, b);
+        return () => leaf.replace(a, b);
     }
 
     /** Sets a new area for this fork */
@@ -295,7 +296,7 @@ export class Fork {
         tiler: Forest,
         ext: Ext,
         area: Mtk.Rectangle,
-        record: (win: Entity, parent: Entity, area: Mtk.Rectangle) => void,
+        record: (win: WindowID, parent: Fork, area: Mtk.Rectangle) => void,
     ) {
         let ratio = null;
 
@@ -355,14 +356,14 @@ export class Fork {
 
             region[l] = length - ext.sizes.gap_inner_half;
 
-            this.left.measure(tiler, ext, this.entity, region, record);
+            this.left.measure(tiler, ext, this, region, record);
 
             region[p] = region[p] + length + ext.sizes.gap_inner_half;
             region[l] = this.area[l] - length - ext.sizes.gap_inner_half;
 
-            this.right.measure(tiler, ext, this.entity, region, record);
+            this.right.measure(tiler, ext, this, region, record);
         } else {
-            this.left.measure(tiler, ext, this.entity, this.area, record);
+            this.left.measure(tiler, ext, this, this.area, record);
         }
     }
 
@@ -376,7 +377,7 @@ export class Fork {
 
             const blocked = [];
 
-            for (const child of forest.iter(this.entity)) {
+            for (const child of forest.iter(this)) {
                 if (!child.is_leaf()) continue;
                 for (const window of child.inner.windows) {
                     ext.size_signals_block(window);
