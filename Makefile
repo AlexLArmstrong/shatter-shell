@@ -37,7 +37,9 @@ make targets:
   e2e              Runs end-to-end tests (GNOME 50+).
                    Run specific tests with e.g.:
                        make e2e TESTS="tests/e2e/target/minimal.test.js"
-                   Set JOBS to run several files at once. Logs of failing tests
+                   Set CASE to only run tests with that in their name,
+                   KNOWN_BUGS=1 to also run those that known bugs break,
+                   and JOBS to run several files at once. Logs of failing tests
                    are saved to tests/e2e/results/.
   lint             Analyzes code with oxlint.
   fmt              Formats code with oxfmt.

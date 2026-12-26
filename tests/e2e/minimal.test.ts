@@ -1,3 +1,7 @@
+import type { Options } from './utils/session.js';
+
+export const options: Options = { fresh_install: true };
+
 /**
  * A blank test.
  *
