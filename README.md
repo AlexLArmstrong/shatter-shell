@@ -104,6 +104,7 @@ Please install the following as dependencies when developing:
 - `gettext`
 - [`dart-sass`](https://sass-lang.com/install/) (optional, for faster builds)
 - `mutter-devkit` (optional, for testing)
+- `ffmpeg` (optional, to record failing e2e tests)
 - Mutter's test library (optional, for e2e tests that plug in monitors):
   `mutter-devel` on Fedora, `libmutter-test-18` on Ubuntu 26.04
 
@@ -129,9 +130,15 @@ settings and monitors are restored. `make e2e CASE="part of a name"` only runs t
 - `desktop.open_app(name)` opens a small GTK app, for tests that need an app ID, a title or a minimum size.
 - `known_bug('#95', async desktop => …)` skips a case until that bug is fixed, as `known_bug` in the `options` does for a
   file with one test. The fix removes the tag, which turns the test on. `make e2e KNOWN_BUGS=1` runs them all.
+- `flaky('why', async desktop => …)` runs a case again if it fails, up to three times in total, and reports that. It's
+  for tests that can't be made reliable. If the extension is what sometimes fails, that's a `known_bug`.
 
 A file also fails if the extension logs an error while it runs. If the shell crashes or hangs, the other cases run in a
-new one. The logs of failing tests are saved to `tests/e2e/results/`.
+new one. The logs and recordings of failing tests are saved to `tests/e2e/results/`. A recording shows the keys,
+the pointer and touches, and why the test failed.
+
+As recording takes time, a test that fails runs a second time to be recorded. It counts as failed even if it passes then,
+as that means there's a race. `make e2e RECORD=1` records all tests right away, to catch a race that is rare.
 
 ## License
 

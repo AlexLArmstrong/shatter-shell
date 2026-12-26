@@ -11,6 +11,7 @@ import type { Direction, Input } from './input.js';
 import type { TestWindow } from './window.js';
 
 import { create_virtual_device } from './input.js';
+import { record_event } from './recorder.js';
 import { ExtensionSettings } from './settings.js';
 import { happens, wait_until } from './wait.js';
 
@@ -22,14 +23,38 @@ const MODIFIERS: Record<string, number> = {
     Alt: Clutter.KEY_Alt_L,
 };
 
+const KEY_NAMES: Record<string, string> = {
+    Super_L: 'Super',
+    Shift_L: 'Shift',
+    Control_L: 'Ctrl',
+    Alt_L: 'Alt',
+    Left: '←',
+    Right: '→',
+    Up: '↑',
+    Down: '↓',
+    Return: 'Enter',
+    Escape: 'Esc',
+    space: 'Space',
+};
+
 const keyboard = create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
 
+const held: number[] = [];
+
+function name_of(key: number): string {
+    const name = Clutter.keyval_name(key) ?? `${key}`;
+    return KEY_NAMES[name] ?? (name.length === 1 ? name.toUpperCase() : name);
+}
+
 export async function hold(key: number) {
+    held.push(key);
+    record_event({ type: 'keys', keys: held.map(name_of) });
     keyboard.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.PRESSED);
     await Scripting.sleep(30);
 }
 
 export async function release(key: number) {
+    held.splice(held.indexOf(key), 1);
     keyboard.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
     await Scripting.sleep(30);
 }
@@ -53,6 +78,7 @@ function parse(shortcut: string): number[] {
 
 /** Presses the shortcut that a setting contains, by default one of the extension's. */
 export async function press(setting: string, settings: Gio.Settings = new ExtensionSettings().ext) {
+    record_event({ type: 'step', text: `Shortcut “${setting.replaceAll('-', ' ')}”` });
     const [shortcut] = settings.get_strv(setting);
     if (!shortcut) throw new Error(`${setting} has no shortcut`);
 
@@ -74,6 +100,7 @@ function direction_to(from: Mtk.Rectangle, to: Mtk.Rectangle): Direction | null 
 
 export class KeyboardInput implements Input {
     async focus(window: TestWindow) {
+        record_event({ type: 'step', text: `Focus “${window.name}” with the keyboard` });
         const { display } = global;
         // Tabs have the same frame, so finding one can take both directions
         for (const along_tabs of ['left', 'right'] as const) {
@@ -88,6 +115,7 @@ export class KeyboardInput implements Input {
     }
 
     async move(window: TestWindow, direction: Direction) {
+        record_event({ type: 'step', text: `Move “${window.name}” ${direction} with the keyboard` });
         await this.focus(window);
         await press('tile-enter');
         const { x, y } = window.frame;
@@ -98,6 +126,7 @@ export class KeyboardInput implements Input {
     }
 
     async stack(window: TestWindow, onto: TestWindow) {
+        record_event({ type: 'step', text: `Stack “${window.name}” onto “${onto.name}” with the keyboard` });
         await this.focus(onto);
         await press('toggle-stacking-global');
         const direction = direction_to(window.frame, onto.frame);

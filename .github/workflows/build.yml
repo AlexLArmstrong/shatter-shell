@@ -65,12 +65,12 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           echo 'force-unsafe-io' | sudo tee /etc/dpkg/dpkg.cfg.d/force-unsafe-io
           sudo apt-get update -yq
-          sudo apt-get install -yqq --no-install-recommends gnome-shell libmutter-test-18
+          sudo apt-get install -yqq --no-install-recommends ffmpeg gnome-shell libmutter-test-18
 
       - name: Run e2e tests
         run: make e2e JOBS=3
 
-      - name: Upload logs of failed tests
+      - name: Upload logs and recordings of failed tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:

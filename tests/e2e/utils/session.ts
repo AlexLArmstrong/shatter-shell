@@ -11,6 +11,7 @@ import type { Run, TaggedCase } from './tags.js';
 import { Desktop, type MonitorSize } from './desktop.js';
 import { wake_pointer } from './mouse.js';
 import { watch_sources } from './pending.js';
+import { start_recording } from './recorder.js';
 import { GAP_INNER, GAP_OUTER } from './rules.js';
 import { AnimateWindows, ExtensionSettings } from './settings.js';
 import { wait_until } from './wait.js';
@@ -24,6 +25,8 @@ export interface Options {
      * A bug can also belong to one input, as in `{ touch: '#1' }`.
      */
     known_bug?: string | Partial<Record<InputName, string>>;
+    /** Runs the only test of a file up to three times, because of this. */
+    flaky?: string;
     /** Keeps the settings of a new user, instead of tiling windows without gaps and animations. */
     fresh_install?: boolean;
 }
@@ -44,7 +47,14 @@ export interface Result {
     name: string;
     status: 'waiting' | 'running' | 'passed' | 'failed' | 'skipped';
     message: string;
+    /** Why each attempt before this one failed, if the test is flaky. */
+    failed_attempts: string[];
+    /** Whether it failed, but not again when it was recorded. */
+    passed_again: boolean;
 }
+
+/** How often a flaky test may run. */
+const MAX_ATTEMPTS = 3;
 
 const test_file = GLib.getenv('TEST_FILE')!;
 /** Only runs the cases whose name contains this. */
@@ -52,6 +62,7 @@ const selected_case = GLib.getenv('CASE') ?? '';
 /** Continues with this case, because the shell of the ones before it has stopped. */
 const first_case = Number(GLib.getenv('FIRST_CASE') ?? 0);
 const run_known_bugs = GLib.getenv('KNOWN_BUGS') === '1';
+const record_all = GLib.getenv('RECORD') === '1';
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const test = (await import(`file://${test_file}`)) as TestModule;
 const { monitors = [], fresh_install = false } = test.options ?? {};
@@ -132,38 +143,66 @@ async function run_test(run: Run): Promise<Pick<Result, 'status' | 'message'>> {
 
 function find_tests(): (TaggedCase & { name: string })[] {
     if (test.run) {
-        const { known_bug: bug } = test.options ?? {};
+        const { known_bug: bug, flaky } = test.options ?? {};
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         const known_bug = typeof bug === 'object' ? bug[GLib.getenv('INPUT') as InputName] : bug;
-        return [{ name: '', run: test.run, known_bug }];
+        return [{ name: '', run: test.run, known_bug, flaky }];
     }
     return Object.entries(test.cases ?? {})
         .filter(([name]) => name.includes(selected_case))
         .map(([name, test_case]) => {
-            const { run, known_bug } = typeof test_case === 'function' ? { run: test_case } : test_case;
-            return { name, run, known_bug };
+            const { run, known_bug, flaky } = typeof test_case === 'function' ? { run: test_case } : test_case;
+            return { name, run, known_bug, flaky };
         });
 }
 
 export async function run() {
     const tests = find_tests();
     const results = tests.map(({ name, known_bug }): Result => {
-        const result: Result = { name, status: 'waiting', message: '' };
+        const result: Result = { name, status: 'waiting', message: '', failed_attempts: [], passed_again: false };
         if (!known_bug || run_known_bugs) return result;
         return Object.assign(result, { status: 'skipped', message: `known bug: ${known_bug}` });
     });
     // The runner needs this if the shell crashes or hangs too
     const save = () => GLib.file_set_contents(GLib.getenv('RESULT_FILE')!, JSON.stringify(results));
 
-    if (results.some(({ status }) => status !== 'skipped')) await start();
-    save();
-    for (const [i, { name, run }] of tests.entries()) {
+    const attempt = async (i: number, recorded: boolean) => {
         const result = results[i]!;
-        if (i < first_case || result.status === 'skipped') continue;
-
         result.status = 'running';
         save();
-        Object.assign(result, await run_test(run));
+        const stop_recording = recorded ? start_recording(`${i}-${result.failed_attempts.length}`) : null;
+        const { status, message } = await run_test(tests[i]!.run);
+        await stop_recording?.();
+        return { status, message };
+    };
+
+    if (results.some(({ status }) => status !== 'skipped')) await start();
+    save();
+    for (const [i, { name, known_bug, flaky }] of tests.entries()) {
+        const result = results[i]!;
+        const { failed_attempts } = result;
+        if (i < first_case || result.status === 'skipped') continue;
+
+        // Recording takes time, so only tests that are expected to fail are recorded right away
+        const recorded = record_all || !!known_bug || !!flaky;
+        const max_attempts = flaky ? MAX_ATTEMPTS : 1;
+        Object.assign(result, await attempt(i, recorded));
+        while (result.status === 'failed' && failed_attempts.length + 1 < max_attempts) {
+            failed_attempts.push(result.message);
+            // oxlint-disable-next-line no-await-in-loop
+            await desktop.reset();
+            Object.assign(result, await attempt(i, recorded));
+        }
+        if (result.status === 'failed' && !recorded) {
+            const { message } = result;
+            await desktop.reset();
+            const again = await attempt(i, true);
+            // It counts as failed even if it passes now
+            result.status = 'failed';
+            result.passed_again = again.status === 'passed';
+            if (again.status === 'failed' && again.message !== message)
+                result.message = `${message}\nWhen it ran again to be recorded: ${again.message}`;
+        }
         save();
         if (name) await desktop.reset();
     }

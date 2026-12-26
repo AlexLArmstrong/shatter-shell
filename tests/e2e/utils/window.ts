@@ -5,6 +5,7 @@ import Meta from 'gi://Meta';
 import type { Color } from './drawing.js';
 
 import { find_actors, has_style_class, tabs_of } from './actors.js';
+import { record_event } from './recorder.js';
 import { tile_of } from './rules.js';
 
 /** A window that a test has opened. */
@@ -21,31 +22,40 @@ export class TestWindow {
         return this.meta.get_frame_rect();
     }
 
+    // These are the same as Mutter's, but the video says what happens
+
     minimize() {
+        record_event({ type: 'step', text: `Minimize “${this.name}”` });
         this.meta.minimize();
     }
 
     unminimize() {
+        record_event({ type: 'step', text: `Restore “${this.name}”` });
         this.meta.unminimize();
     }
 
     maximize() {
+        record_event({ type: 'step', text: `Maximize “${this.name}”` });
         this.meta.maximize();
     }
 
     unmaximize() {
+        record_event({ type: 'step', text: `Restore “${this.name}”` });
         this.meta.unmaximize();
     }
 
     make_fullscreen() {
+        record_event({ type: 'step', text: `Make “${this.name}” fullscreen` });
         this.meta.make_fullscreen();
     }
 
     unmake_fullscreen() {
+        record_event({ type: 'step', text: `End fullscreen of “${this.name}”` });
         this.meta.unmake_fullscreen();
     }
 
     send_to_workspace(index: number) {
+        record_event({ type: 'step', text: `Send “${this.name}” to workspace ${index}` });
         this.meta.change_workspace_by_index(index, false);
     }
 

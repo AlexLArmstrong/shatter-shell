@@ -11,6 +11,7 @@ import type { TestWindow } from './window.js';
 import { center, find_actors, type Point, rect_of, tabs_of, workspace_thumbnails } from './actors.js';
 import { create_virtual_device, side_of } from './input.js';
 import { hold, release } from './keyboard.js';
+import { record_event } from './recorder.js';
 import { happens, wait_until } from './wait.js';
 
 const pointer = create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
@@ -22,6 +23,7 @@ export async function move_pointer([x, y]: Point) {
     };
     // Barriers at the edges of the panel can hold it back
     for (let attempt = 0; attempt < 5 && !arrived(); attempt += 1) {
+        record_event({ type: 'pointer', x, y });
         pointer.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
         await Scripting.sleep(30);
     }
@@ -36,6 +38,7 @@ export async function wake_pointer() {
 }
 
 async function set_button(state: Clutter.ButtonState, button = Clutter.BUTTON_PRIMARY) {
+    record_event({ type: 'button', pressed: state === Clutter.ButtonState.PRESSED });
     pointer.notify_button(GLib.get_monotonic_time(), button, state);
     await Scripting.sleep(60);
 }
@@ -140,6 +143,7 @@ export async function drag_in_overview(window: TestWindow, target: OverviewTarge
 
 export class MouseInput implements Input {
     async focus(window: TestWindow) {
+        record_event({ type: 'step', text: `Focus “${window.name}” with the mouse` });
         const points = window.visible ? [center(window.frame)] : tabs_of(window).map(tab => center(rect_of(tab)));
         for (const point of points) {
             await click(point);
@@ -151,11 +155,13 @@ export class MouseInput implements Input {
     }
 
     async move(window: TestWindow, direction: Direction) {
+        record_event({ type: 'step', text: `Move “${window.name}” ${direction} with the mouse` });
         const area = Main.layoutManager.getWorkAreaForMonitor(window.monitor);
         await super_drag(center(window.frame), side_of(area, direction));
     }
 
     async stack(window: TestWindow, onto: TestWindow) {
+        record_event({ type: 'step', text: `Stack “${window.name}” onto “${onto.name}” with the mouse` });
         // Beside the center, this would only change the sides of the two windows
         await super_drag(center(window.frame), center(window.frame.union(onto.frame)));
     }

@@ -17,6 +17,7 @@ import { KeyboardInput, press } from './keyboard.js';
 import { configure_monitors, plug_in_monitor } from './monitors.js';
 import { MouseInput, move_pointer } from './mouse.js';
 import { wait_until_idle } from './pending.js';
+import { record_event } from './recorder.js';
 import { find_ghosts, tiling_problems } from './rules.js';
 import { ExtensionSettings } from './settings.js';
 import { TouchInput } from './touch.js';
@@ -176,6 +177,7 @@ export class Desktop {
     }
 
     private async open_window_of(app: App, name: string, title: string, min_size = {}): Promise<TestWindow> {
+        record_event({ type: 'step', text: `Open “${name}”` });
         const count = this.windows.length;
         const color = this.pick_color();
         this.expect_window(name, color);
@@ -246,23 +248,27 @@ export class Desktop {
 
     private change_settings(settings: Gio.Settings, values: Record<string, unknown>) {
         for (const [key, value] of Object.entries(values)) {
+            record_event({ type: 'step', text: `Set ${key} to ${JSON.stringify(value)}` });
             this.old_settings.push({ settings, key, value: settings.get_user_value(key) });
             settings.set_value(key, new GLib.Variant(settings.get_value(key).get_type_string(), value));
         }
     }
 
     async close(window: TestWindow) {
+        record_event({ type: 'step', text: `Close “${window.name}”` });
         window.meta.delete(global.get_current_time());
         await wait_until(() => !this.windows.includes(window), `${window.name} to be closed`);
     }
 
     async focus(window: TestWindow) {
         if (window.focused) return;
+        record_event({ type: 'step', text: `Focus “${window.name}”` });
         window.meta.activate(global.get_current_time());
         await wait_until(() => window.focused, `${window.name} to get the focus`);
     }
 
     async switch_to_workspace(index: number) {
+        record_event({ type: 'step', text: `Switch to workspace ${index}` });
         const workspace = global.workspace_manager.get_workspace_by_index(index);
         if (!workspace) throw new Error(`There is no workspace ${index}`);
         workspace.activate(global.get_current_time());
@@ -270,17 +276,20 @@ export class Desktop {
     }
 
     async lock() {
+        record_event({ type: 'step', text: 'Lock the screen' });
         // The real lock screen needs GDM, but this is how it makes the shell disable extensions
         Main.sessionMode.pushMode('unlock-dialog');
         await wait_until(() => !Main.panel.statusArea['shatter-shell'], 'the extension to be disabled');
     }
 
     async unlock() {
+        record_event({ type: 'step', text: 'Unlock the screen' });
         Main.sessionMode.popMode('unlock-dialog');
         await wait_until(() => !!Main.panel.statusArea['shatter-shell'], 'the extension to be enabled');
     }
 
     plug_in_monitor(width: number, height: number) {
+        record_event({ type: 'step', text: `Plug in a monitor, ${width}×${height}` });
         this.monitors.push(plug_in_monitor(width, height));
     }
 
@@ -292,6 +301,7 @@ export class Desktop {
 
     /** Unplugs monitors at the same time, by default the one that was plugged in last. */
     async remove_monitors(...indices: number[]) {
+        record_event({ type: 'step', text: 'Unplug a monitor' });
         const removed = indices.length > 0 ? indices.map(index => this.monitors[index]!) : this.monitors.slice(-1);
         for (const monitor of removed) {
             this.monitors.splice(this.monitors.indexOf(monitor), 1);
