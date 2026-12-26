@@ -39,6 +39,18 @@ interface Panel {
 /** Is below the screens, so that nothing covers them. */
 const BAR_HEIGHT = 240;
 const SINGLE: Area = { x: 0, y: 0, width: 1920, height: 1080 };
+/** Has space for the labels above and for a gap in the middle. */
+const SIDE_BY_SIDE = [
+    { x: 0, y: 76, width: 1272, height: 716 },
+    { x: 1288, y: 76, width: 1272, height: 716 },
+] as const;
+/** Is for several monitors, which are too wide to be side by side. */
+const ONE_BELOW_THE_OTHER = [
+    { x: 0, y: 76, width: 1920, height: 540 },
+    { x: 0, y: 692, width: 1920, height: 540 },
+] as const;
+/** The width of a screen divided by its height, from which on it is wide. */
+const WIDE = 2.4;
 /** Seconds that the end is shown for, which has to be enough to read the problems. */
 const END = 6;
 /** Seconds that pressed keys stay visible. */
@@ -264,6 +276,30 @@ function load(recording: Recording, area: Area, label = ''): Panel | null {
     };
 }
 
+/** Lets the faster side wait at each step, so that both do the same at the same time. */
+function synchronize(panels: Panel[]) {
+    const steps = panels.map(({ events }) => events.filter(({ type }) => type === 'step' || type === 'end'));
+    const name = (event?: RecordedEvent) => (event?.type === 'step' ? event.text : event?.type);
+    const [before, after] = steps;
+    let common = before.findIndex((step, i) => name(step) !== name(after[i]));
+    if (common === -1) common = before.length;
+
+    const starts = steps.map(events => [0].concat(events.slice(0, common).map(({ time }) => time)));
+    const common_starts = [0];
+    for (let i = 1; i <= common; i += 1) {
+        common_starts.push(common_starts[i - 1] + Math.max(...starts.map(times => times[i] - times[i - 1])));
+    }
+    for (const [side, panel] of panels.entries()) {
+        const times = starts[side];
+        const move = (time: number) => {
+            const i = times.findLastIndex(start => start <= time);
+            return common_starts[i] + time - times[i];
+        };
+        for (const item of [...panel.frames, ...panel.events]) item.time = move(item.time);
+        panel.length = move(panel.length);
+    }
+}
+
 /** Covers what is above and below monitors of different heights, where the pictures have random pixels. */
 function cover_gaps(events: RecordedEvent[], length: number): string[] {
     const screens = events.filter(event => event.type === 'screen');
@@ -341,4 +377,17 @@ async function render(panels: Panel[], video: string, text: VideoText) {
 export async function save_video(recording: Recording, video: string, text: VideoText) {
     const panel = load(recording, SINGLE);
     if (panel) await render([panel], video, text);
+}
+
+/** Shows the same test with two builds, side by side. */
+export async function save_comparison(before: Recording, after: Recording, video: string, text: VideoText) {
+    const panels = [load(before, SIDE_BY_SIDE[0], 'Before'), load(after, SIDE_BY_SIDE[1], 'After')];
+    const recorded = panels.filter(panel => panel !== null);
+    if (recorded.length < 2) return;
+    const is_wide = recorded.some(({ events }) =>
+        events.some(event => event.type === 'screen' && event.width / event.height > WIDE),
+    );
+    if (is_wide) for (const [i, panel] of recorded.entries()) panel.area = ONE_BELOW_THE_OTHER[i]!;
+    synchronize(recorded);
+    await render(recorded, video, text);
 }

@@ -141,6 +141,9 @@ the pointer and touches, and why the test failed.
 As recording takes time, a test that fails runs a second time to be recorded. It counts as failed even if it passes then,
 as that means there's a race. `make e2e RECORD=1` records all tests right away, to catch a race that is rare.
 
+`make compare BEFORE=old.zip CASE="part of a name"` runs tests with an older build and the current one, and records both
+side by side. That's useful to show what a pull request fixes.
+
 `make fuzz` does random things until a window is hidden, drawn or tiled the wrong way, and then finds the fewest steps
 that lead to that.
 
