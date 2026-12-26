@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <path fill="#4a2985" d="M8 109v3a8 8 0 0 0 8 8h38a8 8 0 0 0 8-8v-3z"/>
+  <rect fill="#6d3fc4" x="8" y="8" width="54" height="109" rx="8"/>
+  <path fill="#6b2779" d="M66 51v3a8 8 0 0 0 8 8h38a8 8 0 0 0 8-8v-3z"/>
+  <rect fill="#a63baf" x="66" y="8" width="54" height="51" rx="8"/>
+  <path fill="#892b5d" d="M95 110.5v3a6.5 6.5 0 0 0 6.5 6.5h12a6.5 6.5 0 0 0 6.5-6.5v-3z"/>
+  <rect fill="#d9437f" x="95" y="66" width="25" height="51" rx="6.5"/>
+  <path fill="#993c38" d="M66 110.5v3a6.5 6.5 0 0 0 6.5 6.5h12a6.5 6.5 0 0 0 6.5-6.5v-3z"/>
+  <rect fill="#f5603f" x="66" y="95" width="25" height="22" rx="6.5"/>
+  <path fill="#9f5537" d="M66 81.5v3a6.5 6.5 0 0 0 6.5 6.5h12a6.5 6.5 0 0 0 6.5-6.5v-3z"/>
+  <rect fill="#fff0d2" x="66" y="66" width="25" height="22" rx="6.5"/>
+  <g fill="#fff0d2">
+    <path d="M62 20a39 39 0 0 0 0 78z"/>
+    <path d="M66 25.8A41.3 41.3 0 0 1 109.6 59H74a8 8 0 0 1-8-8z"/>
+    <path d="M99.4 66.3A39 39 0 0 1 95 92.1V72.5A6.5 6.5 0 0 1 99.4 66.3z"/>
+    <path d="M66 104.6V101.5A6.5 6.5 0 0 1 72.5 95h12A6.5 6.5 0 0 1 90.8 100A42.9 42.9 0 0 1 66 104.6z"/>
+  </g>
+</svg>
