@@ -1,8 +1,10 @@
 import type { Misc } from '@girs/gnome-shell';
 import type GObject from 'gi://GObject';
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import type { Grab, Target } from '../core/grab.js';
@@ -27,6 +29,9 @@ export class GnomeGrab {
 
     /** The window whose size signals the grab blocked */
     private blocked: GShatterWindow | null = null;
+
+    private finger_filter: number | null = null;
+    private finger: Mtk.Rectangle | null = null;
 
     constructor(
         private readonly ext: Ext,
@@ -68,8 +73,19 @@ export class GnomeGrab {
         );
     }
 
+    /** The pointer stays where it is when a finger grabs a window. */
+    cursor_rect(): Mtk.Rectangle {
+        return this.finger ?? lib.cursor_rect();
+    }
+
     cancel() {
         const { ext } = this;
+
+        if (this.finger_filter !== null) {
+            Clutter.Event.remove_filter(this.finger_filter);
+            this.finger_filter = null;
+            this.finger = null;
+        }
 
         if (this.preview_timer !== null) {
             ext.overlay.visible = false;
@@ -148,7 +164,7 @@ export class GnomeGrab {
 
     private overview_drag(win: GShatterWindow, at: GnomeForest) {
         const rect = win.meta.get_work_area_for_monitor(this.ext.placement(win)[0]);
-        if (rect.contains_rect(lib.cursor_rect())) {
+        if (rect.contains_rect(this.cursor_rect())) {
             at.reflow(win);
         } else {
             new GnomeDrop(this.ext, at).land(win, true);
@@ -160,7 +176,7 @@ export class GnomeGrab {
 
         const on_different_monitor = ext.placement(win)[0] !== win.monitor_id();
 
-        const cursor = lib.cursor_rect();
+        const cursor = this.cursor_rect();
         if (this.grab.lands_in_place(win, [cursor.x, cursor.y], win.leaf !== null)) {
             new GnomeDrop(this.ext, at).land(win, on_different_monitor);
         }
@@ -210,6 +226,7 @@ export class GnomeGrab {
         if (!win.is_tilable()) return;
 
         this.cancel();
+        this.follow_finger();
 
         const preview = this.grab.start(win, kind_of(op), overview.visible);
 
@@ -220,6 +237,25 @@ export class GnomeGrab {
 
         const workspace = ext.active_workspace();
         this.preview_timer = GLib.timeout_add(GLib.PRIORITY_LOW, 200, () => this.preview(win, workspace));
+    }
+
+    private follow_finger() {
+        let slot: number | null = null;
+        this.finger_filter = Clutter.Event.add_filter(global.stage, event => {
+            const type = event.type();
+            if (type !== Clutter.EventType.TOUCH_UPDATE && type !== Clutter.EventType.TOUCH_END) {
+                return Clutter.EVENT_PROPAGATE;
+            }
+
+            const event_slot = event.get_event_sequence().get_slot();
+            slot ??= event_slot;
+            if (event_slot === slot) {
+                const [x, y] = event.get_coords();
+                this.finger = new Mtk.Rectangle({ x, y, width: 1, height: 1 });
+            }
+
+            return Clutter.EVENT_PROPAGATE;
+        });
     }
 
     private preview(win: GShatterWindow, workspace: WorkspaceID): boolean {
