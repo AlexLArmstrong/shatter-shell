@@ -42,7 +42,7 @@ export default defineConfig({
     },
     overrides: [
         {
-            files: ['tests/**'],
+            files: ['tests/*.test.ts', 'tests/polyfill/**'],
             rules: {
                 'typescript/no-floating-promises': 'off', // node:test runs the promises that test() returns
             },

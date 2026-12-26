@@ -1,5 +1,5 @@
 #!/bin/bash
-# This script is run with `make integration`.
+# This script is run with `make e2e`.
 set -e
 
 if ! command -v gnome-shell-test-tool >/dev/null; then
@@ -9,13 +9,13 @@ fi
 
 ZIP_FILE=$1
 if [ ! -f "${ZIP_FILE}" ]; then
-    echo 'Usage: ./scripts/integration-tests.sh path/to/shatter-shell.zip'
+    echo 'Usage: ./scripts/e2e-tests.sh path/to/shatter-shell.zip'
     exit 1
 fi
 shift
 
 echo Transpiling tests...
-npx tsc -p integration-tests
+npx tsc -p tests/e2e
 
 echo Compiling schemas...
 SCHEMA_DIR="$PWD/schemas"
@@ -24,7 +24,7 @@ glib-compile-schemas --strict "$SCHEMA_DIR"
 if (( $# )); then
     TESTS=("$@")
 else
-    TESTS=(integration-tests/target/*.test.js)
+    TESTS=(tests/e2e/target/*.test.js)
 fi
 TOTAL=${#TESTS[@]}
 

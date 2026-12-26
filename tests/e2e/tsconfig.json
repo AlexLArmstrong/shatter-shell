@@ -18,5 +18,5 @@
         "noImplicitReturns": true,
         "noImplicitThis": true
     },
-    "include": ["*.ts", "utils/*.ts", "../src/*.d.ts"]
+    "include": ["*.ts", "utils/*.ts", "../../src/*.d.ts"]
 }
