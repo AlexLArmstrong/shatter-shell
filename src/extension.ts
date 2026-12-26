@@ -850,6 +850,7 @@ export class Ext {
                 if (this.gnome_forest) {
                     const fork = win.leaf?.parent ?? null;
                     if (fork) this.gnome_forest.tile(fork, fork.area);
+                    else if (win.actor_exists() && win.is_tilable()) this.gnome_forest.auto_tile(win);
                 }
             });
         }

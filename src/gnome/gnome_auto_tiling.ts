@@ -91,6 +91,8 @@ export class GnomeAutoTiling {
             if (!window.is_tilable()) continue;
             if (!window.meta.get_compositor_private<Meta.WindowActor | null>()) continue;
             if (window.meta.minimized) continue;
+            // Tiling would unmaximize it
+            if (window.is_maximized()) continue;
 
             gnome_forest.auto_tile(window, true);
         }
