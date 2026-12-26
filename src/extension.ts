@@ -2,6 +2,7 @@ import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensi
 
 import type { Fork } from './core/fork.js';
 import type { Leaf } from './core/leaf.js';
+import type { Tree } from './core/tree.js';
 import type { ExtEvent } from './events.js';
 import type { StackTabBar } from './stack_tab_bar.js';
 
@@ -102,6 +103,8 @@ export class Ext {
     ];
 
     private migration_exec: exec.OnceExecutor<Migration> | null = null;
+
+    private migrating_trees: ReadonlySet<Tree> = new Set();
 
     /** The sizes in pixels that the layout uses: the gaps, the snap-to-grid cells, and the scale factor */
     readonly sizes = new LayoutSizes(St.ThemeContext.get_for_stage(global.stage).scale_factor);
@@ -953,12 +956,40 @@ export class Ext {
         this.ignore_display_update = true;
     }
 
+    /** GNOME moves windows whose monitor was unplugged or got the top bar right away, before their tree is moved. */
+    private waits_for_tree(win: Window.GShatterWindow): boolean {
+        const tree = win.leaf?.parent?.tree;
+        if (!tree) return false;
+
+        return this.migrating_trees.has(tree) || this.displays_changed();
+    }
+
+    /** Whether monitors changed and `update_display_configuration` hasn't noticed yet. */
+    private displays_changed(): boolean {
+        const [, known] = this.displays;
+        const { monitors } = layoutManager;
+        return (
+            monitors.length !== known.size
+            || monitors.some(({ index, x, y, width, height }) => {
+                const monitor = known.get(monitorID(index));
+                return (
+                    !monitor?.area.equal(new Mtk.Rectangle({ x, y, width, height }))
+                    || !monitor.ws.equal(this.monitor_work_area(monitorID(index)))
+                );
+            })
+        );
+    }
+
     /** Called when a window changes workspace/monitor */
     on_workspace_changed(win: Window.GShatterWindow) {
         if (this.gnome_forest && !win.floating) {
             const id = this.workspace_id(win);
             const [monitor, workspace] = this.placement(win);
             const tiled = win.leaf !== null;
+            if (tiled && id[0] !== monitor && this.waits_for_tree(win)) return;
+            // Its monitor was plugged in again, and has no workspaces of its own
+            if (tiled && id[0] === monitor && this.should_ignore_workspace(monitor)) return;
+
             if (!tiled || id[0] != monitor || id[1] != workspace) {
                 win.ignore_detach = true;
                 if (win.is_tilable()) {
@@ -1369,6 +1400,7 @@ export class Ext {
 
         // Update every tree on each display with the new dimensions
         const update_tiling = () => {
+            this.migrating_trees = new Set();
             if (!this.gnome_forest) return;
 
             for (const { root: f } of this.gnome_forest.forest.trees) {
@@ -1437,6 +1469,7 @@ export class Ext {
         );
 
         this.displays = [primary_display, new_monitors];
+        this.migrating_trees = new Set([...movers.values()].flat().map(({ tree: root }) => root.tree));
 
         if (this.displays_updating !== null) {
             GLib.source_remove(this.displays_updating);
@@ -1513,6 +1546,8 @@ export class Ext {
         for (const window of this.windows.values()) {
             if (!window.actor_exists() || window.monitor_id() != monitor || window.workspace_id() != workspace)
                 continue;
+            // GNOME moved it here when its monitor was unplugged, and its tree hasn't followed yet
+            if (this.placement(window)[0] !== monitor) continue;
             if (window.is_tilable() && window.frame().contains_rect(cursor)) yield window;
         }
     }
