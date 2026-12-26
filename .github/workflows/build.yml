@@ -77,3 +77,41 @@ jobs:
           name: e2e-test-results
           path: tests/e2e/results/
           if-no-files-found: ignore
+
+  e2e-gnome-51:
+    name: E2e tests (GNOME 51)
+    runs-on: ubuntu-latest
+    # The job above tests Ubuntu's GNOME 50
+    container:
+      image: registry.fedoraproject.org/fedora:45
+      options: --device /dev/fuse
+    steps:
+      - name: Install dependencies
+        run: >
+          dnf install -yq --setopt=install_weak_deps=False
+          dbus-daemon diffutils ffmpeg-free fuse3 gettext git glib2-devel gnome-shell make mutter-devel nodejs npm zip
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Get dependencies
+        run: npm ci
+
+      - name: Start the system bus
+        # GNOME Shell would look for logind if this directory existed, but containers run without systemd
+        run: |
+          rm -rf /run/systemd/seats
+          mkdir -p /run/dbus
+          dbus-daemon --system --fork
+
+      - name: Run e2e tests
+        run: make e2e JOBS=3
+
+      - name: Upload logs and recordings of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results-gnome-51
+          path: tests/e2e/results/
+          if-no-files-found: ignore
