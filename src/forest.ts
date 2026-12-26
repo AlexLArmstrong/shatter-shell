@@ -420,7 +420,8 @@ export class Forest extends Ecs.World {
         if (fork) {
             fork.destroy();
             if (fork.is_root) {
-                this._trees = this._trees.filter(tree => tree !== fork.tree);
+                const index = this._trees.indexOf(fork.tree);
+                if (index !== -1) this._trees.splice(index, 1);
             }
         }
 
