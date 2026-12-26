@@ -871,6 +871,8 @@ export class Ext {
                 if (!fork) return;
 
                 win.was_attached_to = win.leaf?.tabbed ? win.leaf : [fork, fork.left.inner === win.leaf];
+                // Its floating position can be on another monitor, and moving there would unminimize it
+                win.ignore_detach = true;
                 this.gnome_forest.detach_window(win);
             } else if (!win.floating) {
                 const place = win.was_attached_to;
