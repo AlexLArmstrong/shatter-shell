@@ -524,6 +524,11 @@ export class GnomeTilingMode {
     ) {
         let watching: window.GShatterWindow | null = null;
 
+        // A floating window can't be tiled onto, but there's room on its monitor
+        if (move_to instanceof GShatterWindow && move_to.leaf === null) {
+            move_to = move_to.monitor_id();
+        }
+
         const gnome_forest = this.ext.gnome_forest;
         if (gnome_forest) {
             if (move_to instanceof GShatterWindow) {
