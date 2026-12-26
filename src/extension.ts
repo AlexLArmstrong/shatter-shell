@@ -18,7 +18,6 @@ import { GnomeLayout } from './gnome/gnome_layout.js';
 import { GnomeSizes } from './gnome/gnome_sizes.js';
 import { GnomeTilingMode } from './gnome/gnome_tiling_mode.js';
 import * as Keybindings from './keybindings.js';
-import * as Lib from './lib.js';
 import * as PanelSettings from './panel_settings.js';
 import * as Settings from './settings.js';
 
@@ -33,7 +32,6 @@ import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 const { GlobalEvent, WindowEventType } = Events;
-const { cursor_rect } = Lib;
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const { layoutManager, modalActorFocusStack, overview, panel, screenShield } = Main;
 import type { Misc } from '@girs/gnome-shell';
@@ -1593,7 +1591,7 @@ export class Ext {
     }
 
     cursor_status(): [Mtk.Rectangle, MonitorID] {
-        const cursor = cursor_rect();
+        const cursor = this.gnome_grab.cursor_rect();
         const monitor = monitorID(display.get_monitor_index_for_rect(cursor));
         return [cursor, monitor];
     }
