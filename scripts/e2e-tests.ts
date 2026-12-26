@@ -28,6 +28,8 @@ const files = selected.length > 0 ? selected : globSync('tests/e2e/target/*.test
 const concurrency = Number(process.env['JOBS'] ?? 1);
 /** How long one test may take. */
 const timeout = 120_000;
+const fuzz_timeout = 1_800_000;
+const first_seed = Number(process.env['SEED'] ?? Math.floor(Math.random() * 1e6));
 const EXTENSION_PATH = 'extensions/shatter-shell@';
 const results_dir = 'tests/e2e/results';
 
@@ -137,7 +139,7 @@ async function run_in_shell(file: string, name: string, env: Record<string, stri
         // Results are saved whenever a test starts or ends
         const watchdog = setInterval(() => {
             const last_change = existsSync(result_file) ? statSync(result_file).mtimeMs : started;
-            if (Date.now() - last_change > timeout) stop();
+            if (Date.now() - last_change > (file.endsWith('.fuzz.js') ? fuzz_timeout : timeout)) stop();
         }, 1000);
 
         const code = await new Promise<number | null>((resolve, reject) => {
@@ -242,6 +244,13 @@ async function run_file(context: TestContext, file: string, variant = '', env: R
 test('e2e tests', { concurrency }, async t => {
     const runs = files.flatMap(file => {
         const name = basename(file);
+        if (name.endsWith('.fuzz.js')) {
+            // Each shell looks for something else
+            return Array.from({ length: concurrency }, (_, i) => {
+                const SEED = `${first_seed + i}`;
+                return t.test(`${name} [seed ${SEED}]`, context => run_file(context, file, `seed-${SEED}`, { SEED }));
+            });
+        }
         if (name.endsWith('.inputs.test.js')) {
             return ['keyboard', 'mouse', 'touch'].map(INPUT =>
                 t.test(`${name} [${INPUT}]`, context => run_file(context, file, INPUT, { INPUT })),

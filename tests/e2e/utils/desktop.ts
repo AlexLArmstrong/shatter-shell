@@ -107,6 +107,18 @@ export class Desktop {
         for (const problem of tiling_problems(windows, first!.monitor)) this.report(problem);
     }
 
+    /** Checks that all windows on the current workspace are tiled, if none of them floats or is maximized. */
+    expect_everything_tiled() {
+        const active = global.workspace_manager.get_active_workspace_index();
+        for (const { index } of Main.layoutManager.monitors) {
+            const windows = this.windows.filter(
+                window => window.monitor === index && window.workspace === active && !window.meta.minimized,
+            );
+            if (windows.length === 0) continue;
+            for (const problem of tiling_problems(windows, index)) this.report(problem);
+        }
+    }
+
     describe(): string {
         return this.windows.map(window => window.summary).join('\n');
     }
