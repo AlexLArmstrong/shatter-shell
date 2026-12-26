@@ -29,6 +29,8 @@ export interface MonitorSize {
     height: number;
 }
 
+export type Rotation = 0 | 90 | 180 | 270;
+
 /** Milliseconds between two steps that race with each other. */
 const RACE_DELAYS = [0, 20, 50, 100, 200, 400];
 
@@ -323,6 +325,24 @@ export class Desktop {
 
         this.plug_in_monitor(width, height);
         await wait_until(() => Main.layoutManager.primaryMonitor?.width === width, 'the new monitor');
+    }
+
+    /** Turns the first monitor like a tablet, to a multiple of 90 degrees. The others stay beside it. */
+    async rotate(degrees: Rotation) {
+        record_event({ type: 'step', text: `Turn the screen to ${degrees}°` });
+        await configure_monitors(monitors => {
+            monitors[0]!.transform = degrees / 90;
+            let x = 0;
+            for (const monitor of monitors) {
+                monitor.x = x;
+                x += (monitor.transform % 2 === 0 ? monitor.width : monitor.height) / monitor.scale;
+            }
+        });
+        const is_upright = () => {
+            const { width, height } = global.display.get_monitor_geometry(0);
+            return height > width;
+        };
+        await wait_until(() => is_upright() === (degrees % 180 === 90), `the screen to be at ${degrees}°`);
     }
 
     /** Closes everything and restores the settings and monitors, for the next test. */
