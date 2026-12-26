@@ -10,7 +10,7 @@ import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
 import { center } from './actors.js';
 import { App } from './app.js';
-import { type Color, pick_color } from './drawing.js';
+import { type Color, drawing_problems, pick_color } from './drawing.js';
 import { press } from './keyboard.js';
 import { configure_monitors, plug_in_monitor } from './monitors.js';
 import { move_pointer } from './mouse.js';
@@ -105,10 +105,15 @@ export class Desktop {
         );
     }
 
-    /** Waits until nothing is going to change any more, and checks that no window is hidden or on the wrong workspace. */
+    /** Waits until nothing is going to change any more, and checks that exactly the right windows are drawn. */
     async settle() {
         await this.wait_until_idle();
         for (const ghost of find_ghosts(this.windows)) this.report(ghost);
+
+        if ((await drawing_problems(this.windows)).length === 0) return;
+        // GNOME covers windows for a moment, such as when it shows which workspace is active
+        await Scripting.sleep(1000);
+        for (const problem of await drawing_problems(this.windows)) this.report(problem);
     }
 
     /** Waits until the action has changed something, and for that to settle. */
