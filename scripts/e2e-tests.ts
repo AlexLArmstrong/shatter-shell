@@ -11,7 +11,23 @@ const files = selected.length > 0 ? selected : globSync('tests/e2e/target/*.test
 const concurrency = Number(process.env['JOBS'] ?? 1);
 /** How long one test may take. */
 const timeout = 120_000;
+const EXTENSION_PATH = 'extensions/shatter-shell@';
 const results_dir = 'tests/e2e/results';
+
+/** The errors that GNOME Shell logged with the extension in their stack trace, without repeating any. */
+function extension_errors(log: string): string[] {
+    const errors: string[] = [];
+    const lines = log.split('\n');
+    for (const [i, line] of lines.entries()) {
+        const [, message] = line.split('JS ERROR: ');
+        if (message === undefined) continue;
+
+        const trace_end = lines.findIndex((other, j) => j > i && !/@.*:\d+:\d+$/.test(other));
+        const error = [message, ...lines.slice(i + 1, trace_end)].join('\n');
+        if (error.includes(EXTENSION_PATH) && !errors.includes(error)) errors.push(error);
+    }
+    return errors;
+}
 
 function remove_runtime_dir(dir: string) {
     // Daemons that are still shutting down can write to it again
@@ -85,13 +101,15 @@ async function run_in_shell(file: string, signal: AbortSignal) {
         const log = readFileSync(log_file, 'utf8');
         // A service of the session can still write to the test tool's folder while the tool deletes it, which fails
         const only_clean_up_failed = /^OSError: .* Directory not empty: /m.test(log);
-        if (code === 0 || only_clean_up_failed) return;
+        const errors = extension_errors(log);
+        if ((code === 0 || only_clean_up_failed) && errors.length === 0) return;
 
         mkdirSync(results_dir, { recursive: true });
         const saved = join(results_dir, `${basename(file, '.js')}.log`);
         writeFileSync(saved, log);
         console.log(`Saved the log to ${saved}`);
-        throw new Error(`GNOME Shell exited with ${code}\n${log.slice(-3000)}`);
+        if (code !== 0) throw new Error(`GNOME Shell exited with ${code}\n${log.slice(-3000)}`);
+        throw new Error(`The extension logged errors:\n${errors.join('\n')}`);
     } finally {
         process.off('exit', stop_shell);
         process.off('exit', clean_up);

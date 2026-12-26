@@ -110,8 +110,8 @@ See the documentation at https://gjs.guide/extensions/development/debugging.html
 
 Run `make test` for the unit tests, and `make e2e` for the tests that run in a headless GNOME session.
 
-End-to-end tests are in `tests/e2e/`. Each file runs in a shell of its own. The logs of failing tests are saved to
-`tests/e2e/results/`.
+End-to-end tests are in `tests/e2e/`. Each file runs in a shell of its own, and also fails if the extension logs an
+error meanwhile. The logs of failing tests are saved to `tests/e2e/results/`.
 
 ## License
 
