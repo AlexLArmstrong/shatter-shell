@@ -104,6 +104,8 @@ Please install the following as dependencies when developing:
 - `gettext`
 - [`dart-sass`](https://sass-lang.com/install/) (optional, for faster builds)
 - `mutter-devkit` (optional, for testing)
+- Mutter's test library (optional, for e2e tests that plug in monitors):
+  `mutter-devel` on Fedora, `libmutter-test-18` on Ubuntu 26.04
 
 To test your changes while working on the shell, run `make debug` to start a nested GNOME session.
 See the documentation at https://gjs.guide/extensions/development/debugging.html.
@@ -112,11 +114,12 @@ Run `make test` for the unit tests, and `make e2e` for the tests that run in a h
 
 End-to-end tests are in `tests/e2e/`. Each file runs in a shell of its own. It exports either one test,
 `run(desktop)`, or several `cases` with names, which share the shell. After each case, its windows are closed and the
-settings are restored. `make e2e CASE="part of a name"` only runs the cases with that in their name.
+settings and monitors are restored. `make e2e CASE="part of a name"` only runs the cases with that in their name.
 
 - `desktop` opens windows, switches workspaces and so on. It waits for the effect, so tests don't have to sleep.
 - `desktop.settle()` waits until no timer or animation is pending and nothing changes any more. It also checks that no
   window is hidden or on the wrong workspace.
+- Tests whose names end in `.hotplug.test.ts` start with the monitors in their `options`.
 - `desktop.expect_tiled(...windows)` checks that the windows fill their monitor and that the gaps between them are right.
 - `desktop.expect_tile(window, x, y, width, height)` checks a window's place without having to think of the gaps.
 - `desktop.configure({ 'active-hint': true })` changes settings until the end of the test.
