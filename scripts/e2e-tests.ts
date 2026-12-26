@@ -19,10 +19,14 @@ import { test, type TestContext } from 'node:test';
 
 import type { Result } from '../tests/e2e/utils/session.js';
 
-import { save_video } from './video.js';
+import { type Recording, save_comparison, save_video } from './video.js';
 
 const [zip, ...selected] = process.argv.slice(2);
 if (!zip) throw new Error('Usage: e2e-tests.ts path/to/shatter-shell.zip [test.js]...');
+
+/** An older build to compare with, which records all tests with both. */
+const before = process.env['BEFORE'];
+if (before) Object.assign(process.env, { RECORD: '1', KNOWN_BUGS: '1' });
 
 const files = selected.length > 0 ? selected : globSync('tests/e2e/target/*.test.js').sort();
 const concurrency = Number(process.env['JOBS'] ?? 1);
@@ -74,12 +78,18 @@ function describe_exit(code: number | null): string {
     return code === null ? 'GNOME Shell took too long' : `GNOME Shell exited with ${code}`;
 }
 
+interface Build {
+    zip: string;
+    /** Where to keep the recordings for a comparison, instead of saving a video of each failing test. */
+    frames_dir?: string;
+}
+
 /** Runs the tests of a file, and saves the recordings of those that fail. */
-async function run_in_shell(file: string, name: string, env: Record<string, string>): Promise<Session> {
+async function run_in_shell(build: Build, file: string, name: string, env: Record<string, string>): Promise<Session> {
     const started = Date.now();
     const runtime_dir = mkdtempSync(join(tmpdir(), 'shatter-shell-'));
-    const frames_dir = join(runtime_dir, 'frames');
-    mkdirSync(frames_dir);
+    const frames_dir = build.frames_dir ?? join(runtime_dir, 'frames');
+    mkdirSync(frames_dir, { recursive: true });
 
     const result_file = join(runtime_dir, 'result.json');
     const log_file = join(runtime_dir, 'log.txt');
@@ -95,7 +105,7 @@ async function run_in_shell(file: string, name: string, env: Record<string, stri
     try {
         execFileSync('glib-compile-schemas', ['--strict', `--targetdir=${runtime_dir}`, 'schemas']);
 
-        const args = ['--', 'gnome-shell-test-tool', '--headless', '--extension', zip!];
+        const args = ['--', 'gnome-shell-test-tool', '--headless', '--extension', build.zip];
         // Starts without a monitor, so that the test can plug in its own
         if (file.includes('.hotplug.')) args.push('--hotplug');
         args.push('tests/e2e/target/utils/session.js');
@@ -154,6 +164,7 @@ async function run_in_shell(file: string, name: string, env: Record<string, stri
         const results = existsSync(result_file) ? (JSON.parse(readFileSync(result_file, 'utf8')) as Result[]) : [];
         for (const [i, result] of results.entries()) {
             if (result.status === 'running') Object.assign(result, { status: 'failed', message: describe_exit(code) });
+            if (build.frames_dir) continue;
             const problems = [...result.failed_attempts];
             if (result.status === 'failed' && !result.passed_again) problems.push(result.message);
             for (const [attempt, problem] of problems.entries()) {
@@ -176,12 +187,12 @@ async function run_in_shell(file: string, name: string, env: Record<string, stri
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => process.exit(1));
 
 /** Runs all tests of a file. If the shell crashes or hangs, the tests after that run in a new one. */
-async function run_tests(file: string, name: string, env: Record<string, string>): Promise<Result[]> {
+async function run_tests(build: Build, file: string, name: string, env: Record<string, string>): Promise<Result[]> {
     const results: Result[] = [];
     const logs: string[] = [];
 
     for (let first = 0; first !== -1;) {
-        const { results: found, log, code } = await run_in_shell(file, name, { ...env, FIRST_CASE: `${first}` });
+        const { results: found, log, code } = await run_in_shell(build, file, name, { ...env, FIRST_CASE: `${first}` });
         logs.push(log);
 
         const next = found.findIndex(({ status }, i) => i >= first && status === 'waiting');
@@ -225,6 +236,38 @@ async function run_tests(file: string, name: string, env: Record<string, string>
     return results;
 }
 
+/** Runs the tests of a file with both builds, and shows them side by side. Returns the results of the newer build. */
+async function compare(old_zip: string, file: string, name: string, env: Record<string, string>): Promise<Result[]> {
+    const dir = mkdtempSync(join(tmpdir(), 'shatter-shell-'));
+    try {
+        const builds = [old_zip, zip!].map((path, i) => ({ zip: path, frames_dir: join(dir, `${i}`) }));
+        const [old_results, results] = await Promise.all(
+            builds.map((build, i) => run_tests(build, file, i === 0 ? `${name}.before` : name, env)),
+        );
+        for (const [i, result] of results.entries()) {
+            const old_result = old_results.find(other => other.name === result.name);
+            if (!old_result) continue;
+            const [old_recording, recording] = [old_result, result].map(
+                ({ message, failed_attempts }, side): Recording => {
+                    return {
+                        frames_dir: join(builds[side].frames_dir, `${i}-${failed_attempts.length}`),
+                        problem: message,
+                    };
+                },
+            );
+            const parts = [name, result.name.replace(/\W+/g, '-'), 'comparison'];
+            const video = join(results_dir, `${parts.filter(Boolean).join('.')}.mp4`);
+            await save_comparison(old_recording, recording, video, {
+                file: basename(name, '.test'),
+                test: result.name,
+            });
+        }
+        return results;
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
 function check(context: TestContext, { status, message, failed_attempts, passed_again }: Result) {
     if (passed_again) context.diagnostic('passed when it ran again to be recorded, so there may be a race');
     for (const problem of failed_attempts) context.diagnostic(`flaky, ran again after: ${problem}`);
@@ -235,7 +278,8 @@ function check(context: TestContext, { status, message, failed_attempts, passed_
 /** Reports the tests of a file, which are only known once they have run. */
 async function run_file(context: TestContext, file: string, variant = '', env: Record<string, string> = {}) {
     const name = [basename(file, '.js'), variant].filter(Boolean).join('.');
-    for (const result of await run_tests(file, name, env)) {
+    const results = before ? await compare(before, file, name, env) : await run_tests({ zip: zip! }, file, name, env);
+    for (const result of results) {
         if (!result.name) check(context, result);
         else await context.test(result.name, subtest => check(subtest, result));
     }

@@ -15,7 +15,7 @@ INSTALLNAME = $(UUID)
 
 SOURCES = src/*.ts src/*/*.ts *.scss icons/*.svg schemas/*.gschema.xml po/* metadata.json README.md
 
-.PHONY: help clean compile debug listen install local-install uninstall zip-file lint fmt fmt-check test e2e fuzz i18n-rescan
+.PHONY: help clean compile debug listen install local-install uninstall zip-file lint fmt fmt-check test e2e compare fuzz i18n-rescan
 .DEFAULT_GOAL := zip-file
 
 # We no longer call `glib-compile-schemas`. This flag now controls whether the .gschemas.xml file is included in _build.
@@ -42,6 +42,10 @@ make targets:
                    RECORD=1 to record all tests and not only failing ones, and
                    JOBS to run several files at once. Logs and recordings
                    of failing tests are saved to tests/e2e/results/.
+  compare          Runs e2e tests with an older build and the current one, and
+                   records both side by side, to show what a change does, e.g.:
+                       make compare BEFORE=old.zip CASE="part of a name"
+                   Known bugs are included. TESTS and JOBS work here too.
   fuzz             Does random things until windows are hidden, drawn or tiled the
                    wrong way, and finds the fewest steps that lead to it.
                    Set JOBS to run several at once, DURATION to the seconds to
@@ -113,6 +117,11 @@ test: node_modules/.package-lock.json
 e2e: zip-file
 	npx tsc -p tests/e2e
 	npx tsx scripts/e2e-tests.ts "$(UUID)_$(VERSION_NAME).zip" $(TESTS)
+
+compare: zip-file
+	@test -n "$(BEFORE)" || { echo "Set BEFORE to the zip of the older build."; exit 1; }
+	npx tsc -p tests/e2e
+	BEFORE="$(BEFORE)" npx tsx scripts/e2e-tests.ts "$(UUID)_$(VERSION_NAME).zip" $(TESTS)
 
 fuzz: zip-file
 	npx tsc -p tests/e2e
