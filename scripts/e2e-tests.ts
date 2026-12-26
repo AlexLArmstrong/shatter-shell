@@ -19,6 +19,8 @@ import { test, type TestContext } from 'node:test';
 
 import type { Result } from '../tests/e2e/utils/session.js';
 
+import { save_video } from './video.js';
+
 const [zip, ...selected] = process.argv.slice(2);
 if (!zip) throw new Error('Usage: e2e-tests.ts path/to/shatter-shell.zip [test.js]...');
 
@@ -70,9 +72,12 @@ function describe_exit(code: number | null): string {
     return code === null ? 'GNOME Shell took too long' : `GNOME Shell exited with ${code}`;
 }
 
-async function run_in_shell(file: string, env: Record<string, string>): Promise<Session> {
+/** Runs the tests of a file, and saves the recordings of those that fail. */
+async function run_in_shell(file: string, name: string, env: Record<string, string>): Promise<Session> {
     const started = Date.now();
     const runtime_dir = mkdtempSync(join(tmpdir(), 'shatter-shell-'));
+    const frames_dir = join(runtime_dir, 'frames');
+    mkdirSync(frames_dir);
 
     const result_file = join(runtime_dir, 'result.json');
     const log_file = join(runtime_dir, 'log.txt');
@@ -100,6 +105,7 @@ async function run_in_shell(file: string, env: Record<string, string>): Promise<
             env: {
                 ...process.env,
                 TEST_FILE: resolve(file),
+                FRAMES_DIR: frames_dir,
                 RESULT_FILE: result_file,
                 ...env,
                 // The session also starts services that aren't part of the test, such as the calendar's
@@ -144,8 +150,13 @@ async function run_in_shell(file: string, env: Record<string, string>): Promise<
         const only_clean_up_failed = /^OSError: .* Directory not empty: /m.test(log);
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         const results = existsSync(result_file) ? (JSON.parse(readFileSync(result_file, 'utf8')) as Result[]) : [];
-        for (const result of results) {
+        for (const [i, result] of results.entries()) {
             if (result.status === 'running') Object.assign(result, { status: 'failed', message: describe_exit(code) });
+            if (result.status !== 'failed' || result.passed_again) continue;
+            const parts = [name, result.name.replace(/\W+/g, '-')];
+            const video = join(results_dir, `${parts.filter(Boolean).join('.')}.mp4`);
+            const recording = { frames_dir: join(frames_dir, `${i}`), problem: result.message };
+            await save_video(recording, video, { file: basename(name, '.test'), test: result.name });
         }
         return { results, log, code: only_clean_up_failed ? 0 : code };
     } finally {
@@ -164,7 +175,7 @@ async function run_tests(file: string, name: string, env: Record<string, string>
     const logs: string[] = [];
 
     for (let first = 0; first !== -1;) {
-        const { results: found, log, code } = await run_in_shell(file, { ...env, FIRST_CASE: `${first}` });
+        const { results: found, log, code } = await run_in_shell(file, name, { ...env, FIRST_CASE: `${first}` });
         logs.push(log);
 
         const next = found.findIndex(({ status }, i) => i >= first && status === 'waiting');
@@ -179,6 +190,7 @@ async function run_tests(file: string, name: string, env: Record<string, string>
                 name: 'the shell keeps running',
                 status: 'failed',
                 message: `${describe_exit(code)} ${when}`,
+                passed_again: false,
             });
             // A shell that can't even start won't do so the next time either
             if (!last) break;
@@ -189,7 +201,12 @@ async function run_tests(file: string, name: string, env: Record<string, string>
     const errors = extension_errors(log);
     if (errors.length > 0) {
         const message = errors.join('\n');
-        results.push({ name: 'the extension logs no errors', status: 'failed', message });
+        results.push({
+            name: 'the extension logs no errors',
+            status: 'failed',
+            message,
+            passed_again: false,
+        });
     }
     if (results.some(({ status }) => status === 'failed')) {
         mkdirSync(results_dir, { recursive: true });
@@ -200,7 +217,8 @@ async function run_tests(file: string, name: string, env: Record<string, string>
     return results;
 }
 
-function check(context: TestContext, { status, message }: Result) {
+function check(context: TestContext, { status, message, passed_again }: Result) {
+    if (passed_again) context.diagnostic('passed when it ran again to be recorded, so there may be a race');
     if (status === 'skipped') context.skip(message);
     else if (status !== 'passed') throw new Error(message);
 }

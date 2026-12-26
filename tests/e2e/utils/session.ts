@@ -11,6 +11,7 @@ import type { Run, TaggedCase } from './tags.js';
 import { Desktop, type MonitorSize } from './desktop.js';
 import { wake_pointer } from './mouse.js';
 import { watch_sources } from './pending.js';
+import { start_recording } from './recorder.js';
 import { GAP_INNER, GAP_OUTER } from './rules.js';
 import { AnimateWindows, ExtensionSettings } from './settings.js';
 import { wait_until } from './wait.js';
@@ -44,6 +45,8 @@ export interface Result {
     name: string;
     status: 'waiting' | 'running' | 'passed' | 'failed' | 'skipped';
     message: string;
+    /** Whether it failed, but not again when it was recorded. */
+    passed_again: boolean;
 }
 
 const test_file = GLib.getenv('TEST_FILE')!;
@@ -52,6 +55,7 @@ const selected_case = GLib.getenv('CASE') ?? '';
 /** Continues with this case, because the shell of the ones before it has stopped. */
 const first_case = Number(GLib.getenv('FIRST_CASE') ?? 0);
 const run_known_bugs = GLib.getenv('KNOWN_BUGS') === '1';
+const record_all = GLib.getenv('RECORD') === '1';
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const test = (await import(`file://${test_file}`)) as TestModule;
 const { monitors = [], fresh_install = false } = test.options ?? {};
@@ -148,22 +152,42 @@ function find_tests(): (TaggedCase & { name: string })[] {
 export async function run() {
     const tests = find_tests();
     const results = tests.map(({ name, known_bug }): Result => {
-        const result: Result = { name, status: 'waiting', message: '' };
+        const result: Result = { name, status: 'waiting', message: '', passed_again: false };
         if (!known_bug || run_known_bugs) return result;
         return Object.assign(result, { status: 'skipped', message: `known bug: ${known_bug}` });
     });
     // The runner needs this if the shell crashes or hangs too
     const save = () => GLib.file_set_contents(GLib.getenv('RESULT_FILE')!, JSON.stringify(results));
 
+    const attempt = async (i: number, recorded: boolean) => {
+        const result = results[i]!;
+        result.status = 'running';
+        save();
+        const stop_recording = recorded ? start_recording(`${i}`) : null;
+        const { status, message } = await run_test(tests[i]!.run);
+        await stop_recording?.();
+        return { status, message };
+    };
+
     if (results.some(({ status }) => status !== 'skipped')) await start();
     save();
-    for (const [i, { name, run }] of tests.entries()) {
+    for (const [i, { name, known_bug }] of tests.entries()) {
         const result = results[i]!;
         if (i < first_case || result.status === 'skipped') continue;
 
-        result.status = 'running';
-        save();
-        Object.assign(result, await run_test(run));
+        // Recording takes time, so only tests that are expected to fail are recorded right away
+        const recorded = record_all || !!known_bug;
+        Object.assign(result, await attempt(i, recorded));
+        if (result.status === 'failed' && !recorded) {
+            const { message } = result;
+            await desktop.reset();
+            const again = await attempt(i, true);
+            // It counts as failed even if it passes now
+            result.status = 'failed';
+            result.passed_again = again.status === 'passed';
+            if (again.status === 'failed' && again.message !== message)
+                result.message = `${message}\nWhen it ran again to be recorded: ${again.message}`;
+        }
         save();
         if (name) await desktop.reset();
     }

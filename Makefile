@@ -39,8 +39,9 @@ make targets:
                        make e2e TESTS="tests/e2e/target/minimal.test.js"
                    Set CASE to only run tests with that in their name,
                    KNOWN_BUGS=1 to also run those that known bugs break,
-                   and JOBS to run several files at once. Logs of failing tests
-                   are saved to tests/e2e/results/.
+                   RECORD=1 to record all tests and not only failing ones, and
+                   JOBS to run several files at once. Logs and recordings
+                   of failing tests are saved to tests/e2e/results/.
   lint             Analyzes code with oxlint.
   fmt              Formats code with oxfmt.
   fmt-check        Checks code formatting with oxfmt.

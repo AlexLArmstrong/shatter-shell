@@ -11,6 +11,7 @@ import type { TestWindow } from './window.js';
 import { center, type Point, rect_of, tabs_of } from './actors.js';
 import { create_virtual_device, side_of } from './input.js';
 import { move_pointer } from './mouse.js';
+import { record_event } from './recorder.js';
 import { happens, wait_until } from './wait.js';
 
 /** Is created with the first touch, as GNOME behaves differently once there is a touchscreen. */
@@ -24,16 +25,19 @@ async function put_down(finger: number, [x, y]: Point) {
         // A drop would work by chance if the pointer happened to be where the finger lifts
         await move_pointer([1, global.stage.height - 1]);
     }
+    record_event({ type: 'touch', finger, x, y });
     touchscreen.notify_touch_down(GLib.get_monotonic_time(), finger, x, y);
     await Scripting.sleep(60);
 }
 
 async function slide(finger: number, [x, y]: Point) {
+    record_event({ type: 'touch', finger, x, y });
     touchscreen!.notify_touch_motion(GLib.get_monotonic_time(), finger, x, y);
     await Scripting.sleep(30);
 }
 
 async function lift(finger: number) {
+    record_event({ type: 'touch', finger });
     touchscreen!.notify_touch_up(GLib.get_monotonic_time(), finger);
     await Scripting.sleep(60);
 }
@@ -75,6 +79,7 @@ export function title_bar({ frame }: TestWindow): Point {
 
 export class TouchInput implements Input {
     async focus(window: TestWindow) {
+        record_event({ type: 'step', text: `Focus “${window.name}” with a finger` });
         const points = window.visible ? [center(window.frame)] : tabs_of(window).map(tab => center(rect_of(tab)));
         for (const point of points) {
             await tap_at(point);
@@ -86,6 +91,7 @@ export class TouchInput implements Input {
     }
 
     async move(window: TestWindow, direction: Direction) {
+        record_event({ type: 'step', text: `Move “${window.name}” ${direction} with a finger` });
         await touch_drag(
             title_bar(window),
             side_of(Main.layoutManager.getWorkAreaForMonitor(window.monitor), direction),
@@ -93,6 +99,7 @@ export class TouchInput implements Input {
     }
 
     async stack(window: TestWindow, onto: TestWindow) {
+        record_event({ type: 'step', text: `Stack “${window.name}” onto “${onto.name}” with a finger` });
         await touch_drag(title_bar(window), center(window.frame.union(onto.frame)));
     }
 }
