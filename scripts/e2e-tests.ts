@@ -152,11 +152,15 @@ async function run_in_shell(file: string, name: string, env: Record<string, stri
         const results = existsSync(result_file) ? (JSON.parse(readFileSync(result_file, 'utf8')) as Result[]) : [];
         for (const [i, result] of results.entries()) {
             if (result.status === 'running') Object.assign(result, { status: 'failed', message: describe_exit(code) });
-            if (result.status !== 'failed' || result.passed_again) continue;
-            const parts = [name, result.name.replace(/\W+/g, '-')];
-            const video = join(results_dir, `${parts.filter(Boolean).join('.')}.mp4`);
-            const recording = { frames_dir: join(frames_dir, `${i}`), problem: result.message };
-            await save_video(recording, video, { file: basename(name, '.test'), test: result.name });
+            const problems = [...result.failed_attempts];
+            if (result.status === 'failed' && !result.passed_again) problems.push(result.message);
+            for (const [attempt, problem] of problems.entries()) {
+                const attempt_name = problems.length > 1 ? `attempt-${attempt + 1}` : '';
+                const parts = [name, result.name.replace(/\W+/g, '-'), attempt_name];
+                const video = join(results_dir, `${parts.filter(Boolean).join('.')}.mp4`);
+                const recording = { frames_dir: join(frames_dir, `${i}-${attempt}`), problem };
+                await save_video(recording, video, { file: basename(name, '.test'), test: result.name });
+            }
         }
         return { results, log, code: only_clean_up_failed ? 0 : code };
     } finally {
@@ -190,6 +194,7 @@ async function run_tests(file: string, name: string, env: Record<string, string>
                 name: 'the shell keeps running',
                 status: 'failed',
                 message: `${describe_exit(code)} ${when}`,
+                failed_attempts: [],
                 passed_again: false,
             });
             // A shell that can't even start won't do so the next time either
@@ -205,6 +210,7 @@ async function run_tests(file: string, name: string, env: Record<string, string>
             name: 'the extension logs no errors',
             status: 'failed',
             message,
+            failed_attempts: [],
             passed_again: false,
         });
     }
@@ -217,8 +223,9 @@ async function run_tests(file: string, name: string, env: Record<string, string>
     return results;
 }
 
-function check(context: TestContext, { status, message, passed_again }: Result) {
+function check(context: TestContext, { status, message, failed_attempts, passed_again }: Result) {
     if (passed_again) context.diagnostic('passed when it ran again to be recorded, so there may be a race');
+    for (const problem of failed_attempts) context.diagnostic(`flaky, ran again after: ${problem}`);
     if (status === 'skipped') context.skip(message);
     else if (status !== 'passed') throw new Error(message);
 }

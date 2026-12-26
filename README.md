@@ -130,6 +130,8 @@ settings and monitors are restored. `make e2e CASE="part of a name"` only runs t
 - `desktop.open_app(name)` opens a small GTK app, for tests that need an app ID, a title or a minimum size.
 - `known_bug('#95', async desktop => …)` skips a case until that bug is fixed, as `known_bug` in the `options` does for a
   file with one test. The fix removes the tag, which turns the test on. `make e2e KNOWN_BUGS=1` runs them all.
+- `flaky('why', async desktop => …)` runs a case again if it fails, up to three times in total, and reports that. It's
+  for tests that can't be made reliable. If the extension is what sometimes fails, that's a `known_bug`.
 
 A file also fails if the extension logs an error while it runs. If the shell crashes or hangs, the other cases run in a
 new one. The logs and recordings of failing tests are saved to `tests/e2e/results/`. A recording shows the keys,
