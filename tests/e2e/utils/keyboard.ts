@@ -1,12 +1,18 @@
 // oxlint-disable no-await-in-loop
 
+import type Mtk from 'gi://Mtk';
+
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import type { Direction, Input } from './input.js';
+import type { TestWindow } from './window.js';
+
 import { create_virtual_device } from './input.js';
 import { ExtensionSettings } from './settings.js';
+import { happens, wait_until } from './wait.js';
 
 const MODIFIERS: Record<string, number> = {
     Super: Clutter.KEY_Super_L,
@@ -56,4 +62,46 @@ export async function press(setting: string, settings: Gio.Settings = new Extens
 /** Presses a shortcut for windows that GNOME itself defines. */
 export function press_gnome(setting: string) {
     return press(setting, new Gio.Settings({ schema_id: 'org.gnome.desktop.wm.keybindings' }));
+}
+
+function direction_to(from: Mtk.Rectangle, to: Mtk.Rectangle): Direction | null {
+    if (from.equal(to)) return null;
+    const x = to.x + to.width / 2 - (from.x + from.width / 2);
+    const y = to.y + to.height / 2 - (from.y + from.height / 2);
+    if (Math.abs(x) > Math.abs(y)) return x < 0 ? 'left' : 'right';
+    return y < 0 ? 'up' : 'down';
+}
+
+export class KeyboardInput implements Input {
+    async focus(window: TestWindow) {
+        const { display } = global;
+        // Tabs have the same frame, so finding one can take both directions
+        for (const along_tabs of ['left', 'right'] as const) {
+            for (let i = 0; i < 5 && !window.focused; i += 1) {
+                const before = display.focus_window;
+                if (!before) throw new Error('No window has the focus');
+                await press(`focus-${direction_to(before.get_frame_rect(), window.frame) ?? along_tabs}`);
+                if (!(await happens(() => display.focus_window !== before, 1000))) break;
+            }
+        }
+        if (!window.focused) throw new Error(`Couldn't focus ${window.summary} with the keyboard`);
+    }
+
+    async move(window: TestWindow, direction: Direction) {
+        await this.focus(window);
+        await press('tile-enter');
+        const { x, y } = window.frame;
+        await press(`tile-move-${direction}`);
+        // Leaving adjustment mode discards a move that hasn't happened yet
+        await wait_until(() => window.frame.x !== x || window.frame.y !== y, `${window.name} to move`);
+        await press('tile-accept');
+    }
+
+    async stack(window: TestWindow, onto: TestWindow) {
+        await this.focus(onto);
+        await press('toggle-stacking-global');
+        const direction = direction_to(window.frame, onto.frame);
+        if (!direction) throw new Error(`${window.summary} isn't next to ${onto.summary}`);
+        await this.move(window, direction);
+    }
 }

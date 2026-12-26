@@ -70,7 +70,7 @@ function describe_exit(code: number | null): string {
     return code === null ? 'GNOME Shell took too long' : `GNOME Shell exited with ${code}`;
 }
 
-async function run_in_shell(file: string, first_case: number): Promise<Session> {
+async function run_in_shell(file: string, env: Record<string, string>): Promise<Session> {
     const started = Date.now();
     const runtime_dir = mkdtempSync(join(tmpdir(), 'shatter-shell-'));
 
@@ -89,6 +89,8 @@ async function run_in_shell(file: string, first_case: number): Promise<Session> 
         execFileSync('glib-compile-schemas', ['--strict', `--targetdir=${runtime_dir}`, 'schemas']);
 
         const args = ['--', 'gnome-shell-test-tool', '--headless', '--extension', zip!];
+        // Starts without a monitor, so that the test can plug in its own
+        if (file.includes('.hotplug.')) args.push('--hotplug');
         args.push('tests/e2e/target/utils/session.js');
 
         const shell = spawn('dbus-run-session', args, {
@@ -99,7 +101,7 @@ async function run_in_shell(file: string, first_case: number): Promise<Session> 
                 ...process.env,
                 TEST_FILE: resolve(file),
                 RESULT_FILE: result_file,
-                FIRST_CASE: `${first_case}`,
+                ...env,
                 // The session also starts services that aren't part of the test, such as the calendar's
                 HOME: runtime_dir,
                 XDG_CACHE_HOME: join(runtime_dir, '.cache'),
@@ -157,12 +159,12 @@ async function run_in_shell(file: string, first_case: number): Promise<Session> 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => process.exit(1));
 
 /** Runs all tests of a file. If the shell crashes or hangs, the tests after that run in a new one. */
-async function run_tests(file: string, name: string): Promise<Result[]> {
+async function run_tests(file: string, name: string, env: Record<string, string>): Promise<Result[]> {
     const results: Result[] = [];
     const logs: string[] = [];
 
     for (let first = 0; first !== -1;) {
-        const { results: found, log, code } = await run_in_shell(file, first);
+        const { results: found, log, code } = await run_in_shell(file, { ...env, FIRST_CASE: `${first}` });
         logs.push(log);
 
         const next = found.findIndex(({ status }, i) => i >= first && status === 'waiting');
@@ -204,13 +206,23 @@ function check(context: TestContext, { status, message }: Result) {
 }
 
 /** Reports the tests of a file, which are only known once they have run. */
-async function run_file(context: TestContext, file: string) {
-    for (const result of await run_tests(file, basename(file, '.js'))) {
+async function run_file(context: TestContext, file: string, variant = '', env: Record<string, string> = {}) {
+    const name = [basename(file, '.js'), variant].filter(Boolean).join('.');
+    for (const result of await run_tests(file, name, env)) {
         if (!result.name) check(context, result);
         else await context.test(result.name, subtest => check(subtest, result));
     }
 }
 
 test('e2e tests', { concurrency }, async t => {
-    await Promise.all(files.map(file => t.test(basename(file), context => run_file(context, file))));
+    const runs = files.flatMap(file => {
+        const name = basename(file);
+        if (name.endsWith('.inputs.test.js')) {
+            return ['keyboard', 'mouse', 'touch'].map(INPUT =>
+                t.test(`${name} [${INPUT}]`, context => run_file(context, file, INPUT, { INPUT })),
+            );
+        }
+        return [t.test(name, context => run_file(context, file))];
+    });
+    await Promise.all(runs);
 });

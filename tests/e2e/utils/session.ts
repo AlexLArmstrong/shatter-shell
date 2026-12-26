@@ -5,19 +5,25 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import type { InputName } from './input.js';
 import type { Run, TaggedCase } from './tags.js';
 
-import { Desktop } from './desktop.js';
+import { Desktop, type MonitorSize } from './desktop.js';
+import { wake_pointer } from './mouse.js';
 import { watch_sources } from './pending.js';
 import { GAP_INNER, GAP_OUTER } from './rules.js';
 import { AnimateWindows, ExtensionSettings } from './settings.js';
 import { wait_until } from './wait.js';
 
 export interface Options {
+    /** The monitors to start with, from left to right. Only for tests whose names end in `.hotplug.test.ts`. */
+    monitors?: MonitorSize[];
     /**
      * Skips the only test of a file until this issue is fixed. For one of several cases, see `tags.ts`.
+     *
+     * A bug can also belong to one input, as in `{ touch: '#1' }`.
      */
-    known_bug?: string;
+    known_bug?: string | Partial<Record<InputName, string>>;
     /** Keeps the settings of a new user, instead of tiling windows without gaps and animations. */
     fresh_install?: boolean;
 }
@@ -48,9 +54,9 @@ const first_case = Number(GLib.getenv('FIRST_CASE') ?? 0);
 const run_known_bugs = GLib.getenv('KNOWN_BUGS') === '1';
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const test = (await import(`file://${test_file}`)) as TestModule;
-const { fresh_install = false } = test.options ?? {};
+const { monitors = [], fresh_install = false } = test.options ?? {};
 
-const desktop = new Desktop();
+const desktop = new Desktop(GLib.getenv('INPUT'));
 
 function set_up_tiling() {
     const settings = new ExtensionSettings();
@@ -82,6 +88,7 @@ function set_up_tiling() {
 /** GNOME calls this before the extension reads its settings. */
 export function init() {
     watch_sources();
+    for (const { width, height } of monitors) desktop.plug_in_monitor(width, height);
     if (!fresh_install) set_up_tiling();
     // Otherwise GNOME ignores the settings for the background
     GLib.unsetenv('SHELL_BACKGROUND_IMAGE');
@@ -92,6 +99,8 @@ export function init() {
     background.set_string('primary-color', '#1e1e2e');
     background.set_string('secondary-color', '#313244');
     new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' }).set_string('color-scheme', 'prefer-dark');
+    // The pointer starts in the corner, so moving it would open the overview
+    new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' }).set_boolean('enable-hot-corners', false);
 }
 
 async function start() {
@@ -104,6 +113,7 @@ async function start() {
         return !Main.overview.visible && !Main.layoutManager._startingUp;
     }, 'the overview to close');
     await wait_until(() => !!Main.panel.statusArea['shatter-shell'], 'the extension to be enabled');
+    await wake_pointer();
     await Scripting.waitLeisure();
     if (Main.overview.visible) throw new Error('The overview opened again');
 }
@@ -122,7 +132,10 @@ async function run_test(run: Run): Promise<Pick<Result, 'status' | 'message'>> {
 
 function find_tests(): (TaggedCase & { name: string })[] {
     if (test.run) {
-        return [{ name: '', run: test.run, known_bug: test.options?.known_bug }];
+        const { known_bug: bug } = test.options ?? {};
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        const known_bug = typeof bug === 'object' ? bug[GLib.getenv('INPUT') as InputName] : bug;
+        return [{ name: '', run: test.run, known_bug }];
     }
     return Object.entries(test.cases ?? {})
         .filter(([name]) => name.includes(selected_case))
