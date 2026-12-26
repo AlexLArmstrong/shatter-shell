@@ -5,10 +5,11 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import type { Direction, Input } from './input.js';
 import type { TestWindow } from './window.js';
 
-import { center, find_actors, type Point, rect_of, workspace_thumbnails } from './actors.js';
-import { create_virtual_device } from './input.js';
+import { center, find_actors, type Point, rect_of, tabs_of, workspace_thumbnails } from './actors.js';
+import { create_virtual_device, side_of } from './input.js';
 import { hold, release } from './keyboard.js';
 import { happens, wait_until } from './wait.js';
 
@@ -135,4 +136,27 @@ export async function drag_in_overview(window: TestWindow, target: OverviewTarge
     overview.hide();
     await wait_until(() => !overview.visible, 'the overview to close');
     return can_drag;
+}
+
+export class MouseInput implements Input {
+    async focus(window: TestWindow) {
+        const points = window.visible ? [center(window.frame)] : tabs_of(window).map(tab => center(rect_of(tab)));
+        for (const point of points) {
+            await click(point);
+            if (await happens(() => window.focused, 1000)) return;
+        }
+        throw new Error(
+            `Couldn't focus ${window.summary} by clicking at ${points.join(' or ') || 'its tab, which is missing'}`,
+        );
+    }
+
+    async move(window: TestWindow, direction: Direction) {
+        const area = Main.layoutManager.getWorkAreaForMonitor(window.monitor);
+        await super_drag(center(window.frame), side_of(area, direction));
+    }
+
+    async stack(window: TestWindow, onto: TestWindow) {
+        // Beside the center, this would only change the sides of the two windows
+        await super_drag(center(window.frame), center(window.frame.union(onto.frame)));
+    }
 }

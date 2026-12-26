@@ -8,15 +8,18 @@ import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import type { Input } from './input.js';
+
 import { center } from './actors.js';
 import { App } from './app.js';
 import { type Color, drawing_problems, pick_color } from './drawing.js';
-import { press } from './keyboard.js';
+import { KeyboardInput, press } from './keyboard.js';
 import { configure_monitors, plug_in_monitor } from './monitors.js';
-import { move_pointer } from './mouse.js';
+import { MouseInput, move_pointer } from './mouse.js';
 import { wait_until_idle } from './pending.js';
 import { find_ghosts, tiling_problems } from './rules.js';
 import { ExtensionSettings } from './settings.js';
+import { TouchInput } from './touch.js';
 import { wait_until } from './wait.js';
 import { TestWindow } from './window.js';
 
@@ -31,13 +34,17 @@ const RACE_DELAYS = [0, 20, 50, 100, 200, 400];
 /**
  * What a test can do and see.
  *
- * The methods wait for their own effect, so that tests don't have to sleep.
+ * The methods wait for their own effect, so that tests don't have to sleep. They always work the same way. To test an
+ * input, use `user` instead.
  */
 export class Desktop {
     /** The windows that the test has opened and not closed, oldest first. */
     readonly windows: TestWindow[] = [];
     readonly problems: string[] = [];
 
+    readonly keyboard = new KeyboardInput();
+    readonly mouse = new MouseInput();
+    readonly touch = new TouchInput();
     readonly settings = new ExtensionSettings();
 
     private readonly monitors: MetaTest.TestMonitor[] = [];
@@ -47,6 +54,13 @@ export class Desktop {
     private app: App | null = null;
     private readonly other_apps: App[] = [];
     private race_delay: number | null = null;
+
+    /** Does things with the input that is being tested, which is the keyboard by default. */
+    readonly user: Input;
+
+    constructor(input: string | null) {
+        this.user = input === 'mouse' ? this.mouse : input === 'touch' ? this.touch : this.keyboard;
+    }
 
     /** Records a problem, which fails the test once it has finished. */
     report(problem: string) {
