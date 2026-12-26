@@ -705,6 +705,8 @@ export class GnomeTilingMode {
         const win = this.window;
         if (win === null) return;
 
+        for (const move of this.queue.drain()) move();
+
         let tree_swapped = false;
 
         const swap = this.swap_window;
@@ -719,7 +721,9 @@ export class GnomeTilingMode {
             this.ext.register_fn(() => win.request_activate(true));
         }
 
-        if (!tree_swapped) {
+        // A tiled window is in its place already, and the overlay may not have followed it yet
+        const is_tiled = this.ext.gnome_forest !== null && win.leaf !== null;
+        if (!tree_swapped && !is_tiled) {
             const overlay = this.ext.overlay;
             const movement = new Mtk.Rectangle({
                 x: overlay.x,
