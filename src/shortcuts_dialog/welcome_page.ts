@@ -129,9 +129,9 @@ export class WelcomePage extends Gtk.Box {
 
         try {
             const mutterKeys = new Gio.Settings({ schema_id: 'org.gnome.mutter.keybindings' });
-            // Edge tiling (split screen): redundant with tiling wm
-            set(mutterKeys, 'toggle-tiled-left', []);
-            set(mutterKeys, 'toggle-tiled-right', []);
+            // Edge tiling (split screen): changed from <Super>Left and <Super>Right
+            set(mutterKeys, 'toggle-tiled-left', ['<Primary><Super>Left']);
+            set(mutterKeys, 'toggle-tiled-right', ['<Primary><Super>Right']);
         } catch (e) {
             errors.push(e);
             console.error(e);
