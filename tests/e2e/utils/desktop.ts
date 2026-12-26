@@ -1,19 +1,29 @@
 // oxlint-disable no-await-in-loop
 
+import type MetaTest from 'gi://MetaTest';
+
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Mtk from 'gi://Mtk';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import { center } from './actors.js';
 import { App } from './app.js';
-import { type Color, pick_color } from './drawing.js';
+import { type Color, drawing_problems, pick_color } from './drawing.js';
 import { press } from './keyboard.js';
+import { configure_monitors, plug_in_monitor } from './monitors.js';
+import { move_pointer } from './mouse.js';
 import { wait_until_idle } from './pending.js';
 import { find_ghosts, tiling_problems } from './rules.js';
 import { ExtensionSettings } from './settings.js';
 import { wait_until } from './wait.js';
 import { TestWindow } from './window.js';
+
+export interface MonitorSize {
+    width: number;
+    height: number;
+}
 
 /** Milliseconds between two steps that race with each other. */
 const RACE_DELAYS = [0, 20, 50, 100, 200, 400];
@@ -30,6 +40,7 @@ export class Desktop {
 
     readonly settings = new ExtensionSettings();
 
+    private readonly monitors: MetaTest.TestMonitor[] = [];
     /** What the test has changed, to restore it afterwards. */
     private readonly old_settings: { settings: Gio.Settings; key: string; value: GLib.Variant | null }[] = [];
     /** Opens all windows that don't need an app of their own. */
@@ -94,10 +105,15 @@ export class Desktop {
         );
     }
 
-    /** Waits until nothing is going to change any more, and checks that no window is hidden or on the wrong workspace. */
+    /** Waits until nothing is going to change any more, and checks that exactly the right windows are drawn. */
     async settle() {
         await this.wait_until_idle();
         for (const ghost of find_ghosts(this.windows)) this.report(ghost);
+
+        if ((await drawing_problems(this.windows)).length === 0) return;
+        // GNOME covers windows for a moment, such as when it shows which workspace is active
+        await Scripting.sleep(1000);
+        for (const problem of await drawing_problems(this.windows)) this.report(problem);
     }
 
     /** Waits until the action has changed something, and for that to settle. */
@@ -161,6 +177,14 @@ export class Desktop {
 
         const window = this.windows.at(-1)!;
         await this.focus(window);
+        return window;
+    }
+
+    /** Opens a window on the monitor that the pointer is on, like GNOME does. */
+    async open_window_on(monitor: number, name: string): Promise<TestWindow> {
+        await move_pointer(center(global.display.get_monitor_geometry(monitor)));
+        const window = await this.open_window(name);
+        this.expect(window.monitor === monitor, `Didn't open on monitor ${monitor}: ${window.summary}`);
         return window;
     }
 
@@ -242,7 +266,42 @@ export class Desktop {
         await wait_until(() => !!Main.panel.statusArea['shatter-shell'], 'the extension to be enabled');
     }
 
-    /** Closes everything and restores the settings, for the next test. */
+    plug_in_monitor(width: number, height: number) {
+        this.monitors.push(plug_in_monitor(width, height));
+    }
+
+    /** Plugs in a monitor to the right of the others, and waits until GNOME uses it. */
+    async add_monitor(width: number, height: number) {
+        this.plug_in_monitor(width, height);
+        await this.wait_for_monitors();
+    }
+
+    /** Unplugs monitors at the same time, by default the one that was plugged in last. */
+    async remove_monitors(...indices: number[]) {
+        const removed = indices.length > 0 ? indices.map(index => this.monitors[index]!) : this.monitors.slice(-1);
+        for (const monitor of removed) {
+            this.monitors.splice(this.monitors.indexOf(monitor), 1);
+            monitor.destroy();
+        }
+        await this.wait_for_monitors();
+    }
+
+    private wait_for_monitors(): Promise<void> {
+        const count = this.monitors.length;
+        return wait_until(() => Main.layoutManager.monitors.length === count, `${count} monitors`);
+    }
+
+    /** Unplugs all monitors, and plugs in another one after a moment. */
+    async swap_monitor(width: number, height: number) {
+        for (const monitor of this.monitors.splice(0)) monitor.destroy();
+        await this.wait_for_monitors();
+        await Scripting.sleep(500);
+
+        this.plug_in_monitor(width, height);
+        await wait_until(() => Main.layoutManager.primaryMonitor?.width === width, 'the new monitor');
+    }
+
+    /** Closes everything and restores the settings and monitors, for the next test. */
     async reset() {
         Main.overview.hide();
         for (const app of this.other_apps.splice(0)) app.quit();
@@ -254,6 +313,14 @@ export class Desktop {
             else settings.reset(key);
         }
         if (!this.settings.get_tile_by_default()) await press('toggle-tiling');
+        if (this.monitors.length > 1) await this.remove_monitors(...this.monitors.slice(1).map((_, i) => i + 1));
+        await configure_monitors(([monitor]) =>
+            Object.assign(monitor!, { x: 0, y: 0, scale: 1, transform: 0, primary: true }),
+        );
+        if (this.monitors.length > 0 && Main.layoutManager.primaryMonitor!.width !== 1280) {
+            await this.swap_monitor(1280, 720);
+        }
+
         global.workspace_manager.get_workspace_by_index(0)!.activate(global.get_current_time());
         await this.wait_until_idle();
         this.problems.length = 0;

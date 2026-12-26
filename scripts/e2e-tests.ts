@@ -89,6 +89,8 @@ async function run_in_shell(file: string, first_case: number): Promise<Session> 
         execFileSync('glib-compile-schemas', ['--strict', `--targetdir=${runtime_dir}`, 'schemas']);
 
         const args = ['--', 'gnome-shell-test-tool', '--headless', '--extension', zip!];
+        // Starts without a monitor, so that the test can plug in its own
+        if (file.includes('.hotplug.')) args.push('--hotplug');
         args.push('tests/e2e/target/utils/session.js');
 
         const shell = spawn('dbus-run-session', args, {
