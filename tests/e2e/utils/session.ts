@@ -29,6 +29,8 @@ export interface Options {
     flaky?: string;
     /** Keeps the settings of a new user, instead of tiling windows without gaps and animations. */
     fresh_install?: boolean;
+    /** Whether to record the test if it fails, which is the default. */
+    record?: boolean;
 }
 
 /** Tests that share a shell. The desktop is reset between them. */
@@ -65,7 +67,7 @@ const run_known_bugs = GLib.getenv('KNOWN_BUGS') === '1';
 const record_all = GLib.getenv('RECORD') === '1';
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const test = (await import(`file://${test_file}`)) as TestModule;
-const { monitors = [], fresh_install = false } = test.options ?? {};
+const { monitors = [], fresh_install = false, record = true } = test.options ?? {};
 
 const desktop = new Desktop(GLib.getenv('INPUT'));
 
@@ -184,7 +186,7 @@ export async function run() {
         if (i < first_case || result.status === 'skipped') continue;
 
         // Recording takes time, so only tests that are expected to fail are recorded right away
-        const recorded = record_all || !!known_bug || !!flaky;
+        const recorded = record && (record_all || !!known_bug || !!flaky);
         const max_attempts = flaky ? MAX_ATTEMPTS : 1;
         Object.assign(result, await attempt(i, recorded));
         while (result.status === 'failed' && failed_attempts.length + 1 < max_attempts) {
@@ -193,7 +195,7 @@ export async function run() {
             await desktop.reset();
             Object.assign(result, await attempt(i, recorded));
         }
-        if (result.status === 'failed' && !recorded) {
+        if (result.status === 'failed' && record && !recorded) {
             const { message } = result;
             await desktop.reset();
             const again = await attempt(i, true);

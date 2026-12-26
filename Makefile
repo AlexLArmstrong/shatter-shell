@@ -15,7 +15,7 @@ INSTALLNAME = $(UUID)
 
 SOURCES = src/*.ts src/*/*.ts *.scss icons/*.svg schemas/*.gschema.xml po/* metadata.json README.md
 
-.PHONY: help clean compile debug listen install local-install uninstall zip-file lint fmt fmt-check test e2e i18n-rescan
+.PHONY: help clean compile debug listen install local-install uninstall zip-file lint fmt fmt-check test e2e fuzz i18n-rescan
 .DEFAULT_GOAL := zip-file
 
 # We no longer call `glib-compile-schemas`. This flag now controls whether the .gschemas.xml file is included in _build.
@@ -42,6 +42,11 @@ make targets:
                    RECORD=1 to record all tests and not only failing ones, and
                    JOBS to run several files at once. Logs and recordings
                    of failing tests are saved to tests/e2e/results/.
+  fuzz             Does random things until windows are hidden, drawn or tiled the
+                   wrong way, and finds the fewest steps that lead to it.
+                   Set JOBS to run several at once, DURATION to the seconds to
+                   look for (300), and SEED or REPLAY to repeat what an earlier
+                   run did.
   lint             Analyzes code with oxlint.
   fmt              Formats code with oxfmt.
   fmt-check        Checks code formatting with oxfmt.
@@ -108,6 +113,10 @@ test: node_modules/.package-lock.json
 e2e: zip-file
 	npx tsc -p tests/e2e
 	npx tsx scripts/e2e-tests.ts "$(UUID)_$(VERSION_NAME).zip" $(TESTS)
+
+fuzz: zip-file
+	npx tsc -p tests/e2e
+	npx tsx scripts/e2e-tests.ts "$(UUID)_$(VERSION_NAME).zip" tests/e2e/target/random_steps.hotplug.fuzz.js
 
 i18n-rescan:
 	xgettext --from-code=UTF-8 --output=po/shatter-shell@adilhanney.com.pot src/*.ts src/**/*.ts schemas/*.xml keybindings/*.xml
