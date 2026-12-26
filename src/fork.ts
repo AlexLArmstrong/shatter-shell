@@ -351,7 +351,7 @@ export class Fork {
             this.tree.monitor = monitor;
             const found = global.workspace_manager.get_workspace_by_index(workspace);
             if (found) this.tree.move_to(found);
-            this.tree.on_primary_display = primary;
+            this.tree.on_primary_monitor = primary;
 
             const blocked = [];
 

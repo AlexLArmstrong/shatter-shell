@@ -19,15 +19,20 @@ export class Tree {
     /** The monitor that every fork in this tree is on. */
     monitor: MonitorID;
 
-    /** The workspace itself, since its index changes when other workspaces are removed or moved. */
+    /**
+     * The workspace that every fork in this tree is on.
+     *
+     * We use the Workspace object itself instead of its index,
+     * since its index changes when other workspaces are removed or moved.
+     */
     workspace: Meta.Workspace;
 
-    on_primary_display: boolean;
+    on_primary_monitor: boolean;
 
     constructor(monitor: MonitorID, workspace: Meta.Workspace) {
         this.monitor = monitor;
         this.workspace = workspace;
-        this.on_primary_display = global.display.get_primary_monitor() === monitor;
+        this.on_primary_monitor = global.display.get_primary_monitor() === monitor;
     }
 
     toJson(): TreeJson {
