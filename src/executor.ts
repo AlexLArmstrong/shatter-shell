@@ -103,6 +103,10 @@ export class ChannelExecutor<X> {
         this.#channel.push(v);
     }
 
+    drain(): X[] {
+        return this.#channel.splice(0);
+    }
+
     start(delay: number, apply: (v: X) => boolean) {
         this.stop();
 
