@@ -120,6 +120,8 @@ settings and monitors are restored. `make e2e CASE="part of a name"` only runs t
 - `desktop.settle()` waits until no timer or animation is pending and nothing changes any more. It also checks that the
   right windows are drawn: each has a color of its own, which has to fill most of its frame in a screenshot, and can't be
   anywhere else.
+- `desktop.user` does things the way a user would. Tests whose names end in `.inputs.test.ts` run with the keyboard, the
+  mouse and a touchscreen.
 - Tests whose names end in `.hotplug.test.ts` start with the monitors in their `options`.
 - `desktop.expect_tiled(...windows)` checks that the windows fill their monitor and that the gaps between them are right.
 - `desktop.expect_tile(window, x, y, width, height)` checks a window's place without having to think of the gaps.

@@ -5,6 +5,7 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import type { InputName } from './input.js';
 import type { Run, TaggedCase } from './tags.js';
 
 import { Desktop, type MonitorSize } from './desktop.js';
@@ -19,8 +20,10 @@ export interface Options {
     monitors?: MonitorSize[];
     /**
      * Skips the only test of a file until this issue is fixed. For one of several cases, see `tags.ts`.
+     *
+     * A bug can also belong to one input, as in `{ touch: '#1' }`.
      */
-    known_bug?: string;
+    known_bug?: string | Partial<Record<InputName, string>>;
     /** Keeps the settings of a new user, instead of tiling windows without gaps and animations. */
     fresh_install?: boolean;
 }
@@ -53,7 +56,7 @@ const run_known_bugs = GLib.getenv('KNOWN_BUGS') === '1';
 const test = (await import(`file://${test_file}`)) as TestModule;
 const { monitors = [], fresh_install = false } = test.options ?? {};
 
-const desktop = new Desktop();
+const desktop = new Desktop(GLib.getenv('INPUT'));
 
 function set_up_tiling() {
     const settings = new ExtensionSettings();
@@ -129,7 +132,10 @@ async function run_test(run: Run): Promise<Pick<Result, 'status' | 'message'>> {
 
 function find_tests(): (TaggedCase & { name: string })[] {
     if (test.run) {
-        return [{ name: '', run: test.run, known_bug: test.options?.known_bug }];
+        const { known_bug: bug } = test.options ?? {};
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        const known_bug = typeof bug === 'object' ? bug[GLib.getenv('INPUT') as InputName] : bug;
+        return [{ name: '', run: test.run, known_bug }];
     }
     return Object.entries(test.cases ?? {})
         .filter(([name]) => name.includes(selected_case))
