@@ -124,6 +124,7 @@ settings and monitors are restored. `make e2e CASE="part of a name"` only runs t
 - `desktop.user` does things the way a user would. Tests whose names end in `.inputs.test.ts` run with the keyboard, the
   mouse and a touchscreen.
 - Tests whose names end in `.hotplug.test.ts` start with the monitors in their `options`.
+- `desktop.rotate(90)` turns the first monitor, as a tablet does when it's held upright.
 - `desktop.expect_tiled(...windows)` checks that the windows fill their monitor and that the gaps between them are right.
 - `desktop.expect_tile(window, x, y, width, height)` checks a window's place without having to think of the gaps.
 - `desktop.configure({ 'active-hint': true })` changes settings until the end of the test.
