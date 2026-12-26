@@ -7,6 +7,10 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import { PopupBaseMenuItem, PopupMenu } from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import type { Options } from './utils/session.js';
+
+export const options: Options = { fresh_install: true };
+
 /**
  * Tests that the extension's preferences dialog is loaded successfully.
  *

@@ -1,8 +1,23 @@
+// oxlint-disable no-await-in-loop
+
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { closeSync, globSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    closeSync,
+    existsSync,
+    globSync,
+    mkdirSync,
+    mkdtempSync,
+    openSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+
+import type { Result } from '../tests/e2e/utils/session.js';
 
 const [zip, ...selected] = process.argv.slice(2);
 if (!zip) throw new Error('Usage: e2e-tests.ts path/to/shatter-shell.zip [test.js]...');
@@ -43,8 +58,23 @@ function remove_runtime_dir(dir: string) {
     console.warn(`Couldn't remove ${dir}`);
 }
 
-async function run_in_shell(file: string, signal: AbortSignal) {
+interface Session {
+    /** Is empty if the shell stopped before the first test. */
+    results: Result[];
+    log: string;
+    /** Is null if the shell was killed because it took too long. */
+    code: number | null;
+}
+
+function describe_exit(code: number | null): string {
+    return code === null ? 'GNOME Shell took too long' : `GNOME Shell exited with ${code}`;
+}
+
+async function run_in_shell(file: string, first_case: number): Promise<Session> {
+    const started = Date.now();
     const runtime_dir = mkdtempSync(join(tmpdir(), 'shatter-shell-'));
+
+    const result_file = join(runtime_dir, 'result.json');
     const log_file = join(runtime_dir, 'log.txt');
     const log_fd = openSync(log_file, 'w');
 
@@ -58,7 +88,8 @@ async function run_in_shell(file: string, signal: AbortSignal) {
     try {
         execFileSync('glib-compile-schemas', ['--strict', `--targetdir=${runtime_dir}`, 'schemas']);
 
-        const args = ['--', 'gnome-shell-test-tool', '--headless', '--extension', zip!, file];
+        const args = ['--', 'gnome-shell-test-tool', '--headless', '--extension', zip!];
+        args.push('tests/e2e/target/utils/session.js');
 
         const shell = spawn('dbus-run-session', args, {
             // A process group of its own, so that stopping a test also stops the shell and its windows
@@ -66,6 +97,9 @@ async function run_in_shell(file: string, signal: AbortSignal) {
             stdio: ['ignore', log_fd, log_fd],
             env: {
                 ...process.env,
+                TEST_FILE: resolve(file),
+                RESULT_FILE: result_file,
+                FIRST_CASE: `${first_case}`,
                 // The session also starts services that aren't part of the test, such as the calendar's
                 HOME: runtime_dir,
                 XDG_CACHE_HOME: join(runtime_dir, '.cache'),
@@ -92,24 +126,26 @@ async function run_in_shell(file: string, signal: AbortSignal) {
         stop = () => {
             if (shell.pid && shell.exitCode === null && shell.signalCode === null) process.kill(-shell.pid, 'SIGKILL');
         };
-        signal.addEventListener('abort', stop);
+        // Results are saved whenever a test starts or ends
+        const watchdog = setInterval(() => {
+            const last_change = existsSync(result_file) ? statSync(result_file).mtimeMs : started;
+            if (Date.now() - last_change > timeout) stop();
+        }, 1000);
 
         const code = await new Promise<number | null>((resolve, reject) => {
             shell.on('error', reject);
             shell.on('exit', resolve);
-        });
+        }).finally(() => clearInterval(watchdog));
+
         const log = readFileSync(log_file, 'utf8');
         // A service of the session can still write to the test tool's folder while the tool deletes it, which fails
         const only_clean_up_failed = /^OSError: .* Directory not empty: /m.test(log);
-        const errors = extension_errors(log);
-        if ((code === 0 || only_clean_up_failed) && errors.length === 0) return;
-
-        mkdirSync(results_dir, { recursive: true });
-        const saved = join(results_dir, `${basename(file, '.js')}.log`);
-        writeFileSync(saved, log);
-        console.log(`Saved the log to ${saved}`);
-        if (code !== 0) throw new Error(`GNOME Shell exited with ${code}\n${log.slice(-3000)}`);
-        throw new Error(`The extension logged errors:\n${errors.join('\n')}`);
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        const results = existsSync(result_file) ? (JSON.parse(readFileSync(result_file, 'utf8')) as Result[]) : [];
+        for (const result of results) {
+            if (result.status === 'running') Object.assign(result, { status: 'failed', message: describe_exit(code) });
+        }
+        return { results, log, code: only_clean_up_failed ? 0 : code };
     } finally {
         process.off('exit', stop_shell);
         process.off('exit', clean_up);
@@ -120,8 +156,61 @@ async function run_in_shell(file: string, signal: AbortSignal) {
 // Being stopped doesn't run the exit handlers, which would leave shells running
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => process.exit(1));
 
+/** Runs all tests of a file. If the shell crashes or hangs, the tests after that run in a new one. */
+async function run_tests(file: string, name: string): Promise<Result[]> {
+    const results: Result[] = [];
+    const logs: string[] = [];
+
+    for (let first = 0; first !== -1;) {
+        const { results: found, log, code } = await run_in_shell(file, first);
+        logs.push(log);
+
+        const next = found.findIndex(({ status }, i) => i >= first && status === 'waiting');
+        const finished = found.slice(first, next === -1 ? undefined : next);
+        first = next;
+        results.push(...finished);
+        const stopped_early = code !== 0 || next !== -1 || found.length === 0;
+        if (stopped_early && finished.every(({ status }) => status !== 'failed')) {
+            const last = finished.findLast(({ status }) => status === 'passed');
+            const when = last ? `after "${last.name || name}"` : `before the next test:\n${log.slice(-3000)}`;
+            results.push({
+                name: 'the shell keeps running',
+                status: 'failed',
+                message: `${describe_exit(code)} ${when}`,
+            });
+            // A shell that can't even start won't do so the next time either
+            if (!last) break;
+        }
+    }
+
+    const log = logs.join('\n');
+    const errors = extension_errors(log);
+    if (errors.length > 0) {
+        const message = errors.join('\n');
+        results.push({ name: 'the extension logs no errors', status: 'failed', message });
+    }
+    if (results.some(({ status }) => status === 'failed')) {
+        mkdirSync(results_dir, { recursive: true });
+        const saved = join(results_dir, `${name}.log`);
+        writeFileSync(saved, log);
+        console.log(`Saved the log to ${saved}`);
+    }
+    return results;
+}
+
+function check(context: TestContext, { status, message }: Result) {
+    if (status === 'skipped') context.skip(message);
+    else if (status !== 'passed') throw new Error(message);
+}
+
+/** Reports the tests of a file, which are only known once they have run. */
+async function run_file(context: TestContext, file: string) {
+    for (const result of await run_tests(file, basename(file, '.js'))) {
+        if (!result.name) check(context, result);
+        else await context.test(result.name, subtest => check(subtest, result));
+    }
+}
+
 test('e2e tests', { concurrency }, async t => {
-    await Promise.all(
-        files.map(file => t.test(basename(file), { timeout }, ({ signal }) => run_in_shell(file, signal))),
-    );
+    await Promise.all(files.map(file => t.test(basename(file), context => run_file(context, file))));
 });

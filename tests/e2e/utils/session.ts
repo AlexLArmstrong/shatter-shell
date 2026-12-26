@@ -1,0 +1,157 @@
+// oxlint-disable no-await-in-loop
+
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
+
+import type { Run, TaggedCase } from './tags.js';
+
+import { Desktop } from './desktop.js';
+import { watch_sources } from './pending.js';
+import { GAP_INNER, GAP_OUTER } from './rules.js';
+import { AnimateWindows, ExtensionSettings } from './settings.js';
+import { wait_until } from './wait.js';
+
+export interface Options {
+    /**
+     * Skips the only test of a file until this issue is fixed. For one of several cases, see `tags.ts`.
+     */
+    known_bug?: string;
+    /** Keeps the settings of a new user, instead of tiling windows without gaps and animations. */
+    fresh_install?: boolean;
+}
+
+/** Tests that share a shell. The desktop is reset between them. */
+export type Cases = Record<string, Run | TaggedCase>;
+
+/** Has either one test, or several with names. */
+interface TestModule {
+    options?: Options;
+    run?: Run;
+    cases?: Cases;
+}
+
+/** What the runner reads once the shell has exited. */
+export interface Result {
+    /** Is empty for the only test in a file. */
+    name: string;
+    status: 'waiting' | 'running' | 'passed' | 'failed' | 'skipped';
+    message: string;
+}
+
+const test_file = GLib.getenv('TEST_FILE')!;
+/** Only runs the cases whose name contains this. */
+const selected_case = GLib.getenv('CASE') ?? '';
+/** Continues with this case, because the shell of the ones before it has stopped. */
+const first_case = Number(GLib.getenv('FIRST_CASE') ?? 0);
+const run_known_bugs = GLib.getenv('KNOWN_BUGS') === '1';
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+const test = (await import(`file://${test_file}`)) as TestModule;
+const { fresh_install = false } = test.options ?? {};
+
+const desktop = new Desktop();
+
+function set_up_tiling() {
+    const settings = new ExtensionSettings();
+    settings.set_need_overrides_setup(false);
+    settings.set_tile_by_default(true);
+    settings.set_gap_inner(GAP_INNER);
+    settings.set_gap_outer(GAP_OUTER);
+    settings.set_smart_gaps(false);
+    settings.set_active_hint(true);
+    settings.set_animate_windows(AnimateWindows.OFF);
+
+    // What the welcome dialog does for users, as GNOME uses some of the extension's shortcuts itself
+    const shortcuts: [schema_id: string, name: string, value: string[]][] = [
+        ['org.gnome.desktop.wm.keybindings', 'maximize', []],
+        ['org.gnome.desktop.wm.keybindings', 'unmaximize', ['<Alt>F5']],
+        ['org.gnome.desktop.wm.keybindings', 'toggle-maximized', ['<Super>m', '<Alt>F10']],
+        ['org.gnome.desktop.wm.keybindings', 'close', ['<Super>q', '<Alt>F4']],
+        ['org.gnome.mutter.keybindings', 'toggle-tiled-left', []],
+        ['org.gnome.mutter.keybindings', 'toggle-tiled-right', []],
+        ['org.gnome.mutter.wayland.keybindings', 'restore-shortcuts', []],
+        ['org.gnome.settings-daemon.plugins.media-keys', 'screensaver', ['<Super>Escape', '<Super>l']],
+        ['org.gnome.settings-daemon.plugins.media-keys', 'rotate-video-lock-static', ['XF86RotationLockToggle']],
+        ['org.gnome.shell.keybindings', 'toggle-message-tray', ['<Super>v']],
+        ['org.gnome.shell.keybindings', 'toggle-quick-settings', []],
+    ];
+    for (const [schema_id, name, value] of shortcuts) new Gio.Settings({ schema_id }).set_strv(name, value);
+}
+
+/** GNOME calls this before the extension reads its settings. */
+export function init() {
+    watch_sources();
+    if (!fresh_install) set_up_tiling();
+    // Otherwise GNOME ignores the settings for the background
+    GLib.unsetenv('SHELL_BACKGROUND_IMAGE');
+    // Dark colors, which can't be mistaken for one of the test windows
+    const background = new Gio.Settings({ schema_id: 'org.gnome.desktop.background' });
+    background.set_string('picture-options', 'none');
+    background.set_string('color-shading-type', 'vertical');
+    background.set_string('primary-color', '#1e1e2e');
+    background.set_string('secondary-color', '#313244');
+    new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' }).set_string('color-scheme', 'prefer-dark');
+}
+
+async function start() {
+    // Otherwise GNOME fails at the end, as its helper quits when it isn't used for 30 seconds
+    await Scripting.disableHelperAutoExit();
+
+    // Hiding the overview has no effect while GNOME still animates its start
+    await wait_until(() => {
+        if (Main.overview.visible && !Main.overview.animationInProgress) Main.overview.hide();
+        return !Main.overview.visible && !Main.layoutManager._startingUp;
+    }, 'the overview to close');
+    await wait_until(() => !!Main.panel.statusArea['shatter-shell'], 'the extension to be enabled');
+    await Scripting.waitLeisure();
+    if (Main.overview.visible) throw new Error('The overview opened again');
+}
+
+async function run_test(run: Run): Promise<Pick<Result, 'status' | 'message'>> {
+    try {
+        await run(desktop);
+        if (desktop.windows.length > 0) await desktop.settle();
+    } catch (error) {
+        const stack = error instanceof Error ? `\n${error.stack}` : '';
+        desktop.problems.push(`${error}${stack}`);
+    }
+    const message = desktop.problems.join('\n');
+    return { status: message ? 'failed' : 'passed', message };
+}
+
+function find_tests(): (TaggedCase & { name: string })[] {
+    if (test.run) {
+        return [{ name: '', run: test.run, known_bug: test.options?.known_bug }];
+    }
+    return Object.entries(test.cases ?? {})
+        .filter(([name]) => name.includes(selected_case))
+        .map(([name, test_case]) => {
+            const { run, known_bug } = typeof test_case === 'function' ? { run: test_case } : test_case;
+            return { name, run, known_bug };
+        });
+}
+
+export async function run() {
+    const tests = find_tests();
+    const results = tests.map(({ name, known_bug }): Result => {
+        const result: Result = { name, status: 'waiting', message: '' };
+        if (!known_bug || run_known_bugs) return result;
+        return Object.assign(result, { status: 'skipped', message: `known bug: ${known_bug}` });
+    });
+    // The runner needs this if the shell crashes or hangs too
+    const save = () => GLib.file_set_contents(GLib.getenv('RESULT_FILE')!, JSON.stringify(results));
+
+    if (results.some(({ status }) => status !== 'skipped')) await start();
+    save();
+    for (const [i, { name, run }] of tests.entries()) {
+        const result = results[i]!;
+        if (i < first_case || result.status === 'skipped') continue;
+
+        result.status = 'running';
+        save();
+        Object.assign(result, await run_test(run));
+        save();
+        if (name) await desktop.reset();
+    }
+}

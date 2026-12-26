@@ -4,8 +4,12 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
+import type { Options } from './utils/session.js';
+
 import { LogLevel } from './utils/log_level.js';
 import { AnimateWindows, ExtensionSettings } from './utils/settings.js';
+
+export const options: Options = { fresh_install: true };
 
 export async function run() {
     await Scripting.disableHelperAutoExit();
