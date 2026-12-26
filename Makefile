@@ -37,6 +37,8 @@ make targets:
   e2e              Runs end-to-end tests (GNOME 50+).
                    Run specific tests with e.g.:
                        make e2e TESTS="tests/e2e/target/minimal.test.js"
+                   Set JOBS to run several files at once. Logs of failing tests
+                   are saved to tests/e2e/results/.
   lint             Analyzes code with oxlint.
   fmt              Formats code with oxfmt.
   fmt-check        Checks code formatting with oxfmt.
@@ -48,7 +50,7 @@ help:
 	@echo "$$HELP"
 
 clean:
-	rm -rf _build schemas/gschemas.compiled target tests/e2e/target tsconfig.tsbuildinfo $(UUID)_*.zip
+	rm -rf _build schemas/gschemas.compiled target tests/e2e/target tests/e2e/results tsconfig.tsbuildinfo $(UUID)_*.zip
 
 compile: _build/extension.js
 _build/extension.js: node_modules/.package-lock.json $(SOURCES) scripts/transpile.sh
@@ -101,7 +103,8 @@ test: node_modules/.package-lock.json
 	npx tsx --import ./tests/polyfill/loader.ts --test 'tests/*.test.ts'
 
 e2e: zip-file
-	./scripts/e2e-tests.sh "$(UUID)_$(VERSION_NAME).zip" $(TESTS)
+	npx tsc -p tests/e2e
+	npx tsx scripts/e2e-tests.ts "$(UUID)_$(VERSION_NAME).zip" $(TESTS)
 
 i18n-rescan:
 	xgettext --from-code=UTF-8 --output=po/shatter-shell@adilhanney.com.pot src/*.ts src/**/*.ts schemas/*.xml keybindings/*.xml
