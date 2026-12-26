@@ -53,6 +53,7 @@ import {
     snapshot_monitors,
 } from './core/monitor_changes.js';
 import { Signals } from './core/signals.js';
+import { type TreePlace, plan_tree_moves } from './core/tree_moves.js';
 import { GnomeAutoTiling } from './gnome/gnome_auto_tiling.js';
 import { GnomeExceptions } from './gnome/gnome_exceptions.js';
 import { GnomeTheme } from './gnome/gnome_theme.js';
@@ -984,6 +985,15 @@ export class Ext {
     on_workspace_changed(win: Window.GShatterWindow) {
         if (this.gnome_forest && !win.floating) {
             const id = this.workspace_id(win);
+            if (this.tree_of(win)?.is_on(id[1]) === false) this.move_trees_with_windows();
+
+            if (win.meta.minimized) {
+                // It can only return to its place in a tree that came along
+                const tree = this.tree_of(win);
+                if (tree?.monitor !== id[0] || !tree.is_on(id[1])) delete win.was_attached_to;
+                return;
+            }
+
             const [monitor, workspace] = this.placement(win);
             const tiled = win.leaf !== null;
             if (tiled && id[0] !== monitor && this.waits_for_tree(win)) return;
@@ -997,12 +1007,42 @@ export class Ext {
                     this.gnome_forest.attach_to_workspace(win, id);
                 }
             }
+        }
+    }
 
-            if (win.meta.minimized) {
-                this.size_signals_block(win);
-                win.meta.unminimize();
-                this.size_signals_unblock(win);
-            }
+    /** The tree that a window is in, or returns to once it's unminimized. */
+    private tree_of(win: Window.GShatterWindow): Tree | null {
+        if (win.leaf) return win.leaf.parent?.tree ?? null;
+
+        const place = win.was_attached_to;
+        const fork = Array.isArray(place) ? place[0] : place?.parent;
+        return fork?.tree ?? null;
+    }
+
+    /** GNOME inserts a workspace by moving the windows on all workspaces after it, one by one. */
+    private move_trees_with_windows() {
+        if (!this.gnome_forest) return;
+
+        const trees = new Map<TreePlace, Tree>();
+        for (const tree of this.gnome_forest.forest.trees) {
+            if (this.should_ignore_workspace(tree.monitor)) continue;
+
+            const window_workspaces = Array.from(tree.windows(), window => Window.GShatterWindow.of(window))
+                .filter(window => window.actor_exists() && !window.meta.is_on_all_workspaces())
+                .map(window => window.workspace_id());
+            trees.set({ monitor: tree.monitor, workspace: tree.index(), window_workspaces }, tree);
+        }
+
+        const moves = plan_tree_moves([...trees.keys()]);
+        for (const [place, workspace] of moves) trees.get(place)!.move_to(workspace);
+        if (moves.size > 0) this.restack();
+
+        // A window that stayed where it was gets no event of its own
+        for (const [place, workspace] of moves) {
+            const left_behind = Array.from(trees.get(place)!.windows(), window =>
+                Window.GShatterWindow.of(window),
+            ).filter(window => window.actor_exists() && window.workspace_id() !== workspace);
+            for (const window of left_behind) this.on_workspace_changed(window);
         }
     }
 

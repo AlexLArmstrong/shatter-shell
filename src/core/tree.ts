@@ -70,10 +70,14 @@ export class Tree {
         this.move_to(workspace);
         this.on_primary_display = on_primary_display;
 
-        for (const window of windows_of(this.root)) window.change_workspace(workspace);
+        for (const window of this.windows()) window.change_workspace(workspace);
 
         this.root.set_area(area.copy());
         this.root.lay_out(layout, area);
+    }
+
+    windows(): Generator<ShatterWindow> {
+        return windows_of(this.root);
     }
 
     /** -1 once the workspace has been removed */
