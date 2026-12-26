@@ -1,1 +1,0 @@
-../../src/paths.ts

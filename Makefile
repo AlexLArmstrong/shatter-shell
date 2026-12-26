@@ -15,7 +15,7 @@ INSTALLNAME = $(UUID)
 
 SOURCES = src/*.ts src/*/*.ts *.scss icons/*.svg schemas/*.gschema.xml po/* metadata.json README.md
 
-.PHONY: help clean compile debug listen install local-install uninstall zip-file lint fmt fmt-check test integration i18n-rescan
+.PHONY: help clean compile debug listen install local-install uninstall zip-file lint fmt fmt-check test e2e i18n-rescan
 .DEFAULT_GOAL := zip-file
 
 # We no longer call `glib-compile-schemas`. This flag now controls whether the .gschemas.xml file is included in _build.
@@ -34,9 +34,11 @@ make targets:
   clean            Deletes build artifacts.
   debug            Starts a nested GNOME session for testing your changes.
   test             Runs unit tests.
-  integration      Runs integration tests (GNOME 50+).
+  e2e              Runs end-to-end tests (GNOME 50+).
                    Run specific tests with e.g.:
-                       make integration TESTS="integration-tests/target/minimal.test.js"
+                       make e2e TESTS="tests/e2e/target/minimal.test.js"
+                   Set JOBS to run several files at once. Logs of failing tests
+                   are saved to tests/e2e/results/.
   lint             Analyzes code with oxlint.
   fmt              Formats code with oxfmt.
   fmt-check        Checks code formatting with oxfmt.
@@ -48,7 +50,7 @@ help:
 	@echo "$$HELP"
 
 clean:
-	rm -rf _build schemas/gschemas.compiled target integration-tests/target tsconfig.tsbuildinfo $(UUID)_*.zip
+	rm -rf _build schemas/gschemas.compiled target tests/e2e/target tests/e2e/results tsconfig.tsbuildinfo $(UUID)_*.zip
 
 compile: _build/extension.js
 _build/extension.js: node_modules/.package-lock.json $(SOURCES) scripts/transpile.sh
@@ -98,10 +100,11 @@ test: node_modules/.package-lock.json
 # 	Type-check tests
 	npx tsc -p tests --noEmit 
 #   Run tests
-	npx tsx --import ./tests/polyfill/loader.ts --test 'tests/**/*.test.ts'
+	npx tsx --import ./tests/polyfill/loader.ts --test 'tests/*.test.ts'
 
-integration: zip-file
-	./scripts/integration-tests.sh "$(UUID)_$(VERSION_NAME).zip" $(TESTS)
+e2e: zip-file
+	npx tsc -p tests/e2e
+	npx tsx scripts/e2e-tests.ts "$(UUID)_$(VERSION_NAME).zip" $(TESTS)
 
 i18n-rescan:
 	xgettext --from-code=UTF-8 --output=po/shatter-shell@adilhanney.com.pot src/*.ts src/**/*.ts schemas/*.xml keybindings/*.xml
