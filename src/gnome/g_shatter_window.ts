@@ -1,4 +1,3 @@
-import Cogl from 'gi://Cogl';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
@@ -6,8 +5,8 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import type { Entity } from '../ecs.js';
 import type { Ext } from '../extension.js';
+import type { Fork } from '../fork.js';
 import type { Leaf } from '../leaf.js';
 
 import { FocusPosition } from '../core/focus_position.js';
@@ -17,8 +16,6 @@ import * as Events from '../events.js';
 import * as lib from '../lib.js';
 import { Log } from '../log.js';
 import { NodeKind } from '../node.js';
-import { DEFAULT_HINT_COLOR } from '../settings.js';
-import { Tags } from '../tags.js';
 import * as utils from '../utils.js';
 import { GVisibility } from './g_visibility.js';
 
@@ -45,18 +42,16 @@ enum RESTACK_SPEED {
 }
 
 export type GShatterWindowJson = {
-    entity: Entity;
+    id: WindowID;
     grab: boolean;
     activate_after_move: boolean;
     ignore_detach: boolean;
-    was_attached_to: [Entity, number | boolean] | undefined;
+    was_attached_to: number | [fork_id: number, is_left: boolean] | undefined;
     smart_gapped: boolean;
+    floating: boolean;
+    force_tile: boolean;
+    blocked: boolean;
     prev_rect?: utils.MtkRectangleJson;
-
-    /** This is not serialized, but is provided from Ext.fromJson when deserializing. */
-    meta?: Meta.Window;
-    /** This is serialized in place of the real Meta.Window object. */
-    meta_id: number;
 };
 
 /**
@@ -64,14 +59,19 @@ export type GShatterWindowJson = {
  * This is a wrapper around {@link Meta.Window}.
  */
 export class GShatterWindow implements ShatterWindow {
-    entity: Entity;
+    id: WindowID;
     meta: Meta.Window;
     ext: Ext;
+    window_signals: Array<SignalID> = [];
+    tiling_signals: Array<SignalID> = [];
     leaf: Leaf | null = null;
     grab: boolean = false;
+    floating: boolean = false;
+    force_tile: boolean = false;
+    blocked: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
-    was_attached_to?: [Entity, boolean | number];
+    was_attached_to?: Leaf | [fork: Fork, is_left: boolean];
     destroying: boolean = false;
 
     // True if this window is currently smart-gapped
@@ -85,16 +85,19 @@ export class GShatterWindow implements ShatterWindow {
 
     window_app: Shell.App;
 
+    private readonly name_: string;
+
     private border_size = 0;
 
     get stack(): number | null {
         return this.leaf?.kind === NodeKind.LEAF ? this.leaf.tab_bar_idx : null;
     }
 
-    constructor(entity: Entity, window: Meta.Window, window_app: Shell.App, ext: Ext) {
-        this.entity = entity;
+    constructor(window_id: WindowID, window: Meta.Window, window_app: Shell.App, ext: Ext) {
+        this.id = window_id;
         this.meta = window;
         this.window_app = window_app;
+        this.name_ = window_app.get_name().replace(/&/g, '&amp;');
         this.ext = ext;
         this.visibility = new GVisibility(window);
 
@@ -125,25 +128,39 @@ export class GShatterWindow implements ShatterWindow {
 
     toJson(): GShatterWindowJson {
         return {
-            entity: this.entity,
+            id: this.id,
             grab: this.grab,
             activate_after_move: this.activate_after_move,
             ignore_detach: this.ignore_detach,
-            was_attached_to: this.was_attached_to,
+            was_attached_to: this.saved_place(),
             smart_gapped: this.smart_gapped,
+            floating: this.floating,
+            force_tile: this.force_tile,
+            blocked: this.blocked,
             prev_rect: this.prev_rect ? utils.rectToJson(this.prev_rect) : undefined,
-            meta_id: this.meta.get_id(),
         };
     }
 
-    static fromJson(ext: Ext, json: GShatterWindowJson): GShatterWindow {
-        const meta = json.meta!;
-        const win = new GShatterWindow(json.entity, meta, Shell.WindowTracker.get_default().get_window_app(meta), ext);
+    private saved_place(): GShatterWindowJson['was_attached_to'] {
+        const place = this.was_attached_to;
+        if (!place) return undefined;
+        if (Array.isArray(place)) return [place[0].id, place[1]];
+        return place.tabbed ? (place.tab_bar_idx ?? undefined) : undefined;
+    }
+
+    /** null if the window has no app, as such windows aren't managed */
+    static fromJson(ext: Ext, json: GShatterWindowJson, meta: Meta.Window): GShatterWindow | null {
+        const window_app = window_tracker.get_window_app(meta) as Shell.App | null;
+        if (!window_app) return null;
+
+        const win = new GShatterWindow(json.id, meta, window_app, ext);
         win.grab = json.grab;
         win.activate_after_move = json.activate_after_move;
         win.ignore_detach = json.ignore_detach;
-        win.was_attached_to = json.was_attached_to;
         win.smart_gapped = json.smart_gapped;
+        win.floating = json.floating;
+        win.force_tile = json.force_tile;
+        win.blocked = json.blocked;
         if (json.prev_rect) win.prev_rect = utils.rectFromJson(json.prev_rect);
         return win;
     }
@@ -180,18 +197,23 @@ export class GShatterWindow implements ShatterWindow {
     }
 
     bind_window_events() {
-        this.ext.window_signals
-            .get_or(this.entity, () => [])
-            .push(
-                this.meta.connect('size-changed', () => this.window_resized()),
-                this.meta.connect('workspace-changed', () => this.workspace_changed()),
-                this.meta.connect('raised', () => this.window_raised()),
+        this.window_signals.push(
+            this.meta.connect('size-changed', () => this.window_resized()),
+            this.meta.connect('workspace-changed', () => this.workspace_changed()),
+            this.meta.connect('raised', () => this.window_raised()),
 
-                this.meta.connect('notify::resizeable', () => this.reconsider_tiling()),
-                this.meta.connect('notify::skip-taskbar', () => this.reconsider_tiling()),
-                this.meta.connect('notify::window-type', () => this.reconsider_tiling()),
-                this.meta.connect('notify::wm-class', () => this.reconsider_tiling()),
-            );
+            this.meta.connect('notify::resizeable', () => this.reconsider_tiling()),
+            this.meta.connect('notify::skip-taskbar', () => this.reconsider_tiling()),
+            this.meta.connect('notify::window-type', () => this.reconsider_tiling()),
+            this.meta.connect('notify::wm-class', () => this.reconsider_tiling()),
+        );
+    }
+
+    disconnect_signals() {
+        for (const signal of this.window_signals) this.meta.disconnect(signal);
+        for (const signal of this.tiling_signals) this.meta.disconnect(signal);
+        this.window_signals = [];
+        this.tiling_signals = [];
     }
 
     private bind_hint_events() {
@@ -217,22 +239,8 @@ export class GShatterWindow implements ShatterWindow {
      * - overlay
      */
     private update_hint_colors() {
-        // TODO: Probably move overlay color/opacity to prefs.js in future.
-        // For now, mimic the hint color with lower opacity.
-        const overlay_alpha_uint8 = 77;
-
-        const settings = this.ext.settings;
-        const hint_color_rgba = settings.get_hint_color_rgba();
-        let [valid, overlay_color] = Cogl.Color.from_string(hint_color_rgba);
-
-        if (!valid || utils.is_dark(overlay_color)) {
-            // too dark, use the blue overlay
-            [, overlay_color] = Cogl.Color.from_string(DEFAULT_HINT_COLOR);
-        }
-
-        overlay_color.alpha = overlay_alpha_uint8;
-
-        this.ext.overlay.set_style(`background: ${utils.fmtRgba(overlay_color)}`);
+        const hint_color = this.ext.settings.get_hint_color();
+        this.ext.overlay.set_style(`background: st-transparentize(${hint_color}, 0.7);`);
 
         this.update_border_style();
     }
@@ -295,8 +303,8 @@ export class GShatterWindow implements ShatterWindow {
      * not included here.
      */
     is_tilable(): boolean {
-        if (this.ext.contains_tag(this.entity, Tags.ForceTile)) return true;
-        if (this.ext.contains_tag(this.entity, Tags.Floating)) return false;
+        if (this.force_tile) return true;
+        if (this.floating) return false;
 
         // Quake-style terminals such as Tilix's quake mode.
         if (this.meta.get_role() === 'quake') return false;
@@ -375,7 +383,7 @@ export class GShatterWindow implements ShatterWindow {
     }
 
     name(): string {
-        return this.ext.names.get_or(this.entity, () => 'unknown');
+        return this.name_;
     }
 
     private on_style_changed() {
@@ -570,13 +578,13 @@ export class GShatterWindow implements ShatterWindow {
 
     update_border_style() {
         const { settings } = this.ext;
-        const hint_color_rgba = settings.get_hint_color_rgba();
+        const hint_color = settings.get_hint_color();
         const is_gtk = this.meta.gtk_application_id !== null;
         const radius_value = is_gtk
             ? settings.get_active_hint_border_radius_gtk()
             : settings.get_active_hint_border_radius_non_gtk();
         if (this.border) {
-            this.border.set_style(`border-color: ${hint_color_rgba}; border-radius: ${radius_value}px;`);
+            this.border.set_style(`border-color: ${hint_color}; border-radius: ${radius_value}px;`);
         }
     }
 
